@@ -56,7 +56,11 @@ public class ArcGISRestClient {
                 String name = item.optString("title", "Unnamed");
                 String url = item.optString("url", "");
                 if (!url.isEmpty()) {
-                    layers.add(new ArcGISLayer(name, url, "private"));
+                    ArcGISLayer layer = new ArcGISLayer(name, url, "private");
+                    // Portal item "access": "public" (shared to Everyone), "org", or "private" —
+                    // used to decide which on-device section this layer lands in once downloaded.
+                    layer.access = item.optString("access", "private");
+                    layers.add(layer);
                 }
             }
         } catch (Exception e) {
@@ -87,6 +91,20 @@ public class ArcGISRestClient {
     // -------------------------------------------------------------------------
 
     /**
+     * Fetches a URL's raw JSON response with {@code f=json} (and the token, if given) appended.
+     * Used by {@link AutoIconset} to read a layer's {@code drawingInfo.renderer} for on-device
+     * iconset generation. Blocking — call from a background thread. Returns null on transport
+     * failure; the returned object may itself carry an ArcGIS {@code error} the caller must check.
+     */
+    public JSONObject fetchJson(String url, String token) throws Exception {
+        if (url == null || url.isEmpty()) return null;
+        String full = url + (url.contains("?") ? "&" : "?") + "f=json"
+                + (token != null && !token.isEmpty() ? "&token=" + enc(token) : "");
+        String resp = httpGet(full, null);
+        return resp == null ? null : new JSONObject(resp);
+    }
+
+    /**
      * Fetches basic metadata about a Feature Service layer.
      */
     public ArcGISLayer fetchLayerInfo(String serviceUrl) {
@@ -109,6 +127,36 @@ public class ArcGISRestClient {
     // -------------------------------------------------------------------------
 
     /**
+     * Which attribute column to read for each CoT part, overriding the hardcoded defaults
+     * below (empty/null field = keep that one part's default). Deliberately its own small
+     * struct rather than depending on the outer featurelink package's DisplayConfig — this
+     * package doesn't otherwise know about display-config concepts, just field names.
+     */
+    public static final class CotFieldMapping {
+        /** Candidate columns per part, tried in order — first one present with a non-empty
+         * value on a given feature wins. Empty list = keep that part's hardcoded default. */
+        public final List<String> uidFields, typeFields, callsignFields, remarksFields;
+
+        public CotFieldMapping(List<String> uidFields, List<String> typeFields,
+                List<String> callsignFields, List<String> remarksFields) {
+            this.uidFields      = uidFields      != null ? uidFields      : Collections.emptyList();
+            this.typeFields     = typeFields     != null ? typeFields     : Collections.emptyList();
+            this.callsignFields = callsignFields != null ? callsignFields : Collections.emptyList();
+            this.remarksFields  = remarksFields  != null ? remarksFields  : Collections.emptyList();
+        }
+    }
+
+    /** Tries each candidate column in order against this feature's attributes; returns the
+     * first non-empty value found, or "" if none of them (or the fallback) have one. */
+    private static String resolveField(JSONObject attrs, List<String> candidates, String fallbackField) {
+        for (String field : candidates) {
+            String v = nullToEmpty(attrs.optString(field, null));
+            if (!v.isEmpty()) return v;
+        }
+        return nullToEmpty(attrs.optString(fallbackField, null));
+    }
+
+    /**
      * Downloads all features from a layer and returns them as a list of
      * {@link DownloadedFeature} objects ready for direct injection into the ATAK map.
      * Supports point, polyline, and polygon geometry (polyline/polygon uses first vertex).
@@ -119,6 +167,18 @@ public class ArcGISRestClient {
      */
     public List<DownloadedFeature> downloadLayerAsCoT(String serviceUrl, String token)
             throws Exception {
+        return downloadLayerAsCoT(serviceUrl, token, null);
+    }
+
+    /**
+     * Same as {@link #downloadLayerAsCoT(String, String)}, but lets the caller map CoT
+     * parts to whichever attribute columns the layer actually has (e.g. an existing
+     * FeatureLayer whose asset-ID column isn't named "uid").
+     *
+     * @param mapping field mapping to use, or null to use the hardcoded defaults for every part
+     */
+    public List<DownloadedFeature> downloadLayerAsCoT(String serviceUrl, String token,
+            CotFieldMapping mapping) throws Exception {
         List<DownloadedFeature> results = new ArrayList<>();
         String layerUrl = ensureLayerIndex(serviceUrl);
         String params = "where=1%3D1&outFields=*&outSR=4326&f=json"
@@ -157,10 +217,15 @@ public class ArcGISRestClient {
                         Object v = attrs.opt(k);
                         if (v != null && v != JSONObject.NULL) attrMap.put(k, v.toString());
                     }
-                    uid      = nullToEmpty(attrs.optString("uid",          null));
-                    cotType  = nullToEmpty(attrs.optString("cot_type",     null));
-                    callsign = nullToEmpty(attrs.optString("tak_callsign", null));
-                    remarks  = nullToEmpty(attrs.optString("tak_remarks",  null));
+                    List<String> uidCandidates      = mapping != null ? mapping.uidFields      : Collections.emptyList();
+                    List<String> typeCandidates     = mapping != null ? mapping.typeFields     : Collections.emptyList();
+                    List<String> callsignCandidates = mapping != null ? mapping.callsignFields : Collections.emptyList();
+                    List<String> remarksCandidates  = mapping != null ? mapping.remarksFields  : Collections.emptyList();
+
+                    uid      = resolveField(attrs, uidCandidates,      "uid");
+                    cotType  = resolveField(attrs, typeCandidates,     "cot_type");
+                    callsign = resolveField(attrs, callsignCandidates, "tak_callsign");
+                    remarks  = resolveField(attrs, remarksCandidates,  "tak_remarks");
                     hae      = attrs.optDouble("hae", Double.NaN);
                     if (uid.isEmpty())      uid      = "FL-" + i + "-" + System.currentTimeMillis();
                     if (cotType.isEmpty())  cotType  = "a-f-G";
@@ -231,7 +296,10 @@ public class ArcGISRestClient {
     // -------------------------------------------------------------------------
 
     /**
-     * Adds a feature to the target layer using the full CoT-aligned schema.
+     * PLI feature attributes, aligned to the CoT + team schema every consumer of this "TEST_NC"-
+     * style PLI layer already expects (group_name/group_role match ATAK's own CoT &lt;__group
+     * name="..." role="..."/&gt; detail — see MapView.getSelfMarker().getMetaString("team", ...)
+     * / .getMetaString("atakRoleType", ...)).
      *
      * @param uid          CoT UID of the originating event
      * @param cotType      CoT type string (e.g. "a-f-G-U-C")
@@ -240,6 +308,8 @@ public class ArcGISRestClient {
      * @param remarks      Free-text remarks (may be empty)
      * @param how          CoT "how" attribute (e.g. "m-g")
      * @param sentByUser   Username of the operator sending the feature
+     * @param groupName    ATAK team/group color (e.g. "Cyan") — self marker meta "team"
+     * @param groupRole    ATAK team role (e.g. "Team Member") — self marker meta "atakRoleType"
      * @param lat          WGS84 latitude
      * @param lon          WGS84 longitude
      * @param hae          Height above ellipsoid in metres
@@ -250,22 +320,14 @@ public class ArcGISRestClient {
      * @param staleMs      CoT "stale" as Unix epoch ms
      * @param rawCotXml    Raw CoT XML string (may be empty)
      */
-    public void addPliFeature(String serviceUrl, String token,
+    private static JSONObject buildPliAttributes(
             String uid, String cotType, String callsign, String iconPath,
             String remarks, String how, String sentByUser,
+            String groupName, String groupRole,
             double lat, double lon, double hae, double ce, double le,
             long timeMs, long startMs, long staleMs,
             String rawCotXml) throws Exception {
-
-        String layerUrl = ensureLayerIndex(serviceUrl);
         long now = System.currentTimeMillis();
-
-        JSONObject sr = new JSONObject();
-        sr.put("wkid", 4326);
-        JSONObject geometry = new JSONObject();
-        geometry.put("x", lon);
-        geometry.put("y", lat);
-        geometry.put("spatialReference", sr);
 
         JSONObject attributes = new JSONObject();
         attributes.put("uid",            uid            != null ? uid            : "");
@@ -276,6 +338,8 @@ public class ArcGISRestClient {
         attributes.put("tak_callsign",   callsign       != null ? callsign       : "");
         attributes.put("tak_icon",       iconPath       != null ? iconPath       : "");
         attributes.put("tak_remarks",    remarks        != null ? remarks        : "");
+        attributes.put("group_name",     groupName      != null ? groupName      : "");
+        attributes.put("group_role",     groupRole      != null ? groupRole      : "");
         attributes.put("latitude",       safeDouble(lat));
         attributes.put("longitude",      safeDouble(lon));
         attributes.put("hae",            safeDouble(hae));
@@ -290,10 +354,40 @@ public class ArcGISRestClient {
         attributes.put("sync_status",    "synced");
         attributes.put("last_synced",    now);
         attributes.put("raw_cot_xml",    rawCotXml      != null ? rawCotXml      : "");
+        return attributes;
+    }
+
+    private static JSONObject buildPliGeometry(double lat, double lon) throws Exception {
+        JSONObject sr = new JSONObject();
+        sr.put("wkid", 4326);
+        JSONObject geometry = new JSONObject();
+        geometry.put("x", lon);
+        geometry.put("y", lat);
+        geometry.put("spatialReference", sr);
+        return geometry;
+    }
+
+    /**
+     * Adds a new PLI feature to the target layer. Returns the new feature's objectId (from
+     * applyEdits' addResults), or -1 if the server didn't report one — callers should store
+     * this and switch to {@link #updatePliFeature} for every subsequent send, rather than
+     * calling this again and creating a duplicate row per send.
+     */
+    public long addPliFeature(String serviceUrl, String token,
+            String uid, String cotType, String callsign, String iconPath,
+            String remarks, String how, String sentByUser,
+            String groupName, String groupRole,
+            double lat, double lon, double hae, double ce, double le,
+            long timeMs, long startMs, long staleMs,
+            String rawCotXml) throws Exception {
+
+        String layerUrl = ensureLayerIndex(serviceUrl);
 
         JSONObject feature = new JSONObject();
-        feature.put("geometry",   geometry);
-        feature.put("attributes", attributes);
+        feature.put("geometry", buildPliGeometry(lat, lon));
+        feature.put("attributes", buildPliAttributes(uid, cotType, callsign, iconPath, remarks,
+                how, sentByUser, groupName, groupRole, lat, lon, hae, ce, le,
+                timeMs, startMs, staleMs, rawCotXml));
 
         JSONArray adds = new JSONArray();
         adds.put(feature);
@@ -303,8 +397,71 @@ public class ArcGISRestClient {
                 + (token != null ? "&token=" + enc(token) : "");
 
         String response = httpPost(layerUrl + "/applyEdits", body, null);
-        if (response != null) {
-            Log.d(TAG, "applyEdits response: " + new JSONObject(response).optString("addResults", "ok"));
+        if (response == null) return -1;
+
+        JSONObject json = new JSONObject(response);
+        Log.d(TAG, "applyEdits (add) response: " + json.optString("addResults", "ok"));
+        JSONArray addResults = json.optJSONArray("addResults");
+        if (addResults == null || addResults.length() == 0) return -1;
+        JSONObject result = addResults.getJSONObject(0);
+        if (!result.optBoolean("success", false)) return -1;
+        return result.optLong("objectId", -1);
+    }
+
+    /**
+     * Updates an existing PLI feature (by objectId, from a prior {@link #addPliFeature} call)
+     * in place instead of adding a new row every send. Returns false if the server reports the
+     * update didn't succeed (e.g. the feature no longer exists) — callers should treat that as
+     * "start over": clear the remembered objectId and add a fresh feature next time.
+     */
+    public boolean updatePliFeature(String serviceUrl, String token, long objectId,
+            String uid, String cotType, String callsign, String iconPath,
+            String remarks, String how, String sentByUser,
+            String groupName, String groupRole,
+            double lat, double lon, double hae, double ce, double le,
+            long timeMs, long startMs, long staleMs,
+            String rawCotXml) throws Exception {
+
+        String layerUrl = ensureLayerIndex(serviceUrl);
+        String objectIdField = fetchObjectIdField(layerUrl);
+
+        JSONObject attributes = buildPliAttributes(uid, cotType, callsign, iconPath, remarks,
+                how, sentByUser, groupName, groupRole, lat, lon, hae, ce, le,
+                timeMs, startMs, staleMs, rawCotXml);
+        attributes.put(objectIdField, objectId);
+
+        JSONObject feature = new JSONObject();
+        feature.put("geometry", buildPliGeometry(lat, lon));
+        feature.put("attributes", attributes);
+
+        JSONArray updates = new JSONArray();
+        updates.put(feature);
+
+        String body = "updates=" + enc(updates.toString())
+                + "&f=json"
+                + (token != null ? "&token=" + enc(token) : "");
+
+        String response = httpPost(layerUrl + "/applyEdits", body, null);
+        if (response == null) return false;
+
+        JSONObject json = new JSONObject(response);
+        Log.d(TAG, "applyEdits (update) response: " + json.optString("updateResults", "ok"));
+        JSONArray updateResults = json.optJSONArray("updateResults");
+        if (updateResults == null || updateResults.length() == 0) return false;
+        return updateResults.getJSONObject(0).optBoolean("success", false);
+    }
+
+    /** Layer's actual ObjectID field name (usually "OBJECTID", but not guaranteed) — needed to
+     * key an applyEdits "updates" entry correctly. Cached per layer would be nicer, but PLI
+     * sends are already throttled to once per scheduler tick, so a cheap metadata GET here
+     * isn't worth the extra state to avoid. Falls back to "OBJECTID" if the server omits it. */
+    private String fetchObjectIdField(String layerUrl) {
+        try {
+            String response = httpGet(layerUrl + "?f=json", null);
+            if (response == null) return "OBJECTID";
+            return new JSONObject(response).optString("objectIdField", "OBJECTID");
+        } catch (Exception e) {
+            return "OBJECTID";
         }
     }
 

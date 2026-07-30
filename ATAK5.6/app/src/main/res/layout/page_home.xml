@@ -11,30 +11,7 @@
         android:orientation="vertical"
         android:padding="@dimen/fl_space_md">
 
-        <!-- ── PLUGIN HEADER ──────────────────────────────────────────── -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingBottom="@dimen/fl_space_md">
-
-            <ImageView
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:src="@drawable/ic_launcher"
-                android:contentDescription="FeatureLink icon"
-                android:layout_marginEnd="10dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="FeatureLink"
-                style="@style/FL.Text.Title" />
-
-        </LinearLayout>
-
-        <!-- ── ARCGIS ACCOUNT (collapsible card) ─────────────────────── -->
+        <!-- ── STATUS (quick glance) ──────────────────────────────────── -->
         <LinearLayout
             style="@style/FL.Card"
             android:layout_width="match_parent"
@@ -42,78 +19,103 @@
             android:orientation="vertical"
             android:layout_marginBottom="@dimen/fl_space_md">
 
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Status"
+                style="@style/FL.Text.SectionHeader"
+                android:paddingBottom="@dimen/fl_space_sm" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center_vertical">
+                android:layout_marginBottom="4dp">
 
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="ArcGIS Account"
-                    style="@style/FL.Text.SectionHeader" />
+                    style="@style/FL.Text.Body" />
 
-                <ImageButton
-                    android:id="@+id/collapse_account_btn"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:src="@drawable/ic_chevron_up"
-                    android:background="?android:attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Toggle account section"
-                    android:padding="4dp" />
+                <TextView
+                    android:id="@+id/status_account_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textStyle="bold"
+                    android:textSize="@dimen/fl_text_body" />
 
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/arcgis_account_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginTop="@dimen/fl_space_sm">
+                android:orientation="horizontal"
+                android:layout_marginBottom="4dp">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <TextView
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:layout_marginBottom="@dimen/fl_space_sm">
+                    android:layout_weight="1"
+                    android:text="PLI Endpoint"
+                    style="@style/FL.Text.Body" />
 
-                    <TextView
-                        android:id="@+id/auth_status_text"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Not signed in"
-                        android:textColor="@color/fl_error"
-                        style="@style/FL.Text.Status" />
+                <TextView
+                    android:id="@+id/status_pli_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textStyle="bold"
+                    android:textSize="@dimen/fl_text_body" />
 
-                    <Button
-                        android:id="@+id/sso_login_btn"
-                        style="@style/FL.Button.Primary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minHeight="36dp"
-                        android:text="Sign in with ArcGIS" />
+            </LinearLayout>
 
-                    <Button
-                        android:id="@+id/logout_btn"
-                        style="@style/FL.Button.Secondary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minHeight="36dp"
-                        android:text="Sign Out"
-                        android:layout_marginStart="@dimen/fl_space_sm"
-                        android:visibility="gone" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginBottom="4dp">
 
-                </LinearLayout>
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Auto-Send PLI"
+                    style="@style/FL.Text.Body" />
+
+                <TextView
+                    android:id="@+id/status_autosend_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textStyle="bold"
+                    android:textSize="@dimen/fl_text_body" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Layers"
+                    style="@style/FL.Text.Body" />
+
+                <TextView
+                    android:id="@+id/status_layers_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/fl_text_secondary"
+                    android:textSize="@dimen/fl_text_body" />
 
             </LinearLayout>
 
         </LinearLayout>
 
-        <!-- ── FEATURE STATISTICS (card) ──────────────────────────────── -->
+        <!-- ── FEATURE STATISTICS (collapsible card) ─────────────────── -->
         <LinearLayout
             style="@style/FL.Card"
             android:layout_width="match_parent"
@@ -124,8 +126,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingBottom="@dimen/fl_space_sm">
+                android:gravity="center_vertical">
 
                 <TextView
                     android:layout_width="0dp"
@@ -148,27 +149,46 @@
                     style="@style/FL.Button.Small"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Refresh" />
+                    android:text="Refresh"
+                    android:layout_marginEnd="@dimen/fl_space_sm" />
+
+                <ImageButton
+                    android:id="@+id/collapse_stats_btn"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:src="@drawable/ic_chevron_up"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Toggle statistics section"
+                    android:padding="4dp" />
 
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/total_count_text"
+            <LinearLayout
+                android:id="@+id/stats_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Total Features: —"
-                android:textColor="@color/fl_accent"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:paddingBottom="@dimen/fl_space_sm" />
+                android:orientation="vertical"
+                android:layout_marginTop="@dimen/fl_space_sm">
 
-            <ListView
-                android:id="@+id/layer_stats_list"
-                android:layout_width="match_parent"
-                android:layout_height="110dp"
-                android:divider="@color/fl_divider"
-                android:dividerHeight="1dp"
-                android:listSelector="@android:color/transparent" />
+                <TextView
+                    android:id="@+id/total_count_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Total Features: —"
+                    android:textColor="@color/fl_accent"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:paddingBottom="@dimen/fl_space_sm" />
+
+                <ListView
+                    android:id="@+id/layer_stats_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="110dp"
+                    android:divider="@color/fl_divider"
+                    android:dividerHeight="1dp"
+                    android:listSelector="@android:color/transparent" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

@@ -1,12 +1,15 @@
 package com.atakmap.android.featurelink;
 
+import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -29,27 +32,39 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import android.view.LayoutInflater;
+import com.atakmap.android.contact.Contact;
+import com.atakmap.android.contact.Contacts;
+import com.atakmap.android.contact.IndividualContact;
 import com.atakmap.android.dropdown.DropDown;
 import com.atakmap.android.dropdown.DropDownReceiver;
 import com.atakmap.android.featurelink.arcgis.ArcGISAuthManager;
 import com.atakmap.android.featurelink.arcgis.ArcGISLayer;
 import com.atakmap.android.featurelink.arcgis.ArcGISRestClient;
+import com.atakmap.android.featurelink.arcgis.AutoIconset;
 import com.atakmap.android.featurelink.plugin.R;
+import com.atakmap.android.ipc.AtakBroadcast;
 import com.atakmap.android.maps.MapGroup;
 import com.atakmap.android.maps.MapItem;
 import com.atakmap.android.maps.MapView;
 import com.atakmap.android.maps.Marker;
 import com.atakmap.android.maps.PointMapItem;
+import com.atakmap.android.missionpackage.api.MissionPackageApi;
+import com.atakmap.android.missionpackage.api.ToastSaveCallback;
+import com.atakmap.android.missionpackage.file.MissionPackageManifest;
 import android.util.Log;
 import com.atakmap.coremap.maps.coords.GeoPoint;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -60,15 +75,29 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     public static final String TAG = "FeatureLinkDropDown";
 
-    public static final String SHOW_PLUGIN   = "com.atakmap.android.featurelink.SHOW_PLUGIN";
-    public static final String SEND_TO_LAYER = "com.atakmap.android.featurelink.SEND_TO_LAYER";
+    public static final String SHOW_PLUGIN    = "com.atakmap.android.featurelink.SHOW_PLUGIN";
+    public static final String SEND_TO_LAYER  = "com.atakmap.android.featurelink.SEND_TO_LAYER";
+    /** From ImportConfigActivity's featurelink://import deep link — carries "config" (JSON string) extra. */
+    public static final String IMPORT_CONFIG  = "com.atakmap.android.featurelink.IMPORT_CONFIG";
 
     private static final String PREFS_NAME              = "featurelink_prefs";
     private static final String PREF_PLI_LAYER_URL      = "pli_layer_url";
+    private static final String PREF_PLI_OBJECT_ID      = "pli_object_id";
     private static final String PREF_PLI_AUTO_SEND      = "pli_auto_send";
     private static final String PREF_PORTAL_URL         = "portal_url";
     private static final String PREF_LAYERS_JSON        = "layers_json";
+    private static final String PREF_EXCLUDED_PRIVATE_URLS = "excluded_private_layer_urls";
+    private static final String PREF_DISPLAY_CONFIGS_JSON = "display_configs_json";
     private static final String PREF_PUBLIC_LAYERS_JSON = "public_layers_json";
+    private static final String PREF_SHARED_PRIVATE_LAYERS_JSON = "shared_private_layers_json";
+    private static final String PREF_SECTION_PRIVATE_EXPANDED = "section_private_expanded";
+    private static final String PREF_SECTION_SHARED_PRIVATE_EXPANDED = "section_shared_private_expanded";
+    private static final String PREF_SECTION_PUBLIC_EXPANDED = "section_public_expanded";
+
+    /** Request code for the "Upload Pref File" system file picker — matched against the
+     * "requestCode" extra on ATAK's "com.atakmap.android.ACTIVITY_FINISHED" broadcast, which is
+     * how a plugin gets an Activity result back (see prefFileResultReceiver). */
+    private static final int PREF_FILE_PICK_REQUEST_CODE = 41217;
 
     private final Context pluginContext;
     private final ArcGISAuthManager authManager;
@@ -77,6 +106,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ScheduledExecutorService pliScheduler;
+    private BroadcastReceiver prefFileResultReceiver;
 
     // Main view and page navigation (0=HOME, 1=LAYERS, 2=PLI)
     private View mainView;
@@ -89,19 +119,38 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     private TextView totalCountText;
     private ListView layerStatsList;
     private Button setPliEndpointBtn;
+    private LinearLayout statsContent;
+    private android.widget.ImageButton collapseStatsBtn;
+    private boolean statsExpanded = true;
 
-    // Home page — credentials
-    private LinearLayout arcgisAccountContent;
-    private android.widget.ImageButton collapseAccountBtn;
-    private boolean accountExpanded = true;
+    // Home page — quick-glance status card
+    private TextView statusAccountText, statusPliText, statusAutoSendText, statusLayersText;
+
+    // Overlay — full-screen pushed pages (Account, Add Layer)
+    private FrameLayout overlayContainer;
+    private View accountPageView, addLayerPageView;
+    private android.widget.ImageButton accountBtn;
+    private android.widget.ImageButton settingsBtn;
+
+    // Account page — credentials
     private Button ssoLoginBtn, logoutBtn;
     private TextView authStatusText;
 
+    // Add Layer page
+    private Button scanLayerQrBtn, addPublicLayerBtn, uploadPrefBtn;
+
     // OAuth WebView overlay (lives in main_layout, covers everything during sign-in)
     private FrameLayout oauthWebViewContainer;
+    private View oauthKeyboardListenerTarget;
+    private android.view.ViewTreeObserver.OnGlobalLayoutListener oauthKeyboardListener;
 
 
     // PLI page
+    private TextView pliFeatureLayerTitle;
+    private LinearLayout pliLayerContent;
+    private android.widget.ImageButton collapsePliLayerBtn;
+    private boolean pliLayerExpanded = true;
+    private boolean pliAutoCollapseDone = false;
     private LinearLayout pliContent;
     private TextView pliSignInHint;
     private RadioGroup pliRadioGroup;
@@ -113,18 +162,37 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     private CheckBox pliAutoSendCheckbox;
     private Button pliShareQrBtn, pliScanQrBtn;
 
-    // Layers page — public layers section
-    private ListView publicLayersList;
+    // Layers page — public layers section (plain containers, not ListViews, so the whole
+    // Layers page can be one scrollable unit with each section sized to its content)
+    private LinearLayout publicLayersList;
+    private TextView publicLayersCountBadge;
     private EditText publicLayerUrlEdit;
-    private Button addPublicLayerBtn;
 
-    // Layers page — private layers section
-    private ListView privateLayersList;
-    private TextView layersSignInHint;
+    // Layers page — "My ArcGIS Layers" section (browse list of the signed-in user's own ArcGIS
+    // content); the whole card is hidden while signed out, not just its content.
+    private LinearLayout privateLayersList;
+    private View myArcGisLayersCard;
+
+    // Layers page — "Private Layers" section: on-device layers not shared to Everyone, either
+    // shared to you by another user, or downloaded from "My ArcGIS Layers" and not public — see
+    // moveMyArcGisLayerOnDownload(). Whole card hidden when this list is empty.
+    private LinearLayout sharedPrivateLayersList;
+    private View sharedPrivateLayersCard;
+    private TextView sharedPrivateLayersCountBadge;
+    private LinearLayout sharedPrivateLayersContent;
+    private android.widget.ImageButton collapseSharedPrivateBtn;
+    private boolean sharedPrivateLayersExpanded = false;
+
+    // Layers page — collapsible section state
+    private LinearLayout privateLayersContent, publicLayersContent;
+    private android.widget.ImageButton collapsePrivateBtn, collapsePublicBtn;
+    private boolean privateLayersExpanded = false;
+    private boolean publicLayersExpanded  = false;
 
     // Data
     private final List<ArcGISLayer> privateLayers = new ArrayList<>();
     private final List<ArcGISLayer> publicLayers  = new ArrayList<>();
+    private final List<ArcGISLayer> sharedPrivateLayers = new ArrayList<>();
     private String pliLayerUrl = null;
 
     /** Tracks ATAK Markers added per layer URL so they can be refreshed or removed. */
@@ -144,28 +212,118 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         this.authManager       = new ArcGISAuthManager(prefs);
         this.restClient        = new ArcGISRestClient();
 
-        mainView       = LayoutInflater.from(context).inflate(R.layout.main_layout,  null);
-        homePageView   = LayoutInflater.from(context).inflate(R.layout.page_home,   null);
-        layersPageView = LayoutInflater.from(context).inflate(R.layout.page_layers, null);
-        pliPageView    = LayoutInflater.from(context).inflate(R.layout.page_pli,    null);
+        mainView         = LayoutInflater.from(context).inflate(R.layout.main_layout,    null);
+        homePageView     = LayoutInflater.from(context).inflate(R.layout.page_home,      null);
+        layersPageView   = LayoutInflater.from(context).inflate(R.layout.page_layers,    null);
+        pliPageView      = LayoutInflater.from(context).inflate(R.layout.page_pli,       null);
+        accountPageView  = LayoutInflater.from(context).inflate(R.layout.page_account,   null);
+        addLayerPageView = LayoutInflater.from(context).inflate(R.layout.page_add_layer, null);
 
         pageContainer        = mainView.findViewById(R.id.page_container);
+        overlayContainer      = mainView.findViewById(R.id.overlay_container);
         oauthWebViewContainer = mainView.findViewById(R.id.oauth_webview_container);
         tabHome   = mainView.findViewById(R.id.tab_home);
         tabLayers = mainView.findViewById(R.id.tab_layers);
         tabPli    = mainView.findViewById(R.id.tab_pli);
+        accountBtn = mainView.findViewById(R.id.account_btn);
+        settingsBtn = mainView.findViewById(R.id.settings_btn);
 
         tabHome.setOnClickListener(v   -> navigatePage(0));
         tabLayers.setOnClickListener(v -> navigatePage(1));
         tabPli.setOnClickListener(v    -> navigatePage(2));
+        accountBtn.setOnClickListener(v -> showAccountPage());
+        settingsBtn.setOnClickListener(this::showSettingsMenu);
 
         setupSwipeGesture(pageContainer);
         wireHomePageViews();
         wireLayersPageViews();
         wirePliPageViews();
+        wireAccountPageView();
+        wireAddLayerPageView();
 
         loadSavedData();
         navigatePage(0);
+
+        registerPrefFileResultReceiver();
+    }
+
+    // -------------------------------------------------------------------------
+    // Overlay pages (Account, Add Layer) — full-screen, pushed over the tabs
+    // -------------------------------------------------------------------------
+
+    private void showAccountPage() {
+        overlayContainer.removeAllViews();
+        overlayContainer.addView(accountPageView);
+        overlayContainer.setVisibility(View.VISIBLE);
+        syncHomeAuthState();
+    }
+
+    private void showAddLayerPage() {
+        overlayContainer.removeAllViews();
+        overlayContainer.addView(addLayerPageView);
+        overlayContainer.setVisibility(View.VISIBLE);
+    }
+
+    private boolean isOverlayShowing() {
+        return overlayContainer.getVisibility() == View.VISIBLE;
+    }
+
+    private void hideOverlay() {
+        overlayContainer.removeAllViews();
+        overlayContainer.setVisibility(View.GONE);
+    }
+
+    // -------------------------------------------------------------------------
+    // Settings menu (gear icon, top right)
+    // -------------------------------------------------------------------------
+
+    private void showSettingsMenu(View anchor) {
+        android.widget.PopupMenu menu = new android.widget.PopupMenu(getMapView().getContext(), anchor);
+        menu.getMenu().add("Clear All Layers");
+        menu.setOnMenuItemClickListener(item -> {
+            confirmClearAllLayers();
+            return true;
+        });
+        menu.show();
+    }
+
+    private void confirmClearAllLayers() {
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Clear All Layers?")
+                .setMessage("Removes every layer from My ArcGIS Layers, Private Layers, and "
+                        + "Public Layers on this device, along with any markers and display "
+                        + "configs they added. Layers stay in your ArcGIS account — this only "
+                        + "clears this device's list.")
+                .setPositiveButton("Clear All", (d, w) -> clearAllLayers())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Wipes every layer from all three Layers-page sections — the browse list ("My ArcGIS
+     * Layers") repopulates on the next Refresh/sign-in since nothing here is excluded, but
+     * downloaded private/public layers and their markers/display configs are gone for good on
+     * this device (they still exist server-side). */
+    private void clearAllLayers() {
+        List<ArcGISLayer> all = new ArrayList<>();
+        all.addAll(privateLayers);
+        all.addAll(sharedPrivateLayers);
+        all.addAll(publicLayers);
+        for (ArcGISLayer layer : all) removeLayerMarkers(layer);
+
+        privateLayers.clear();
+        sharedPrivateLayers.clear();
+        publicLayers.clear();
+        layerDisplayConfigs.clear();
+
+        savePrivateLayers();
+        saveSharedPrivateLayers();
+        savePublicLayers();
+        saveDisplayConfigs();
+
+        refreshHomeStats();
+        refreshHomeStatusCard();
+        if (currentPage == 1) refreshLayersList();
+        Toast.makeText(pluginContext, "All layers cleared", Toast.LENGTH_SHORT).show();
     }
 
     // -------------------------------------------------------------------------
@@ -220,32 +378,82 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     // -------------------------------------------------------------------------
 
     private void wireHomePageViews() {
-        totalCountText      = homePageView.findViewById(R.id.total_count_text);
-        layerStatsList      = homePageView.findViewById(R.id.layer_stats_list);
-        setPliEndpointBtn   = homePageView.findViewById(R.id.set_pli_endpoint_btn);
-        arcgisAccountContent = homePageView.findViewById(R.id.arcgis_account_content);
-        collapseAccountBtn  = homePageView.findViewById(R.id.collapse_account_btn);
+        totalCountText    = homePageView.findViewById(R.id.total_count_text);
+        layerStatsList    = homePageView.findViewById(R.id.layer_stats_list);
+        setPliEndpointBtn = homePageView.findViewById(R.id.set_pli_endpoint_btn);
+        statsContent      = homePageView.findViewById(R.id.stats_content);
+        collapseStatsBtn  = homePageView.findViewById(R.id.collapse_stats_btn);
 
-        ssoLoginBtn    = homePageView.findViewById(R.id.sso_login_btn);
-        logoutBtn      = homePageView.findViewById(R.id.logout_btn);
-        authStatusText = homePageView.findViewById(R.id.auth_status_text);
+        statusAccountText  = homePageView.findViewById(R.id.status_account_text);
+        statusPliText      = homePageView.findViewById(R.id.status_pli_text);
+        statusAutoSendText = homePageView.findViewById(R.id.status_autosend_text);
+        statusLayersText   = homePageView.findViewById(R.id.status_layers_text);
 
         Button refreshBtn = homePageView.findViewById(R.id.home_refresh_btn);
         refreshBtn.setOnClickListener(v -> refreshHomeStats());
-        ssoLoginBtn.setOnClickListener(v -> performSsoLogin());
-        logoutBtn.setOnClickListener(v   -> performLogout());
 
-        collapseAccountBtn.setOnClickListener(v -> toggleAccountSection());
+        collapseStatsBtn.setOnClickListener(v -> toggleStatsSection());
 
         setPliEndpointBtn.setOnClickListener(v -> navigatePage(2));
         updateSetPliEndpointBtn();
     }
 
-    private void toggleAccountSection() {
-        accountExpanded = !accountExpanded;
-        arcgisAccountContent.setVisibility(accountExpanded ? View.VISIBLE : View.GONE);
-        collapseAccountBtn.setImageResource(accountExpanded
+    /** Updates the Home page's quick-glance Status card (account, PLI, auto-send, layer counts). */
+    private void refreshHomeStatusCard() {
+        if (statusAccountText == null) return;
+
+        boolean authed = authManager.isAuthenticated();
+        statusAccountText.setText(authed ? "Signed In" : "Not Signed In");
+        statusAccountText.setTextColor(authed ? 0xFF4CAF50 : 0xFFFF5722);
+
+        boolean pliConnected = isPliConnected();
+        statusPliText.setText(pliConnected ? "Connected" : "Not Configured");
+        statusPliText.setTextColor(pliConnected ? 0xFF4CAF50 : 0xFFFF5722);
+
+        boolean autoSend = prefs.getBoolean(PREF_PLI_AUTO_SEND, false);
+        statusAutoSendText.setText(autoSend ? "On" : "Off");
+        statusAutoSendText.setTextColor(autoSend ? 0xFF4CAF50 : 0xFF7A7A7A);
+
+        int totalPrivate = privateLayers.size() + sharedPrivateLayers.size();
+        statusLayersText.setText(totalPrivate + " private, " + publicLayers.size() + " public");
+    }
+
+    /** A PLI destination is "connected" when it's configured and the session can actually send to it. */
+    private boolean isPliConnected() {
+        return pliLayerUrl != null && !pliLayerUrl.isEmpty() && authManager.isAuthenticated();
+    }
+
+    private void toggleStatsSection() {
+        statsExpanded = !statsExpanded;
+        statsContent.setVisibility(statsExpanded ? View.VISIBLE : View.GONE);
+        collapseStatsBtn.setImageResource(statsExpanded
                 ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+    }
+
+    private void wireAccountPageView() {
+        ssoLoginBtn    = accountPageView.findViewById(R.id.sso_login_btn);
+        logoutBtn      = accountPageView.findViewById(R.id.logout_btn);
+        authStatusText = accountPageView.findViewById(R.id.auth_status_text);
+
+        ssoLoginBtn.setOnClickListener(v -> performSsoLogin());
+        logoutBtn.setOnClickListener(v   -> performLogout());
+
+        android.widget.ImageButton backBtn = accountPageView.findViewById(R.id.account_back_btn);
+        backBtn.setOnClickListener(v -> hideOverlay());
+    }
+
+    private void wireAddLayerPageView() {
+        publicLayerUrlEdit = addLayerPageView.findViewById(R.id.public_layer_url_edit);
+        addPublicLayerBtn  = addLayerPageView.findViewById(R.id.add_public_layer_btn);
+        scanLayerQrBtn     = addLayerPageView.findViewById(R.id.scan_layer_qr_btn);
+        uploadPrefBtn      = addLayerPageView.findViewById(R.id.upload_pref_btn);
+
+        addPublicLayerBtn.setOnClickListener(v -> addPublicLayer());
+        scanLayerQrBtn.setOnClickListener(v -> startQrScan());
+        uploadPrefBtn.setOnClickListener(v -> showPrefFileDialog());
+
+        android.widget.ImageButton backBtn = addLayerPageView.findViewById(R.id.add_layer_back_btn);
+        backBtn.setOnClickListener(v -> hideOverlay());
     }
 
     private void updateSetPliEndpointBtn() {
@@ -255,6 +463,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     }
 
     private void wirePliPageViews() {
+        pliFeatureLayerTitle = pliPageView.findViewById(R.id.pli_feature_layer_title);
+        pliLayerContent      = pliPageView.findViewById(R.id.pli_layer_content);
+        collapsePliLayerBtn  = pliPageView.findViewById(R.id.collapse_pli_layer_btn);
+        collapsePliLayerBtn.setOnClickListener(v -> togglePliLayerSection());
         pliSignInHint      = pliPageView.findViewById(R.id.pli_sign_in_hint);
         pliContent         = pliPageView.findViewById(R.id.pli_content);
         pliRadioGroup      = pliPageView.findViewById(R.id.pli_radio_group);
@@ -291,6 +503,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             prefs.edit().putBoolean(PREF_PLI_AUTO_SEND, checked).apply();
             if (checked) startPliScheduler();
             else         stopPliScheduler();
+            refreshHomeStatusCard();
         });
 
     }
@@ -311,6 +524,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             authStatusText.setText("Not signed in");
             authStatusText.setTextColor(0xFFFF5722);
         }
+        updateAccountButtonColor(authed);
+        refreshHomeStatusCard();
+    }
+
+    private void updateAccountButtonColor(boolean authed) {
+        accountBtn.setColorFilter(authed ? 0xFF4CAF50 : 0xFFFF5722,
+                android.graphics.PorterDuff.Mode.SRC_IN);
     }
 
     private void syncPliPageAuthState() {
@@ -332,6 +552,36 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     private void updateQrShareButton() {
         pliShareQrBtn.setEnabled(pliLayerUrl != null && !pliLayerUrl.isEmpty()
                 && authManager.isAuthenticated());
+        updatePliConnectionIndicator();
+        refreshHomeStatusCard();
+    }
+
+    private void togglePliLayerSection() {
+        pliLayerExpanded = !pliLayerExpanded;
+        applyPliLayerSectionVisibility();
+    }
+
+    private void applyPliLayerSectionVisibility() {
+        pliLayerContent.setVisibility(pliLayerExpanded ? View.VISIBLE : View.GONE);
+        collapsePliLayerBtn.setImageResource(pliLayerExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+    }
+
+    /** Collapses the "PLI Feature Layer" section the first time it's found connected — once
+     * it's set up, there's nothing left to look at there, so this saves a scroll/tap on every
+     * later visit. Only fires once; a user who manually re-expands it isn't fought afterward. */
+    private void maybeAutoCollapsePliLayerSection() {
+        if (pliAutoCollapseDone || !isPliConnected()) return;
+        pliAutoCollapseDone = true;
+        pliLayerExpanded = false;
+        applyPliLayerSectionVisibility();
+    }
+
+    /** Colors the "PLI Feature Layer" section header red/green based on connection status. */
+    private void updatePliConnectionIndicator() {
+        if (pliFeatureLayerTitle == null) return;
+        pliFeatureLayerTitle.setTextColor(isPliConnected() ? 0xFF4CAF50 : 0xFFFF5722);
+        maybeAutoCollapsePliLayerSection();
     }
 
     // -------------------------------------------------------------------------
@@ -340,6 +590,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     private void refreshHomeStats() {
         final List<ArcGISLayer> privateSnap = new ArrayList<>(privateLayers);
+        final List<ArcGISLayer> sharedPrivateSnap = new ArrayList<>(sharedPrivateLayers);
         final List<ArcGISLayer> publicSnap  = new ArrayList<>(publicLayers);
         executor.submit(() -> {
             final List<String[]> stats = new ArrayList<>();
@@ -347,7 +598,12 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             String token = authManager.getToken();
 
             for (ArcGISLayer layer : privateSnap) {
-                if (!layer.downloadEnabled) continue;
+                long count = cachedCount(layer.url, token);
+                layer.featureCount = count;
+                total += count;
+                stats.add(new String[]{layer.name, String.valueOf(count), "private"});
+            }
+            for (ArcGISLayer layer : sharedPrivateSnap) {
                 long count = cachedCount(layer.url, token);
                 layer.featureCount = count;
                 total += count;
@@ -469,9 +725,38 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         oauthWebViewContainer.addView(overlay);
         oauthWebViewContainer.setVisibility(View.VISIBLE);
         webView.loadUrl(authUrl);
+
+        // Hide the "Sign in to ArcGIS" header while the keyboard is up so the field the
+        // user is typing into isn't pushed out of view on a small drop-down panel.
+        watchKeyboardToToggle(ctx, header);
+    }
+
+    /**
+     * Hides {@code toHide} whenever the on-screen keyboard is visible and restores it once
+     * the keyboard is dismissed. Cleaned up automatically in {@link #hideOAuthWebView()}.
+     */
+    private void watchKeyboardToToggle(Context ctx, View toHide) {
+        if (!(ctx instanceof android.app.Activity)) return;
+        View decorView = ((android.app.Activity) ctx).getWindow().getDecorView();
+        oauthKeyboardListenerTarget = decorView;
+        oauthKeyboardListener = () -> {
+            android.graphics.Rect visibleFrame = new android.graphics.Rect();
+            decorView.getWindowVisibleDisplayFrame(visibleFrame);
+            int screenHeight = decorView.getRootView().getHeight();
+            boolean keyboardVisible = screenHeight > 0
+                    && (screenHeight - visibleFrame.bottom) > screenHeight * 0.15;
+            toHide.setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
+        };
+        decorView.getViewTreeObserver().addOnGlobalLayoutListener(oauthKeyboardListener);
     }
 
     private void hideOAuthWebView() {
+        if (oauthKeyboardListenerTarget != null && oauthKeyboardListener != null) {
+            oauthKeyboardListenerTarget.getViewTreeObserver()
+                    .removeOnGlobalLayoutListener(oauthKeyboardListener);
+            oauthKeyboardListenerTarget = null;
+            oauthKeyboardListener = null;
+        }
         oauthWebViewContainer.removeAllViews();
         oauthWebViewContainer.setVisibility(View.GONE);
     }
@@ -518,8 +803,15 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         executor.submit(() -> {
             List<ArcGISLayer> layers = restClient.searchUserLayers(portal, token, username);
             mainHandler.post(() -> {
+                Set<String> excluded = getExcludedPrivateUrls();
+                Set<String> onDevice = new HashSet<>();
+                for (ArcGISLayer l : sharedPrivateLayers) onDevice.add(l.url);
+                for (ArcGISLayer l : publicLayers)        onDevice.add(l.url);
                 privateLayers.clear();
                 for (ArcGISLayer l : layers) {
+                    // Already downloaded onto this device (see moveMyArcGisLayerOnDownload) —
+                    // it now lives in Private or Public Layers, not the browse list.
+                    if (excluded.contains(l.url) || onDevice.contains(l.url)) continue;
                     l.type = "private";
                     privateLayers.add(l);
                 }
@@ -527,6 +819,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 savePrivateLayers();
                 authStatusText.setText("Signed in as: " + authManager.getUsername());
                 refreshHomeStats();
+                refreshHomeStatusCard();
                 if (currentPage == 1) refreshLayersList();
                 if (currentPage == 2) syncPliPageAuthState();
             });
@@ -539,59 +832,373 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     private void wireLayersPageViews() {
         // Public layers section
-        publicLayersList   = layersPageView.findViewById(R.id.public_layers_list);
-        publicLayerUrlEdit = layersPageView.findViewById(R.id.public_layer_url_edit);
-        addPublicLayerBtn  = layersPageView.findViewById(R.id.add_public_layer_btn);
-        addPublicLayerBtn.setOnClickListener(v -> addPublicLayer());
-        android.widget.ImageButton scanLayerQrBtn = layersPageView.findViewById(R.id.scan_layer_qr_btn);
-        scanLayerQrBtn.setOnClickListener(v -> startQrScan());
+        publicLayersList       = layersPageView.findViewById(R.id.public_layers_list);
+        publicLayersContent    = layersPageView.findViewById(R.id.public_layers_content);
+        publicLayersCountBadge = layersPageView.findViewById(R.id.public_layers_count_badge);
+        collapsePublicBtn      = layersPageView.findViewById(R.id.collapse_public_btn);
+        Button openAddLayerBtn = layersPageView.findViewById(R.id.open_add_layer_btn);
+        openAddLayerBtn.setOnClickListener(v -> showAddLayerPage());
+        collapsePublicBtn.setOnClickListener(v -> togglePublicLayersSection());
 
-        // Private layers section
-        privateLayersList  = layersPageView.findViewById(R.id.private_layers_list);
-        layersSignInHint   = layersPageView.findViewById(R.id.layers_sign_in_hint);
+        // "My ArcGIS Layers" section — browse list, only shown while signed in
+        privateLayersList    = layersPageView.findViewById(R.id.private_layers_list);
+        privateLayersContent = layersPageView.findViewById(R.id.private_layers_content);
+        myArcGisLayersCard   = layersPageView.findViewById(R.id.my_arcgis_layers_card);
+        collapsePrivateBtn   = layersPageView.findViewById(R.id.collapse_private_btn);
         Button refreshPrivateBtn = layersPageView.findViewById(R.id.refresh_private_layers_btn);
         refreshPrivateBtn.setOnClickListener(v -> {
             if (authManager.isAuthenticated()) fetchUserLayers();
             else refreshPrivateLayers();
         });
+        collapsePrivateBtn.setOnClickListener(v -> togglePrivateLayersSection());
 
-        Button uploadPrefBtn = layersPageView.findViewById(R.id.upload_pref_btn);
-        uploadPrefBtn.setOnClickListener(v -> showPrefFileDialog());
+        // "Private Layers" section — on-device layers not shared to Everyone; hidden when empty
+        sharedPrivateLayersList       = layersPageView.findViewById(R.id.shared_private_layers_list);
+        sharedPrivateLayersContent    = layersPageView.findViewById(R.id.shared_private_layers_content);
+        sharedPrivateLayersCard       = layersPageView.findViewById(R.id.private_layers_card);
+        sharedPrivateLayersCountBadge = layersPageView.findViewById(R.id.private_layers_count_badge);
+        collapseSharedPrivateBtn      = layersPageView.findViewById(R.id.collapse_shared_private_btn);
+        collapseSharedPrivateBtn.setOnClickListener(v -> toggleSharedPrivateLayersSection());
+
+        // Apply persisted collapse/expand state (all three default collapsed) now that the
+        // views exist — loadSavedData() (called right after this) sets the booleans from prefs.
+        applyLayersSectionVisibility();
+    }
+
+    private void applyLayersSectionVisibility() {
+        privateLayersContent.setVisibility(privateLayersExpanded ? View.VISIBLE : View.GONE);
+        collapsePrivateBtn.setImageResource(privateLayersExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+        sharedPrivateLayersContent.setVisibility(sharedPrivateLayersExpanded ? View.VISIBLE : View.GONE);
+        collapseSharedPrivateBtn.setImageResource(sharedPrivateLayersExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+        publicLayersContent.setVisibility(publicLayersExpanded ? View.VISIBLE : View.GONE);
+        collapsePublicBtn.setImageResource(publicLayersExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+    }
+
+    private void togglePrivateLayersSection() {
+        privateLayersExpanded = !privateLayersExpanded;
+        privateLayersContent.setVisibility(privateLayersExpanded ? View.VISIBLE : View.GONE);
+        collapsePrivateBtn.setImageResource(privateLayersExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+        prefs.edit().putBoolean(PREF_SECTION_PRIVATE_EXPANDED, privateLayersExpanded).apply();
+    }
+
+    private void toggleSharedPrivateLayersSection() {
+        sharedPrivateLayersExpanded = !sharedPrivateLayersExpanded;
+        sharedPrivateLayersContent.setVisibility(sharedPrivateLayersExpanded ? View.VISIBLE : View.GONE);
+        collapseSharedPrivateBtn.setImageResource(sharedPrivateLayersExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+        prefs.edit().putBoolean(PREF_SECTION_SHARED_PRIVATE_EXPANDED, sharedPrivateLayersExpanded).apply();
+    }
+
+    private void togglePublicLayersSection() {
+        publicLayersExpanded = !publicLayersExpanded;
+        publicLayersContent.setVisibility(publicLayersExpanded ? View.VISIBLE : View.GONE);
+        collapsePublicBtn.setImageResource(publicLayersExpanded
+                ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down);
+        prefs.edit().putBoolean(PREF_SECTION_PUBLIC_EXPANDED, publicLayersExpanded).apply();
     }
 
     private void refreshLayersList() {
         refreshPublicLayers();
         refreshPrivateLayers();
+        refreshSharedPrivateLayers();
+        refreshHomeStatusCard();
     }
 
     private void refreshPublicLayers() {
-        LayerListAdapter adapter = new LayerListAdapter(
-                pluginContext, publicLayers, this::onLayerAction);
-        publicLayersList.setAdapter(adapter);
+        publicLayersCountBadge.setText(String.valueOf(publicLayers.size()));
+        populateLayerList(publicLayersList, publicLayers);
     }
 
     private void refreshPrivateLayers() {
         boolean authed = authManager.isAuthenticated();
-        layersSignInHint.setVisibility(authed ? View.GONE    : View.VISIBLE);
-        privateLayersList.setVisibility(authed ? View.VISIBLE : View.GONE);
+        myArcGisLayersCard.setVisibility(authed ? View.VISIBLE : View.GONE);
+        if (!authed) return;
+        populateLayerList(privateLayersList, privateLayers);
+    }
+
+    private void refreshSharedPrivateLayers() {
+        sharedPrivateLayersCard.setVisibility(
+                sharedPrivateLayers.isEmpty() ? View.GONE : View.VISIBLE);
+        sharedPrivateLayersCountBadge.setText(String.valueOf(sharedPrivateLayers.size()));
+        populateLayerList(sharedPrivateLayersList, sharedPrivateLayers);
+    }
+
+    /**
+     * Populates a plain vertical container (rather than a ListView) so each list can grow to
+     * its natural height and the whole Layers page scrolls as one unit.
+     */
+    private void populateLayerList(LinearLayout container, List<ArcGISLayer> layers) {
+        container.removeAllViews();
+        Set<String> styledLayerUrls = layerDisplayConfigs.keySet();
         LayerListAdapter adapter = new LayerListAdapter(
-                pluginContext, privateLayers, this::onLayerAction);
-        privateLayersList.setAdapter(adapter);
+                pluginContext, layers, this::onLayerAction, this::toggleLayerVisibility,
+                this::onLayerIntervalChanged, this::onLayerShare, this::onLayerDelete,
+                styledLayerUrls);
+        for (int i = 0; i < layers.size(); i++) {
+            container.addView(adapter.getView(i, null, container));
+            if (i < layers.size() - 1) {
+                View divider = new View(pluginContext);
+                divider.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1)));
+                divider.setBackgroundColor(0xFF242424);
+                container.addView(divider);
+            }
+        }
+    }
+
+    /** Which of the three Layers-page sections a given layer instance currently lives in.
+     * Distinct from ArcGISLayer.type (which only tracks "private" vs "public" for auth-token
+     * purposes — a shared-private layer still needs the recipient's own ArcGIS token to
+     * download, so it keeps type="private" — list membership is what actually tells the three
+     * sections apart). */
+    private void saveLayerOfSection(ArcGISLayer layer) {
+        if (sharedPrivateLayers.contains(layer)) saveSharedPrivateLayers();
+        else if (privateLayers.contains(layer)) savePrivateLayers();
+        else savePublicLayers();
+    }
+
+    private void refreshLayerOfSection(ArcGISLayer layer) {
+        if (sharedPrivateLayers.contains(layer)) refreshSharedPrivateLayers();
+        else if (privateLayers.contains(layer)) refreshPrivateLayers();
+        else refreshPublicLayers();
+    }
+
+    private void toggleLayerVisibility(ArcGISLayer layer) {
+        layer.visible = !layer.visible;
+        List<Marker> markers = layerMarkers.get(layer.url);
+        if (markers != null) {
+            for (Marker m : markers) m.setVisible(layer.visible);
+        }
+        saveLayerOfSection(layer);
+        refreshLayerOfSection(layer);
     }
 
     private void onLayerAction(ArcGISLayer layer) {
         if ("public".equals(layer.type)) {
-            // Action button on a public layer = remove it
+            // Action button on a public layer = remove it — confirm first, it also removes
+            // any markers already placed on the map
             if (publicLayers.contains(layer)) {
-                publicLayers.remove(layer);
-                savePublicLayers();
-                refreshPublicLayers();
+                confirmRemovePublicLayer(layer);
             }
         } else {
-            // Action button or interval change on a private layer — save and sync
-            savePrivateLayers();
+            // Downloading a "My ArcGIS Layers" item for the first time moves it onto the device,
+            // into Private or Public Layers depending on its ArcGIS sharing scope.
+            if (privateLayers.contains(layer)) {
+                moveMyArcGisLayerOnDownload(layer);
+            }
+            saveLayerOfSection(layer);
             downloadLayer(layer);
         }
+    }
+
+    /** Moves a "My ArcGIS Layers" browse-list item onto the device once its download/refresh
+     * button is tapped, landing it in Private Layers or Public Layers depending on whether the
+     * ArcGIS item is shared to Everyone ({@link ArcGISLayer#access}) — from then on it behaves
+     * like any other on-device layer in that section instead of staying in the browse list. */
+    private void moveMyArcGisLayerOnDownload(ArcGISLayer layer) {
+        privateLayers.remove(layer);
+        savePrivateLayers();
+        if ("public".equals(layer.access)) {
+            layer.type = "public";
+            publicLayers.add(layer);
+            savePublicLayers();
+            refreshPublicLayers();
+        } else {
+            layer.type = "private";
+            sharedPrivateLayers.add(layer);
+            saveSharedPrivateLayers();
+            refreshSharedPrivateLayers();
+        }
+        refreshPrivateLayers();
+    }
+
+    /** Public-layer refresh interval/unit spinner changed — save only, this device only. The
+     * recurrence scheduler (checkLayerRecurrence()) picks the new value up on its own next tick;
+     * no need to force an immediate re-download just from adjusting the interval. */
+    private void onLayerIntervalChanged(ArcGISLayer layer) {
+        savePublicLayers();
+    }
+
+    // -------------------------------------------------------------------------
+    // Share a public layer with a contact
+    // -------------------------------------------------------------------------
+
+    /** Share button tapped — pick a contact, then send them this layer as an ATAK Mission
+     * Package (data package). ATAK's own native "X wants to send you a file" accept/decline
+     * flow handles the rest; the recipient picks the received file up via the Add Layer page's
+     * "Upload Pref File" button once they accept it. */
+    private void onLayerShare(ArcGISLayer layer) {
+        List<String> uuids = Contacts.getInstance().getAllIndividualContactUuids();
+        IndividualContact[] contacts = Contacts.getInstance().getIndividualContactsByUuid(uuids);
+
+        List<Contact> targets = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (IndividualContact c : contacts) {
+            if (c == null) continue;
+            targets.add(c);
+            names.add(c.getName());
+        }
+        if (targets.isEmpty()) {
+            Toast.makeText(pluginContext, "No contacts available to share with", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Share \"" + layer.name + "\" with…")
+                .setItems(names.toArray(new String[0]), (d, which) ->
+                        sendLayerShare(layer, targets.get(which)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void sendLayerShare(ArcGISLayer layer, Contact recipient) {
+        DisplayConfig displayConfig = layerDisplayConfigs.get(layer.url);
+        String configJson = LayerShareHelper.buildShareConfigJson(layer, displayConfig);
+        if (configJson == null) {
+            Toast.makeText(pluginContext, "Could not build share file", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Bundle this device's already-installed custom iconset(s) (see AutoIconset) alongside
+        // the config JSON, so the recipient gets the actual icons in the same package instead of
+        // just a usericonPath reference they may not have installed — avoids the "missing icon
+        // set" prompt entirely for layers styled via the auto-iconset feature.
+        List<File> iconsetZips = new ArrayList<>();
+        if (displayConfig != null) {
+            File iconsetsDir = new File(android.os.Environment.getExternalStorageDirectory(), "atak/iconsets");
+            for (String group : displayConfig.referencedIconsetGroups()) {
+                File zip = new File(iconsetsDir, group + ".zip");
+                if (zip.exists()) iconsetZips.add(zip);
+            }
+        }
+        executor.submit(() -> {
+            try {
+                // pluginContext.getCacheDir() doesn't resolve to a real, writable directory —
+                // ATAK plugin Context objects are largely for resource resolution (assets/
+                // strings/themes), not a genuine backing filesystem the way a normally-installed
+                // app's Context is. The host ATAK app's context always has a real one, and
+                // MissionPackageApi.Send() below already runs against that same host context.
+                File dir = new File(getMapView().getContext().getCacheDir(), "featurelink_share");
+                dir.mkdirs();
+                String safeName = layer.name.replaceAll("[^a-zA-Z0-9 _-]", "_");
+                // Deliberately NOT ".featurelink.json" — WinTAK's own Mission-Package content
+                // auto-import chain tries a GRG (Gridded Reference Graphic) importer against any
+                // unrecognized ".json" attachment, which throws an unhandled
+                // NullReferenceException in WinTak.Common.Coords.MGRSPoint.decodeString on our
+                // payload instead of just skipping it (GDAL's own probe fails gracefully first).
+                // A non-geo-looking extension avoids that importer picking the file up at all.
+                File file = new File(dir, safeName + ".featurelinkshare");
+                try (FileWriter w = new FileWriter(file)) {
+                    w.write(configJson);
+                }
+
+                // ATAK derives the on-disk filename it writes the incoming package to (under
+                // .../atak/tools/datapackage/incoming/) from this manifest name — a colon (as in
+                // the earlier "FeatureLink: <name>") isn't valid there (external storage is
+                // FAT-based) and fails with EPERM. Reuse the already-filesystem-safe name.
+                MissionPackageManifest manifest = MissionPackageApi.CreateTempManifest(
+                        "FeatureLink - " + safeName, true, true, null);
+                manifest.addFile(file, "FeatureLink Layer Config");
+                // Iconset zip(s) ride along in the same package — ATAK's own built-in iconset
+                // importer already recognizes this exact format (iconset.xml at the zip root,
+                // the same shape a manual Import Manager iconset install uses), so
+                // setImportInstructions below picks these up automatically too, no
+                // FeatureLink-specific handling needed for them.
+                for (File iconsetZip : iconsetZips) {
+                    manifest.addFile(iconsetZip, "FeatureLink Iconset: " + iconsetZip.getName());
+                }
+                // Tells ATAK to automatically run the received file(s) through its normal import
+                // system (FeatureLinkMarshal/FeatureLinkImporter, registered in
+                // FeatureLinkMapComponent, plus ATAK's own iconset importer for the zip(s) above)
+                // once the recipient accepts the package, instead of just extracting it and
+                // leaving it for a manual "Upload Pref File" pick.
+                manifest.getConfiguration().setImportInstructions(true, false, null);
+
+                boolean started = MissionPackageApi.Send(
+                        getMapView().getContext(), manifest,
+                        ToastSaveCallback.class,
+                        new Contact[]{recipient});
+
+                String iconsetNote = iconsetZips.isEmpty() ? ""
+                        : " (+ " + iconsetZips.size() + " iconset" + (iconsetZips.size() > 1 ? "s" : "") + ")";
+                mainHandler.post(() -> Toast.makeText(pluginContext,
+                        started ? "Sending \"" + layer.name + "\"" + iconsetNote + " to " + recipient.getName() + "…"
+                                : "Could not start send to " + recipient.getName(),
+                        Toast.LENGTH_SHORT).show());
+            } catch (Exception e) {
+                Log.e(TAG, "sendLayerShare failed", e);
+                mainHandler.post(() -> Toast.makeText(pluginContext,
+                        "Failed to share layer", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
+    private void confirmRemovePublicLayer(ArcGISLayer layer) {
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Remove Layer?")
+                .setMessage("Remove \"" + layer.name + "\" from your layer list? "
+                        + "Any markers it added to the map will also be removed.")
+                .setPositiveButton("Remove", (d, w) -> {
+                    publicLayers.remove(layer);
+                    savePublicLayers();
+                    removeLayerMarkers(layer);
+                    layerDisplayConfigs.remove(layer.url);
+                    saveDisplayConfigs();
+                    refreshPublicLayers();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Trash-can button on a private (signed-in ArcGIS) or shared-private layer. Unlike a
+     * public layer, this layer still exists in someone's ArcGIS account — there's nothing here
+     * to actually delete server-side, so this just hides it from this device's list. "My
+     * ArcGIS Layers" additionally remembers the exclusion so the next sign-in/"Refresh" doesn't
+     * silently bring it back — a shared-private layer only ever gets (re)added by another share,
+     * so it doesn't need that same tracking. */
+    private void onLayerDelete(ArcGISLayer layer) {
+        boolean isMyArcGis = privateLayers.contains(layer);
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Remove Layer?")
+                .setMessage("Remove \"" + layer.name + "\" from your layer list here? "
+                        + (isMyArcGis ? "It stays in your ArcGIS account — this only hides it on this device. "
+                                      : "")
+                        + "Any markers it added to the map will also be removed.")
+                .setPositiveButton("Remove", (d, w) -> {
+                    if (isMyArcGis) {
+                        privateLayers.remove(layer);
+                        savePrivateLayers();
+                        addExcludedPrivateUrl(layer.url);
+                    } else {
+                        sharedPrivateLayers.remove(layer);
+                        saveSharedPrivateLayers();
+                    }
+                    removeLayerMarkers(layer);
+                    layerDisplayConfigs.remove(layer.url);
+                    saveDisplayConfigs();
+                    if (isMyArcGis) refreshPrivateLayers(); else refreshSharedPrivateLayers();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private Set<String> getExcludedPrivateUrls() {
+        Set<String> out = new HashSet<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(PREF_EXCLUDED_PRIVATE_URLS, "[]"));
+            for (int i = 0; i < arr.length(); i++) out.add(arr.getString(i));
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private void addExcludedPrivateUrl(String url) {
+        if (url == null) return;
+        Set<String> excluded = getExcludedPrivateUrls();
+        excluded.add(url);
+        prefs.edit().putString(PREF_EXCLUDED_PRIVATE_URLS, new JSONArray(excluded).toString()).apply();
     }
 
     private void addPublicLayer() {
@@ -603,14 +1210,44 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         addPublicLayerBtn.setEnabled(false);
         executor.submit(() -> {
             ArcGISLayer layer = restClient.fetchLayerInfo(url);
+            // One-link, no-server (method 5): generate + install this layer's iconset on-device
+            // per AUTO-ICONSET-SPEC.md, so a shared CoT that references it renders here without a
+            // TAK Portal round trip. Federated — the UID/group/filenames match what every other
+            // platform independently produces for the same layer. Non-fatal: on failure the layer
+            // still loads, markers just keep default styling until the set exists. Runs on this
+            // background thread (AutoIconset.generate does its own blocking renderer fetch).
+            AutoIconset.Result iconset = null;
+            if (layer != null) {
+                try {
+                    iconset = AutoIconset.generate(pluginContext, restClient, url, null, null);
+                } catch (Exception e) {
+                    Log.w(TAG, "auto-iconset generation failed for " + url, e);
+                }
+            }
+            final AutoIconset.Result iconsetResult = iconset;
             mainHandler.post(() -> {
                 addPublicLayerBtn.setEnabled(true);
                 if (layer != null) {
                     layer.type = "public";
                     publicLayers.add(layer);
                     savePublicLayers();
-                    refreshLayersList();
                     publicLayerUrlEdit.setText("");
+                    hideOverlay();
+                    navigatePage(1);
+                    if (iconsetResult != null) {
+                        Toast.makeText(pluginContext, "Icons ready: " + iconsetResult.group
+                                + " (" + iconsetResult.iconCount + ")", Toast.LENGTH_SHORT).show();
+                        // Self-render: if there's no styling config for this layer yet, synthesize
+                        // one from the just-generated icons so the markers show their real icons on
+                        // THIS device too (not only on devices that receive its CoT). We don't
+                        // overwrite an existing config (e.g. one from a scanned QR / TAK Portal).
+                        if (layerDisplayConfigs.get(url) == null) {
+                            layerDisplayConfigs.put(url, DisplayConfig.forAutoIcons(url,
+                                    iconsetResult.field, iconsetResult.singleIconPath,
+                                    iconsetResult.pathByValue));
+                            saveDisplayConfigs();
+                        }
+                    }
                     downloadLayer(layer);
                 } else {
                     Toast.makeText(pluginContext, "Could not load layer from URL",
@@ -620,23 +1257,56 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         });
     }
 
+    /** Removes any ATAK markers previously placed on the map for this layer. */
+    private void removeLayerMarkers(ArcGISLayer layer) {
+        List<Marker> old = layerMarkers.remove(layer.url);
+        if (old != null) {
+            MapGroup root = getMapView().getRootGroup();
+            for (Marker m : old) root.removeItem(m);
+        }
+    }
+
     private void downloadLayer(ArcGISLayer layer) {
         String token = "private".equals(layer.type) ? authManager.getToken() : null;
         DisplayConfig displayConfig = layerDisplayConfigs.get(layer.url);
+        Log.d(TAG, "downloadLayer: layer.url=" + layer.url + " displayConfig=" + (displayConfig != null)
+                + " layerDisplayConfigs.keys=" + layerDisplayConfigs.keySet());
+        if (displayConfig != null && displayConfig.sym != null) {
+            DisplayConfig.SymConfig sym = displayConfig.sym;
+            StringBuilder vsDump = new StringBuilder();
+            if (sym.advValues != null) {
+                for (DisplayConfig.UvEntry e : sym.advValues) {
+                    vsDump.append("[v=").append(e.value)
+                          .append(" isIcon=").append(e.isIcon)
+                          .append(" iconset=").append(e.iconset)
+                          .append(" iconFile=").append(e.iconFile)
+                          .append(" usericonPath=").append(e.usericonPath)
+                          .append("] ");
+                }
+            }
+            Log.d(TAG, "downloadLayer sym-debug: type=" + sym.type + " fieldName=" + sym.fieldName
+                    + " advValues=" + vsDump);
+        }
+        ArcGISRestClient.CotFieldMapping cotMapping = (displayConfig != null && displayConfig.cotMapping != null)
+                ? new ArcGISRestClient.CotFieldMapping(
+                        displayConfig.cotMapping.uidFields,
+                        displayConfig.cotMapping.typeFields,
+                        displayConfig.cotMapping.callsignFields,
+                        displayConfig.cotMapping.remarksFields)
+                : null;
         executor.submit(() -> {
             try {
                 List<ArcGISRestClient.DownloadedFeature> features =
-                        restClient.downloadLayerAsCoT(layer.url, token);
+                        restClient.downloadLayerAsCoT(layer.url, token, cotMapping);
+                Log.d(TAG, "downloadLayer: downloaded " + features.size() + " features from " + layer.url);
                 layer.lastSync = System.currentTimeMillis();
-                savePrivateLayers();
                 mainHandler.post(() -> {
+                    saveLayerOfSection(layer);
                     // Swap out old markers for this layer
                     MapGroup root = getMapView().getRootGroup();
-                    List<Marker> old = layerMarkers.remove(layer.url);
-                    if (old != null) {
-                        for (Marker m : old) root.removeItem(m);
-                    }
+                    removeLayerMarkers(layer);
                     List<Marker> added = new ArrayList<>(features.size());
+                    int debugLogged = 0;
                     for (ArcGISRestClient.DownloadedFeature f : features) {
                         GeoPoint gp = Double.isNaN(f.hae)
                                 ? new GeoPoint(f.lat, f.lon)
@@ -645,8 +1315,30 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         m.setType(f.cotType);
 
                         if (displayConfig != null) {
-                            // Apply sym color
-                            int color = displayConfig.resolveColor(f.attributes);
+                            // Apply custom iconset icon (sym type "ic", or "adv" per-value icon)
+                            String iconsetPath = displayConfig.resolveIconsetPath(f.attributes);
+                            if (iconsetPath != null) {
+                                m.setMetaString(com.atakmap.android.icons.UserIcon.IconsetPath,
+                                        iconsetPath);
+                            }
+                            if (debugLogged < 8) {
+                                debugLogged++;
+                                String symType = displayConfig.sym != null ? displayConfig.sym.type : "null";
+                                String fieldName = displayConfig.sym != null ? displayConfig.sym.fieldName : "";
+                                String rawVal = fieldName.isEmpty() ? "" : f.attributes.getOrDefault(fieldName, "<missing>");
+                                int advCount = (displayConfig.sym != null && displayConfig.sym.advValues != null)
+                                        ? displayConfig.sym.advValues.size() : -1;
+                                Log.d(TAG, "downloadLayer icon-debug: uid=" + f.uid
+                                        + " symType=" + symType
+                                        + " field=" + fieldName + "=" + rawVal
+                                        + " advValues.size=" + advCount
+                                        + " resolvedIconsetPath=" + iconsetPath);
+                            }
+
+                            // Marker color also tints custom icon bitmaps — a colored fill only
+                            // makes sense for shape symbology. When an icon actually applies,
+                            // force white (no tint) so the icon shows its own real colors.
+                            int color = iconsetPath != null ? Color.WHITE : displayConfig.resolveColor(f.attributes);
                             m.setColor(color);
 
                             // Apply label from lbl.field; fall back to callsign
@@ -667,6 +1359,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         }
 
                         m.setMetaBoolean("readiness", true);
+                        m.setVisible(layer.visible);
                         root.addItem(m);
                         added.add(m);
                     }
@@ -703,9 +1396,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             mainHandler.post(() -> {
                 pliActionBtn.setEnabled(true);
                 if (serviceUrl != null) {
-                    pliLayerUrl = serviceUrl;
+                    setPliLayerUrl(serviceUrl);
                     pliLayerUrlEdit.setText(serviceUrl);
-                    prefs.edit().putString(PREF_PLI_LAYER_URL, serviceUrl).apply();
                     pliStatusText.setText("Created: " + serviceUrl);
                     updateQrShareButton();
                     updateSetPliEndpointBtn();
@@ -722,8 +1414,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             Toast.makeText(pluginContext, "Enter a Feature Layer URL", Toast.LENGTH_SHORT).show();
             return;
         }
-        pliLayerUrl = url;
-        prefs.edit().putString(PREF_PLI_LAYER_URL, url).apply();
+        setPliLayerUrl(url);
         pliStatusText.setText("Joined: " + url);
         Toast.makeText(pluginContext, "PLI layer configured", Toast.LENGTH_SHORT).show();
         updateQrShareButton();
@@ -810,28 +1501,148 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     private void startQrScan() {
         QrScanDialog dialog = new QrScanDialog(getMapView().getContext(), payload -> {
+            // Mode 4 — "Saved Dataset Link": a bare URL, not JSON. Fetch it and treat the
+            // response body as the real (Mode 1/2/3) config payload.
+            if (QrHelper.isSavedDatasetLink(payload)) {
+                resolveSavedDatasetLink(payload.trim());
+                return;
+            }
             mainHandler.post(() -> {
-                // v:2 / v:1-display QR takes priority over v:1 operational QR
-                DisplayConfig displayConfig = QrHelper.parseDisplayConfig(payload);
-                if (displayConfig != null) {
-                    applyScannedDisplayConfig(displayConfig);
-                    return;
-                }
-                JSONObject config = QrHelper.parse(payload);
-                if (config != null) applyScannedConfig(config);
-                else Toast.makeText(pluginContext,
-                        "Not a valid FeatureLink QR code", Toast.LENGTH_SHORT).show();
+                // Close the Add Layer overlay (if that's what triggered this scan) — the
+                // apply* handlers below navigate to whichever page the result belongs on.
+                hideOverlay();
+                applyScannedPayload(payload);
             });
         });
         dialog.show();
     }
 
+    /** Fetches a Mode 4 link's response body and applies it as a normal scanned payload. */
+    private void resolveSavedDatasetLink(String url) {
+        executor.submit(() -> {
+            String body;
+            try {
+                body = QrHelper.fetchSavedDatasetLink(url);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to fetch saved dataset link: " + url, e);
+                body = null;
+            }
+            final String fetched = body;
+            mainHandler.post(() -> {
+                hideOverlay();
+                if (fetched == null || fetched.isEmpty()) {
+                    Toast.makeText(pluginContext, "Could not load config from link",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                applyScannedPayload(fetched);
+            });
+        });
+    }
+
+    /** Parses a scanned (or fetched) payload as Mode 1/2/3 display config or an operational QR. */
+    private void applyScannedPayload(String payload) {
+        Log.d(TAG, "applyScannedPayload: payload=" + payload);
+        // Mode 1/2/3 display config takes priority over operational (credentials/PLI/layer) QR
+        DisplayConfig displayConfig = QrHelper.parseDisplayConfig(payload);
+        Log.d(TAG, "applyScannedPayload: parseDisplayConfig -> " + (displayConfig == null ? "null"
+                : ("url='" + displayConfig.url + "' sym=" + (displayConfig.sym != null) + " lbl=" + (displayConfig.lbl != null) + " popup=" + (displayConfig.popup != null))));
+        if (displayConfig != null) {
+            applyScannedDisplayConfig(displayConfig);
+            return;
+        }
+        JSONObject config = QrHelper.parse(payload);
+        if (config != null) applyScannedConfig(config);
+        else Toast.makeText(pluginContext,
+                "Not a valid FeatureLink QR code", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Iconset UIDs this config references that this device's UserIconDatabase doesn't have —
+     * checked before actually applying a display config so a missing custom iconset doesn't
+     * silently fall back to default markers with no explanation. */
+    private Set<String> getMissingIconsetUids(DisplayConfig config) {
+        Set<String> referenced = config.referencedIconsetUids();
+        if (referenced.isEmpty()) return referenced;
+        Set<String> missing = new HashSet<>();
+        com.atakmap.android.icons.UserIconDatabase db =
+                com.atakmap.android.icons.UserIconDatabase.instance(getMapView().getContext());
+        for (String uid : referenced) {
+            if (db.getIconSet(uid, false, false) == null) missing.add(uid);
+        }
+        return missing;
+    }
+
     private void applyScannedDisplayConfig(DisplayConfig config) {
+        Set<String> missing = getMissingIconsetUids(config);
+        if (missing.isEmpty()) {
+            applyDisplayConfigNow(config);
+            return;
+        }
+
+        // Missing custom iconset(s). If we know the source layer URL, regenerate them on-device
+        // (AUTO-ICONSET-SPEC.md / Phase A) instead of prompting: the federated generator reproduces
+        // the identical UID/group/filenames the config references, so the "missing" set becomes
+        // present locally with no server and no dialog. The zip is written to atak/iconsets/ and
+        // ATAK imports it asynchronously (ADD_ICONSET), so we proceed to apply — any briefly
+        // unmatched markers self-correct once the import lands (spec §0).
+        //
+        // cfg.rendererOverride, when present, means TAK Portal built this config's icon symbology
+        // from a Web Map's per-layer style override, not cfg.url's own default renderer (§2.3) —
+        // re-deriving from the bare URL here would extract from a DIFFERENT renderer and compute
+        // a non-matching uid/group, so the exact renderer/uid/group TAK Portal already computed
+        // are passed through instead of letting generate() re-derive anything.
         if (config.url != null && !config.url.isEmpty()) {
+            Toast.makeText(pluginContext, "Fetching icons for this layer…", Toast.LENGTH_SHORT).show();
+            final DisplayConfig cfg = config;
+            final String token = config.isPrivate ? authManager.getToken() : null;
+            final JSONObject rendererOverride = cfg.rendererOverride != null
+                    ? cfg.rendererOverride.optJSONObject("renderer") : null;
+            final String uidOverride = (cfg.rendererOverride != null && cfg.rendererOverride.has("uid"))
+                    ? cfg.rendererOverride.optString("uid") : null;
+            final String groupOverride = (cfg.rendererOverride != null && cfg.rendererOverride.has("group"))
+                    ? cfg.rendererOverride.optString("group") : null;
+            executor.submit(() -> {
+                try {
+                    AutoIconset.generate(pluginContext, restClient, cfg.url, null, token,
+                            rendererOverride, uidOverride, groupOverride);
+                } catch (Exception e) {
+                    Log.w(TAG, "regenerate missing iconset failed for " + cfg.url, e);
+                }
+                mainHandler.post(() -> applyDisplayConfigNow(cfg));
+            });
+            return;
+        }
+
+        // No source layer to regenerate from (e.g. a display-only v:1 config with no url) — this is
+        // the documented offline limitation (spec §10). Warn and let the operator decide.
+        showMissingIconsetDialog(config, missing);
+    }
+
+    /** The pre-existing "can't fix it automatically" prompt — now only the fallback when there's
+     * no source layer URL to regenerate the missing iconset(s) from (spec §10). */
+    private void showMissingIconsetDialog(DisplayConfig config, Set<String> missing) {
+        new AlertDialog.Builder(getMapView().getContext())
+                .setTitle("Missing Icon Set" + (missing.size() > 1 ? "s" : ""))
+                .setMessage("This layer's styling uses " + missing.size()
+                        + " custom icon set" + (missing.size() > 1 ? "s" : "")
+                        + " not installed on this device:\n\n" + String.join("\n", missing)
+                        + "\n\nUnmatched features will fall back to a default marker until "
+                        + "those icon sets are imported (Settings > Import Content). "
+                        + "Continue anyway, or stop and get the icon sets first?")
+                .setPositiveButton("Continue", (d, w) -> applyDisplayConfigNow(config))
+                .setNegativeButton("Stop", null)
+                .show();
+    }
+
+    private void applyDisplayConfigNow(DisplayConfig config) {
+        if (config.url != null && !config.url.isEmpty()) {
+            Log.d(TAG, "applyScannedDisplayConfig: url branch, url=" + config.url);
             // v:2 — store the config, load the layer, and download with styling applied
             layerDisplayConfigs.put(config.url, config);
+            saveDisplayConfigs();
             executor.submit(() -> {
                 ArcGISLayer layer = restClient.fetchLayerInfo(config.url);
+                Log.d(TAG, "applyScannedDisplayConfig: fetchLayerInfo -> " + (layer == null ? "null" : ("name=" + layer.name + " url=" + layer.url)));
                 mainHandler.post(() -> {
                     if (layer == null) {
                         Toast.makeText(pluginContext, "Could not load layer from display config",
@@ -839,7 +1650,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         return;
                     }
                     if (!config.name.isEmpty()) layer.name = config.name;
-                    layer.type = "public";
+                    // config.isPrivate means this came from sharing a "My ArcGIS Layers" layer —
+                    // it needs the recipient's own ArcGIS access (e.g. group membership) to
+                    // actually download, so it lands in "Private Layers" rather than "Public
+                    // Layers". Sharing it doesn't grant that access, just the layer reference.
+                    layer.type = config.isPrivate ? "private" : "public";
                     // Avoid duplicate entries by URL
                     boolean alreadyAdded = false;
                     for (ArcGISLayer l : publicLayers) {
@@ -848,9 +1663,25 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     for (ArcGISLayer l : privateLayers) {
                         if (l.url.equals(config.url)) { alreadyAdded = true; break; }
                     }
+                    for (ArcGISLayer l : sharedPrivateLayers) {
+                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
+                    }
+                    Log.d(TAG, "applyScannedDisplayConfig: alreadyAdded=" + alreadyAdded
+                            + " publicLayers.size=" + publicLayers.size() + " lookup(displayConfig present)=" + (layerDisplayConfigs.get(layer.url) != null));
                     if (!alreadyAdded) {
-                        publicLayers.add(layer);
-                        savePublicLayers();
+                        // TAK Portal's recommended refresh interval is only ever the *initial*
+                        // value for a layer new to this device — once added, the interval lives
+                        // in this device's own SharedPreferences (see LayerListAdapter's public
+                        // interval row) and re-scanning this same config never touches it again.
+                        layer.recurrenceInterval = config.freqInterval;
+                        layer.recurrenceUnit     = config.freqUnit;
+                        if (config.isPrivate) {
+                            sharedPrivateLayers.add(layer);
+                            saveSharedPrivateLayers();
+                        } else {
+                            publicLayers.add(layer);
+                            savePublicLayers();
+                        }
                     }
                     navigatePage(1);
                     refreshLayersList();
@@ -860,10 +1691,12 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 });
             });
         } else {
+            Log.d(TAG, "applyScannedDisplayConfig: else branch (no url) — display-only, needs existing layer");
             // v:1 display-only — apply to an existing layer chosen by the user
             List<ArcGISLayer> all = new ArrayList<>();
             all.addAll(publicLayers);
             all.addAll(privateLayers);
+            all.addAll(sharedPrivateLayers);
             if (all.isEmpty()) {
                 Toast.makeText(pluginContext,
                         "Add a layer first, then scan the display config again",
@@ -877,6 +1710,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     .setItems(names, (dlg, which) -> {
                         ArcGISLayer layer = all.get(which);
                         layerDisplayConfigs.put(layer.url, config);
+                        saveDisplayConfigs();
                         downloadLayer(layer);
                     })
                     .setNegativeButton("Cancel", null)
@@ -911,8 +1745,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         String url = config.optString(QrHelper.URL, "");
         if (url.isEmpty()) return;
 
-        pliLayerUrl = url;
-        prefs.edit().putString(PREF_PLI_LAYER_URL, url).apply();
+        setPliLayerUrl(url);
         updateQrShareButton();
         updateSetPliEndpointBtn();
 
@@ -929,8 +1762,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         navigatePage(0);
 
         if (!url.isEmpty()) {
-            pliLayerUrl = url;
-            prefs.edit().putString(PREF_PLI_LAYER_URL, url).apply();
+            setPliLayerUrl(url);
             joinLayerRb.setChecked(true);
         }
 
@@ -977,23 +1809,109 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         });
     }
 
+    /** Opens a system file picker for a FeatureLink config JSON — either a manually-saved
+     * display config, or (see sendLayerShare()) a layer someone shared with you via ATAK
+     * Mission Package, once you've accepted the incoming file transfer. */
     private void showPrefFileDialog() {
         Intent fileBrowser = new Intent(Intent.ACTION_GET_CONTENT);
-        fileBrowser.setType("application/json");
+        fileBrowser.setType("*/*");
         fileBrowser.addCategory(Intent.CATEGORY_OPENABLE);
         try {
-            getMapView().getContext().startActivity(
-                    Intent.createChooser(fileBrowser, "Select display preferences JSON"));
+            Context ctx = getMapView().getContext();
+            if (ctx instanceof Activity) {
+                ((Activity) ctx).startActivityForResult(
+                        Intent.createChooser(fileBrowser, "Select FeatureLink config JSON"),
+                        PREF_FILE_PICK_REQUEST_CODE);
+            } else {
+                ctx.startActivity(Intent.createChooser(fileBrowser, "Select FeatureLink config JSON"));
+            }
         } catch (Exception e) {
-            Toast.makeText(pluginContext,
-                    "Place your display_prefs.json in /sdcard/atak/featurelink/ and tap Load",
-                    Toast.LENGTH_LONG).show();
+            Log.e(TAG, "showPrefFileDialog failed to launch picker", e);
+            Toast.makeText(pluginContext, "Could not open file picker", Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** ATAK re-broadcasts any plugin-launched startActivityForResult() outcome via this action
+     * (extras: "requestCode", "resultCode", "data") rather than a normal onActivityResult()
+     * override — see the SDK's HelloWorldDropDownReceiver sample for the same pattern. */
+    private void registerPrefFileResultReceiver() {
+        prefFileResultReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent.getIntExtra("requestCode", -1) != PREF_FILE_PICK_REQUEST_CODE) return;
+                if (intent.getIntExtra("resultCode", Activity.RESULT_CANCELED) != Activity.RESULT_OK) return;
+                Intent data = intent.getParcelableExtra("data");
+                Uri uri = data != null ? data.getData() : null;
+                if (uri != null) handlePrefFileSelected(uri);
+            }
+        };
+        AtakBroadcast.getInstance().registerReceiver(prefFileResultReceiver,
+                new AtakBroadcast.DocumentedIntentFilter("com.atakmap.android.ACTIVITY_FINISHED"));
+    }
+
+    private void handlePrefFileSelected(Uri uri) {
+        executor.submit(() -> {
+            String content;
+            try {
+                content = readUriAsString(uri);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to read selected pref file: " + uri, e);
+                mainHandler.post(() -> Toast.makeText(pluginContext,
+                        "Could not read file", Toast.LENGTH_SHORT).show());
+                return;
+            }
+            mainHandler.post(() -> {
+                hideOverlay();
+                applyScannedPayload(content);
+            });
+        });
+    }
+
+    private String readUriAsString(Uri uri) throws java.io.IOException {
+        try (java.io.InputStream is = pluginContext.getContentResolver().openInputStream(uri)) {
+            if (is == null) throw new java.io.IOException("could not open " + uri);
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = is.read(chunk)) != -1) buf.write(chunk, 0, n);
+            return buf.toString("UTF-8");
+        }
+    }
+
+    /** Called by FeatureLinkImporter.importData() — ATAK's import system invokes this off the
+     * main thread when an accepted Mission Package's contents matched FeatureLinkMarshal (see
+     * sendLayerShare()'s ImportInstructions). Reads the file synchronously (cheap, already off
+     * the main thread) and hands the actual apply — network calls, UI — to the main thread,
+     * same as the manual "Upload Pref File" path (handlePrefFileSelected) already does. Returns
+     * whether the file was at least readable; the apply itself is fire-and-forget from here,
+     * identical to how handlePrefFileSelected's caller never waits on the result either. */
+    boolean importFeatureLinkShareUri(Uri uri) {
+        String content;
+        try {
+            content = readUriAsString(uri);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to read incoming FeatureLink share: " + uri, e);
+            return false;
+        }
+        if (content.trim().isEmpty()) return false;
+        mainHandler.post(() -> {
+            hideOverlay();
+            applyScannedPayload(content);
+        });
+        return true;
     }
 
     // -------------------------------------------------------------------------
     // PLI auto-send
     // -------------------------------------------------------------------------
+
+    /** Points PLI sends at a (possibly new/different) layer — clears the remembered objectId
+     * so the first send after this goes back to add-then-remember-id instead of trying to
+     * update an id that belongs to whatever layer was previously joined. */
+    private void setPliLayerUrl(String url) {
+        pliLayerUrl = url;
+        prefs.edit().putString(PREF_PLI_LAYER_URL, url).remove(PREF_PLI_OBJECT_ID).apply();
+    }
 
     private void startPliScheduler() {
         stopPliScheduler();
@@ -1024,26 +1942,47 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
             GeoPoint pt  = self.getPoint();
             long     now = System.currentTimeMillis();
+            String   icon    = self.getMetaString("icon",    "");
+            String   remarks = self.getMetaString("remarks", "");
+            String   how     = self.getMetaString("how",     "m-g");
+            String   groupName = self.getMetaString("team",         "");
+            String   groupRole = self.getMetaString("atakRoleType", "");
+            String   username  = authManager.getUsername();
 
-            restClient.addPliFeature(
-                    pliLayerUrl, token,
-                    self.getUID(),
-                    self.getType(),
-                    mv.getDeviceCallsign(),
-                    self.getMetaString("icon",    ""),
-                    self.getMetaString("remarks", ""),
-                    self.getMetaString("how",     "m-g"),
-                    authManager.getUsername(),
-                    pt.getLatitude(),
-                    pt.getLongitude(),
-                    pt.getAltitude(),
-                    pt.getCE(),
-                    pt.getLE(),
-                    now,
-                    now,
-                    now + 30_000L,
-                    "");
-            Log.d(TAG, "PLI sent to feature layer");
+            // First send for this PLI layer creates the feature and remembers its objectId;
+            // every send after that updates the same row in place instead of adding a new one.
+            long objectId = prefs.getLong(PREF_PLI_OBJECT_ID, -1L);
+            if (objectId < 0) {
+                objectId = restClient.addPliFeature(
+                        pliLayerUrl, token,
+                        self.getUID(), self.getType(), mv.getDeviceCallsign(),
+                        icon, remarks, how, username, groupName, groupRole,
+                        pt.getLatitude(), pt.getLongitude(), pt.getAltitude(),
+                        pt.getCE(), pt.getLE(),
+                        now, now, now + 30_000L, "");
+                if (objectId >= 0) {
+                    prefs.edit().putLong(PREF_PLI_OBJECT_ID, objectId).apply();
+                    Log.d(TAG, "PLI feature created, objectId=" + objectId);
+                } else {
+                    Log.w(TAG, "PLI add did not return an objectId — will retry as an add next tick");
+                }
+            } else {
+                boolean updated = restClient.updatePliFeature(
+                        pliLayerUrl, token, objectId,
+                        self.getUID(), self.getType(), mv.getDeviceCallsign(),
+                        icon, remarks, how, username, groupName, groupRole,
+                        pt.getLatitude(), pt.getLongitude(), pt.getAltitude(),
+                        pt.getCE(), pt.getLE(),
+                        now, now, now + 30_000L, "");
+                if (updated) {
+                    Log.d(TAG, "PLI feature updated, objectId=" + objectId);
+                } else {
+                    // Feature's likely gone server-side — forget the id so the next tick adds
+                    // a fresh one instead of updating a row that no longer exists.
+                    prefs.edit().remove(PREF_PLI_OBJECT_ID).apply();
+                    Log.w(TAG, "PLI update failed for objectId=" + objectId + " — will re-add next tick");
+                }
+            }
 
             if (pliHistoryOverlay != null) pliHistoryOverlay.addPoint(pt);
         } catch (Exception e) {
@@ -1084,6 +2023,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         item.getMetaString("remarks", ""),
                         item.getMetaString("how",     "h-g-i-g-o"),
                         authManager.getUsername(),
+                        item.getMetaString("team",         ""),
+                        item.getMetaString("atakRoleType", ""),
                         pt.getLatitude(),
                         pt.getLongitude(),
                         pt.getAltitude(),
@@ -1121,13 +2062,59 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 for (int i = 0; i < arr.length(); i++)
                     publicLayers.add(ArcGISLayer.fromJson(arr.getJSONObject(i)));
             }
+            String sharedPrivateJson = prefs.getString(PREF_SHARED_PRIVATE_LAYERS_JSON, null);
+            if (sharedPrivateJson != null) {
+                JSONArray arr = new JSONArray(sharedPrivateJson);
+                for (int i = 0; i < arr.length(); i++)
+                    sharedPrivateLayers.add(ArcGISLayer.fromJson(arr.getJSONObject(i)));
+            }
             pliLayerUrl = prefs.getString(PREF_PLI_LAYER_URL, null);
             if (prefs.getBoolean(PREF_PLI_AUTO_SEND, false)) startPliScheduler();
             updateSetPliEndpointBtn();
         } catch (Exception e) {
             Log.e(TAG, "Failed to load saved layer data", e);
         }
+        loadDisplayConfigs();
+        privateLayersExpanded       = prefs.getBoolean(PREF_SECTION_PRIVATE_EXPANDED, false);
+        sharedPrivateLayersExpanded = prefs.getBoolean(PREF_SECTION_SHARED_PRIVATE_EXPANDED, false);
+        publicLayersExpanded        = prefs.getBoolean(PREF_SECTION_PUBLIC_EXPANDED, false);
+        applyLayersSectionVisibility();
         checkLayerRecurrence();
+    }
+
+    /** layerDisplayConfigs was purely in-memory until this — a plugin reload (device reboot,
+     * ATAK force-stop/crash, or just closing the app) silently threw away every layer's
+     * styling, so re-downloading it fell back to plain markers with no explanation. Persisted
+     * the same way privateLayers/publicLayers already are. */
+    private void saveDisplayConfigs() {
+        try {
+            JSONObject all = new JSONObject();
+            for (Map.Entry<String, DisplayConfig> e : layerDisplayConfigs.entrySet()) {
+                JSONObject compact = e.getValue().toCompactJson();
+                compact.put("v", 2);
+                compact.put("url", e.getKey());
+                all.put(e.getKey(), compact);
+            }
+            prefs.edit().putString(PREF_DISPLAY_CONFIGS_JSON, all.toString()).apply();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to save display configs", e);
+        }
+    }
+
+    private void loadDisplayConfigs() {
+        try {
+            String json = prefs.getString(PREF_DISPLAY_CONFIGS_JSON, null);
+            if (json == null) return;
+            JSONObject all = new JSONObject(json);
+            java.util.Iterator<String> keys = all.keys();
+            while (keys.hasNext()) {
+                String url = keys.next();
+                DisplayConfig cfg = DisplayConfig.fromJson(all.getJSONObject(url));
+                if (cfg != null) layerDisplayConfigs.put(url, cfg);
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to load display configs", e);
+        }
     }
 
     private void savePrivateLayers() {
@@ -1147,6 +2134,16 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             prefs.edit().putString(PREF_PUBLIC_LAYERS_JSON, arr.toString()).apply();
         } catch (Exception e) {
             Log.e(TAG, "Failed to save public layers", e);
+        }
+    }
+
+    private void saveSharedPrivateLayers() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (ArcGISLayer l : sharedPrivateLayers) arr.put(l.toJson());
+            prefs.edit().putString(PREF_SHARED_PRIVATE_LAYERS_JSON, arr.toString()).apply();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to save shared-private layers", e);
         }
     }
 
@@ -1174,10 +2171,15 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     private void checkLayerRecurrence() {
         final List<ArcGISLayer> privateSnap = new ArrayList<>(privateLayers);
+        final List<ArcGISLayer> sharedPrivateSnap = new ArrayList<>(sharedPrivateLayers);
         final List<ArcGISLayer> publicSnap  = new ArrayList<>(publicLayers);
         executor.submit(() -> {
             long now = System.currentTimeMillis();
             for (ArcGISLayer layer : privateSnap) {
+                long threshold = layer.recurrenceMillis();
+                if (threshold > 0 && (now - layer.lastSync) >= threshold) downloadLayer(layer);
+            }
+            for (ArcGISLayer layer : sharedPrivateSnap) {
                 long threshold = layer.recurrenceMillis();
                 if (threshold > 0 && (now - layer.lastSync) >= threshold) downloadLayer(layer);
             }
@@ -1209,18 +2211,37 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         } else if (SEND_TO_LAYER.equals(action)) {
             String uid = intent.getStringExtra("uid");
             if (uid != null) handleSendToLayer(uid);
+        } else if (IMPORT_CONFIG.equals(action)) {
+            String config = intent.getStringExtra("config");
+            Log.d(TAG, "IMPORT_CONFIG received, payload length=" + (config != null ? config.length() : -1));
+            if (config != null) {
+                hideOverlay();
+                applyScannedPayload(config);
+            }
         }
     }
 
     @Override public void onDropDownSelectionRemoved() {}
-    @Override public void onDropDownClose() { hideOAuthWebView(); }
+    @Override public void onDropDownClose() { hideOAuthWebView(); hideOverlay(); }
     @Override public void onDropDownSizeChanged(double width, double height) {}
     @Override public void onDropDownVisible(boolean visible) {}
+
+    @Override
+    protected boolean onBackButtonPressed() {
+        if (isOverlayShowing()) {
+            hideOverlay();
+            return true;
+        }
+        return false;
+    }
 
     @Override
     public void disposeImpl() {
         stopPliScheduler();
         executor.shutdownNow();
+        if (prefFileResultReceiver != null) {
+            AtakBroadcast.getInstance().unregisterReceiver(prefFileResultReceiver);
+        }
         // Remove all injected markers from the ATAK map
         MapGroup root = getMapView().getRootGroup();
         for (List<Marker> markers : layerMarkers.values()) {
