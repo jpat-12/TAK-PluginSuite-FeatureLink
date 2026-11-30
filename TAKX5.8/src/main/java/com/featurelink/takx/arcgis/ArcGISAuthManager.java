@@ -1,0 +1,104 @@
+package com.featurelink.takx.arcgis;
+
+import com.featurelink.takx.config.SettingsStore;
+import com.featurelink.takx.util.Log;
+
+import java.util.function.Consumer;
+
+/**
+ * Holds the ArcGIS session: username, short-lived access token, and the refresh token used to
+ * renew it silently. TAKX port of {@code ATAK5.6/.../arcgis/ArcGISAuthManager.java}, with
+ * SharedPreferences replaced by {@link SettingsStore} and the WebView flow replaced by
+ * {@link LoopbackOAuthFlow}.
+ */
+public class ArcGISAuthManager {
+
+    private static final String TAG = "ArcGISAuthManager";
+
+    /** OAuth client ID of the FeatureLink ArcGIS app (shared with the ATAK/WinTAK builds). */
+    public static final String DEFAULT_CLIENT_ID = "RXtGmClVuYd1Sp7d";
+
+    private final SettingsStore store;
+
+    private String accessToken;
+    private long tokenExpiry;
+
+    public ArcGISAuthManager(SettingsStore store) {
+        this.store = store;
+    }
+
+    public synchronized boolean isAuthenticated() {
+        String user = store.auth().username;
+        return user != null && !user.isEmpty();
+    }
+
+    public synchronized String getUsername() {
+        return store.auth().username;
+    }
+
+    public synchronized String getPortalUrl() {
+        String p = store.auth().portalUrl;
+        return p == null || p.isEmpty() ? "https://www.arcgis.com" : p;
+    }
+
+    public synchronized String getClientId() {
+        String c = store.auth().clientId;
+        return c == null || c.isEmpty() ? DEFAULT_CLIENT_ID : c;
+    }
+
+    /** Blocking. Opens the browser via {@code browserOpener} and waits for the redirect. */
+    public void signIn(String portalUrl, String clientId, Consumer<String> browserOpener) throws Exception {
+        String portal = normalize(portalUrl);
+        String client = clientId == null || clientId.trim().isEmpty() ? DEFAULT_CLIENT_ID : clientId.trim();
+        OAuthHelper.OAuthTokens tokens = LoopbackOAuthFlow.signIn(portal, client, browserOpener);
+        synchronized (this) {
+            SettingsStore.AuthState auth = store.auth();
+            auth.portalUrl = portal;
+            auth.clientId = client;
+            apply(tokens);
+        }
+        Log.i(TAG, "Signed in as " + tokens.username);
+    }
+
+    /**
+     * Returns a valid access token, silently refreshing if expired. Returns null when the user
+     * is signed out or the refresh token is no longer accepted. Blocking.
+     */
+    public synchronized String getToken() {
+        if (accessToken != null && System.currentTimeMillis() < tokenExpiry) return accessToken;
+        String refresh = store.auth().refreshToken;
+        if (refresh == null || refresh.isEmpty()) return null;
+        try {
+            OAuthHelper.OAuthTokens tokens = OAuthHelper.refreshAccessToken(getPortalUrl(), getClientId(), refresh);
+            apply(tokens);
+            return accessToken;
+        } catch (Exception e) {
+            Log.w(TAG, "Silent token refresh failed; sign in again", e);
+            return null;
+        }
+    }
+
+    public synchronized void logout() {
+        accessToken = null;
+        tokenExpiry = 0;
+        SettingsStore.AuthState auth = store.auth();
+        auth.username = null;
+        auth.refreshToken = null;
+        store.saveAuth();
+    }
+
+    private void apply(OAuthHelper.OAuthTokens tokens) {
+        accessToken = tokens.accessToken;
+        // Renew a minute early so a request never goes out with a token about to expire.
+        tokenExpiry = System.currentTimeMillis() + Math.max(60, tokens.expiresInSeconds - 60) * 1000L;
+        SettingsStore.AuthState auth = store.auth();
+        if (tokens.username != null && !tokens.username.isEmpty()) auth.username = tokens.username;
+        if (tokens.refreshToken != null && !tokens.refreshToken.isEmpty()) auth.refreshToken = tokens.refreshToken;
+        store.saveAuth();
+    }
+
+    static String normalize(String url) {
+        if (url == null || url.trim().isEmpty()) return "https://www.arcgis.com";
+        return url.trim().replaceAll("/+$", "");
+    }
+}

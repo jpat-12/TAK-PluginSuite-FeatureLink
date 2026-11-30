@@ -92,3 +92,5 @@ README.md.bak
 # runner (GitHub Actions, TAK Product Center's submission pipeline) since a release build's
 # R8 minification pass has hit OutOfMemoryError on the default heap.
 !ATAK5.6/gradle.properties
+# TAKX5.8/gradle.properties only pins TAKX jar versions (and an optional install path).
+!TAKX5.8/gradle.properties
