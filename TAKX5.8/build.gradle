@@ -1,0 +1,118 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.featurelink.takx'
+description = 'FeatureLink plugin for TAKX'
+version = '1.0.0'   // keep in step with FeatureLinkConstants.VERSION
+
+// ---------------------------------------------------------------------------------------
+// Where TAKX lives. Mirrors the SDK's offline Raven build (takx-raven-plugin-offline):
+// the TAKX API jars are resolved straight out of an installed TAKX.
+// ---------------------------------------------------------------------------------------
+def os = org.gradle.internal.os.OperatingSystem.current()
+def defaultInstallDir = os.isWindows() ? 'C:/Program Files/TAKX-CIV'
+        : os.isMacOsX() ? '/Applications/TAKX-CIV' : '/opt/TAKX-CIV'
+ext {
+    takxInstallDir = findProperty('takxInstallDir') ?: defaultInstallDir
+    platform = os.isWindows() ? 'win' : os.isMacOsX() ? 'macos' : 'linux'
+    // The real SDK is used when the install has the platform jar; otherwise the javadoc-derived
+    // stubs let the plugin compile (but that jar must still be tested inside TAKX).
+    useTakxInstall = new File("${takxInstallDir}/load/platform-${takxVersion}.jar").exists()
+            && !project.hasProperty('useStubs')
+}
+
+repositories {
+    if (useTakxInstall) {
+        flatDir {
+            dirs "${takxInstallDir}/load", "${takxInstallDir}/lib", "${takxInstallDir}/plugins",
+                    "${takxInstallDir}/modules/gov/tak/kernel/main"
+        }
+    }
+    mavenCentral()
+}
+
+configurations {
+    // Third-party libraries bundled into the plugin jar's lib/ folder (TAKX gives every plugin a
+    // clean classpath and loads jars from lib/ automatically).
+    includeInJar { transitive = true }
+    implementation.extendsFrom includeInJar
+}
+
+dependencies {
+    if (useTakxInstall) {
+        // Provided by TAKX at runtime: compile against them, never bundle them.
+        compileOnly "gov.takx:platform:$takxVersion"
+        compileOnly "gov.tak.kernel:takkernel-shared:$takKernelVersion"
+        compileOnly "gov.tak.kernel:takkernel-engine:$takKernelVersion"
+        compileOnly "gov.tak.kernel:takkernel-engine-rt-${platform}64:$takKernelVersion"
+        compileOnly "gov.nasa:worldwind:$worldwindVersion"
+    } else {
+        compileOnly project(':takx-api-stubs')
+    }
+    compileOnly 'jakarta.annotation:jakarta.annotation-api:2.1.1'
+    compileOnly 'jakarta.enterprise:jakarta.enterprise.cdi-api:4.0.1'
+    compileOnly 'org.slf4j:slf4j-api:2.0.17'
+
+    includeInJar 'org.json:json:20240303'
+    includeInJar 'com.google.zxing:core:3.5.3'
+
+    testImplementation 'org.slf4j:slf4j-api:2.0.17'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17   // TAKX 5.x runs on Java 17; any JDK 17+ can build
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:deprecation'
+}
+
+test {
+    useJUnitPlatform()
+    // Tests only touch the platform-neutral code; keep the plugin's TAKX classes out of them.
+    systemProperty 'java.awt.headless', 'true'
+}
+
+jar {
+    into('lib') { from configurations.includeInJar }
+    manifest {
+        attributes('Implementation-Title': 'FeatureLink for TAKX', 'Implementation-Version': version)
+    }
+}
+
+gradle.taskGraph.whenReady {
+    if (!useTakxInstall) {
+        logger.warn("FeatureLink: no TAKX found at '${takxInstallDir}' — compiling against the " +
+                "javadoc-derived API stubs. Pass -PtakxInstallDir=<your TAKX folder> for a real build.")
+    }
+}
+
+// Copy the jar into <takxInstallDir>/plugins (same as the SDK's Raven build).
+tasks.register('install') {
+    group = 'build'
+    description = 'Copy the plugin jar to <takxInstallDir>/plugins'
+    dependsOn 'build'
+    doLast {
+        def pluginsDir = new File("${takxInstallDir}/plugins")
+        if (!new File("${takxInstallDir}").exists()) {
+            println "TAKX installation directory '${takxInstallDir}' not found; skipping install."
+            return
+        }
+        copy {
+            from tasks.jar.archiveFile
+            into pluginsDir
+        }
+        println "Installed ${tasks.jar.archiveFileName.get()} to ${pluginsDir}"
+    }
+}
+
+tasks.register('uninstall', Delete) {
+    group = 'build'
+    description = 'Delete the plugin jar from <takxInstallDir>/plugins'
+    delete fileTree("${takxInstallDir}/plugins") { include "${project.name}-*.jar" }
+}
+
+wrapper {
+    gradleVersion = '8.14.3'
+}

@@ -23,7 +23,7 @@ flowchart LR
     ESRI["<b>Esri ArcGIS</b><br/>hosted feature layer<br/>or saved web map"]
     CFG["<b>Configuration</b><br/>TAK Portal Display Configurator,<br/>ArcGIS sign-in, or a pasted URL"]
     DELIVER["<b>Delivery</b><br/>QR scan - TAK Portal link - paste URL"]
-    TAK["<b>FeatureLink Plugin</b><br/>ATAK - WinTAK - CloudTAK"]
+    TAK["<b>FeatureLink Plugin</b><br/>ATAK - WinTAK - CloudTAK - TAKX"]
     FIELD["<b>On the Map</b><br/>styled layers + auto-generated icons"]
     PLI["<b>PLI &amp; Share</b><br/>shared position layer, CoT to the team"]
     WB["<b>Edits + PLI Write Back</b><br/>map items and position history<br/>pushed to the hosted layer"]
@@ -60,6 +60,7 @@ the EUD - edits and PLI flow back to the same layer.</em></p>
 | [`TAKPortal/`](TAKPortal/) | FeatureLink Configs - TAK Portal module: full Display Configurator (ported from Infra-TAK) for admins, any logged-in field user browses/downloads the results | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
 | `WinTAK5.7/` | FeatureLink WinTAK plugin, WinTAK 5.7.x port | Planned |
+| [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API | In development: builds and is unit tested, not yet run inside TAKX. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
 | [`Infra-TAK/`](Infra-TAK/) | Display Configurator - infra-TAK console module for building FeatureLink display configs (symbology/labels/popups) with QR export | **Deprecated & not supported** - see [`Infra-TAK/README.md`](Infra-TAK/README.md) |
 
 ## Configuration & Install
