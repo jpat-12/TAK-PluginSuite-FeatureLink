@@ -6,7 +6,7 @@
  */
 package gov.takx.api.mapobject;
 
-public class CreationFailedException extends Exception {
+public class CreationFailedException extends RuntimeException {
     public CreationFailedException(String message) {
         super(message);
     }
