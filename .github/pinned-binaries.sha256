@@ -38,6 +38,8 @@ ATAK5.7/buildtools/atak-gradle-takdev.jar  f430b41b03b95fad0db34bbe80a1eebf5b996
 # for the Gradle distribution itself; this pin covers only the bootstrap jar.
 ATAK5.6/gradle/wrapper/gradle-wrapper.jar  76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3
 ATAK5.7/gradle/wrapper/gradle-wrapper.jar  76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3
+# TAKX5.8 reuses the same byte-identical wrapper jar (it bootstraps Gradle 8.14.3 there).
+TAKX5.8/gradle/wrapper/gradle-wrapper.jar  76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3
 
 # ── TAK devkit lint rules (loaded by the Android Lint task) ──────────────────
 # Provenance: shipped inside the ATAK CIV SDK. Licence UNSTATED.

@@ -243,6 +243,19 @@ def check_declarations(suite: str) -> None:
         fail("Infra-TAK", f"__version__ is {declared!r}, VERSION says {suite!r}",
              f'set __version__ = "{suite}"')
 
+    # TAKX 5.8: TAKX5.8/build.gradle reads VERSION directly; the plugin annotation needs a
+    # compile-time constant, so FeatureLinkConstants.VERSION is a literal that must match.
+    takx_path = "TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java"
+    takx = read(takx_path)
+    if takx is not None:
+        declared = first_group(r'\bVERSION\s*=\s*"([^"]+)"', takx)
+        if declared is None:
+            fail("TAKX5.8", f"{takx_path}: no VERSION constant",
+                 f'add: public static final String VERSION = "{suite}";')
+        elif declared != suite:
+            fail("TAKX5.8", f"{takx_path}: VERSION is {declared!r}, VERSION says {suite!r}",
+                 f'set VERSION = "{suite}"')
+
 
 # ---------------------------------------------------------------------------
 # 3. versionCode derivation, and distinct package identity per target

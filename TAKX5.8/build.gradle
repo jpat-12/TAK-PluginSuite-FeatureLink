@@ -4,7 +4,14 @@ plugins {
 
 group = 'com.featurelink.takx'
 description = 'FeatureLink plugin for TAKX'
-version = '2.6.24'   // keep in step with FeatureLinkConstants.VERSION
+// The suite has one version, in ../VERSION (VERSIONING.md section 1). FeatureLinkConstants.VERSION
+// must be a compile-time constant for @PluginSpecification, so it is a literal checked here and
+// by .github/scripts/check_versions.py.
+version = file('../VERSION').text.trim()
+def constantsVersion = (file('src/main/java/com/featurelink/takx/FeatureLinkConstants.java').text =~ /VERSION\s*=\s*"([^"]+)"/)[0][1]
+if (constantsVersion != version) {
+    throw new GradleException("FeatureLinkConstants.VERSION is ${constantsVersion} but ../VERSION is ${version}; set it to ${version}.")
+}
 
 // ---------------------------------------------------------------------------------------
 // Where TAKX lives. Mirrors the SDK's offline Raven build (takx-raven-plugin-offline):
