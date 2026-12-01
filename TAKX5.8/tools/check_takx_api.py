@@ -39,7 +39,7 @@ def type_desc(frag, base, tvars):
     # frag: html for one type
     arr=frag.count('[]')+frag.count('...')
     frag_nogen=re.sub(r'&lt;.*&gt;','',frag,flags=re.S)
-    frag_nogen=re.sub(r'<.*?>' if False else r'(?s)<span class="type-parameters">.*?</span>','',frag_nogen)
+    frag_nogen=re.sub(r'(?s)<span class="type-parameters">.*?</span>','',frag_nogen)
     m=re.search(r'<a href="([^"]+)"',frag_nogen)
     txt=html.unescape(re.sub(r'<[^>]+>','',frag_nogen)).replace(' ',' ').strip()
     txt=re.sub(r'@\w+\s*','',txt).replace('[]','').replace('...','').strip()
@@ -64,7 +64,9 @@ def members(cls):
     if cls in cache: return cache[cls]
     p=os.path.join(J,cls+'.html')
     if not os.path.exists(p): cache[cls]=({},[]);return cache[cls]
-    s=open(p,encoding='utf-8').read(); base=cls+'.html'
+    with open(p,encoding='utf-8') as fh:
+        s=fh.read()
+    base=cls+'.html'
     mem={}
     for m in re.finditer(r'class="member-signature">(.*?)</div>',s,re.S):
         sig=m.group(1)
