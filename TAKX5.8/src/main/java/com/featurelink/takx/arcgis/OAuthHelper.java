@@ -22,6 +22,8 @@ import java.util.Base64;
  */
 public class OAuthHelper {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     public static class OAuthTokens {
         public final String accessToken;
         public final String refreshToken;
@@ -40,7 +42,7 @@ public class OAuthHelper {
     /** Returns [codeVerifier, codeChallenge]. */
     public static String[] generatePkce() throws Exception {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        RANDOM.nextBytes(bytes);
         String codeVerifier = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 
         byte[] digest = MessageDigest.getInstance("SHA-256")
@@ -124,7 +126,7 @@ public class OAuthHelper {
     }
 
     private static String normalizePortal(String url) {
-        return url == null ? "https://www.arcgis.com" : url.replaceAll("/+$", "");
+        return url == null ? "https://www.arcgis.com" : UrlUtil.stripTrailingSlashes(url);
     }
 
     private static String enc(String s) {

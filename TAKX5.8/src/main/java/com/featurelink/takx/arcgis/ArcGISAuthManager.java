@@ -90,7 +90,9 @@ public class ArcGISAuthManager {
     private void apply(OAuthHelper.OAuthTokens tokens) {
         accessToken = tokens.accessToken;
         // Renew a minute early so a request never goes out with a token about to expire.
-        tokenExpiry = System.currentTimeMillis() + Math.max(60, tokens.expiresInSeconds - 60) * 1000L;
+        // expires_in comes from the server: clamp it (2 min .. 14 days) before doing arithmetic.
+        long lifetime = Math.min(Math.max(tokens.expiresInSeconds, 120L), 1_209_600L);
+        tokenExpiry = System.currentTimeMillis() + (lifetime - 60L) * 1000L;
         SettingsStore.AuthState auth = store.auth();
         if (tokens.username != null && !tokens.username.isEmpty()) auth.username = tokens.username;
         if (tokens.refreshToken != null && !tokens.refreshToken.isEmpty()) auth.refreshToken = tokens.refreshToken;
@@ -99,6 +101,6 @@ public class ArcGISAuthManager {
 
     static String normalize(String url) {
         if (url == null || url.trim().isEmpty()) return "https://www.arcgis.com";
-        return url.trim().replaceAll("/+$", "");
+        return UrlUtil.stripTrailingSlashes(url.trim());
     }
 }

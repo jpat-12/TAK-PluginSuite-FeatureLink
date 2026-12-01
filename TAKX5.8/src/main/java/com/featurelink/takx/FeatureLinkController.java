@@ -1,6 +1,7 @@
 package com.featurelink.takx;
 
 import com.featurelink.takx.arcgis.ArcGISAuthManager;
+import com.featurelink.takx.arcgis.UrlUtil;
 import com.featurelink.takx.arcgis.ArcGISLayer;
 import com.featurelink.takx.arcgis.ArcGISRestClient;
 import com.featurelink.takx.config.DisplayConfig;
@@ -238,7 +239,7 @@ public final class FeatureLinkController {
             try {
                 layer.featureCount = rest.queryFeatureCount(layer.url, "private".equals(layer.type) ? token : null);
             } catch (Exception e) {
-                Log.w(TAG, "Feature count failed for " + layer.url, e);
+                Log.w(TAG, "Feature count failed for " + ArcGISRestClient.redact(layer.url), e);
             }
         }
         store.save();
@@ -558,8 +559,10 @@ public final class FeatureLinkController {
         if (layer == null) {
             layer = fetchLayerInfoWithToken(dc.url);
             if (layer == null) {
+                // Only picks the hint text; access is enforced by ArcGIS, not by this check.
+                boolean signedIn = auth.isAuthenticated();
                 status("Could not read the layer in that config"
-                        + (dc.isPrivate && !auth.isAuthenticated() ? " (sign in first: it is private)" : ""));
+                        + (dc.isPrivate && !signedIn ? " (sign in first: it is private)" : ""));
                 return;
             }
             layer.type = dc.isPrivate ? "private" : "public";
@@ -768,7 +771,7 @@ public final class FeatureLinkController {
                         layer = new ArcGISLayer(json.optString("name", "Private Layer"), url, "private");
                     }
                 } catch (Exception e) {
-                    Log.w(TAG, "Layer info with token failed for " + url, e);
+                    Log.w(TAG, "Layer info with token failed for " + ArcGISRestClient.redact(url), e);
                 }
             }
         }
@@ -800,25 +803,22 @@ public final class FeatureLinkController {
             o.put("url", layer.url);
             return DisplayConfig.fromJson(o);
         } catch (Exception e) {
-            Log.w(TAG, "Ignoring unreadable display config on " + layer.url, e);
+            Log.w(TAG, "Ignoring unreadable display config on " + ArcGISRestClient.redact(layer.url), e);
             return null;
         }
     }
 
     static String normalizeUrl(String url) {
         if (url == null) return "";
-        String u = url.trim().replaceAll("/+$", "");
-        if (u.matches("(?i).*/FeatureServer$")) u = u + "/0";
-        return u.toLowerCase();
+        return UrlUtil.ensureLayerIndex(url).toLowerCase();
     }
 
     private static String ensureLayerUrl(String url) {
-        String u = url.trim().replaceAll("/+$", "");
-        return u.matches("(?i).*/FeatureServer$") ? u + "/0" : u;
+        return UrlUtil.ensureLayerIndex(url);
     }
 
     static boolean looksLikeServiceUrl(String url) {
-        return url.matches("(?i).*/(FeatureServer|MapServer)(/\\d+)?/?(\\?.*)?$");
+        return UrlUtil.isServiceUrl(url);
     }
 
     private void submit(Runnable r) {

@@ -457,7 +457,9 @@ public final class DisplayConfig {
     }
 
     private static int blendOpacity(int color, float opacity) {
-        int alpha = Math.round(opacity * ((color >>> 24) & 0xFF));
+        // opacity comes from a config: clamp to 0..1 (NaN -> opaque) before the arithmetic.
+        float o = Float.isNaN(opacity) ? 1f : Math.max(0f, Math.min(1f, opacity));
+        int alpha = Math.round(o * ((color >>> 24) & 0xFF));
         alpha = Math.max(0, Math.min(255, alpha));
         return (color & 0x00FFFFFF) | (alpha << 24);
     }

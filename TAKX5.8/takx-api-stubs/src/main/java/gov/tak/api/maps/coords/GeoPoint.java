@@ -27,8 +27,10 @@ public class GeoPoint implements ILocation {
         return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     }
 
+    @Override
     public double getLatitude() { return lat; }
 
+    @Override
     public double getLongitude() { return lon; }
 
     public double getAltitude() { return alt; }
@@ -37,8 +39,10 @@ public class GeoPoint implements ILocation {
 
     public double getLE() { return Double.NaN; }
 
+    @Override
     public double getElevation() { return alt; }
 
+    @Override
     public boolean hasElevation() { return !Double.isNaN(alt); }
 
     public boolean sameAs(ILocation location) {
