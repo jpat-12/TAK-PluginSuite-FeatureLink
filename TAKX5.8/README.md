@@ -52,6 +52,16 @@ portal, in the Account dialog.
 
 ## Building
 
+### Installing without Gradle
+
+TAKX has no WinTAK-style `.wpk` package: a TAKX plugin is one jar in `<TAKX install>/plugins`.
+`./gradlew build` also makes `build/dist/FeatureLink-TAKX-1.0.0.zip`, which holds the jar, an
+`Install-FeatureLink.bat` that copies it into your TAKX `plugins` folder (asks for admin rights,
+finds `C:\Program Files\TAKX*`, or takes a folder argument), and a short README. After it runs,
+restart TAKX and use **Plugins tab > Plugins > Install > FeatureLink > Start**.
+
+### Building
+
 Requirements: JDK 17 or newer. Gradle comes from the wrapper.
 
 ```bash
