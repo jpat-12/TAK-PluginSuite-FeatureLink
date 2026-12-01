@@ -3,7 +3,7 @@ setlocal EnableDelayedExpansion
 rem FeatureLink for TAKX - installer.
 rem TAKX has no plugin-package format like WinTAK's .wpk: a TAKX plugin is a jar that goes in
 rem <TAKX install>\plugins. This script copies the jar there, then you finish in TAKX
-rem (Plugins tab > Plugins > Install > FeatureLink). Run it again to update.
+rem (since TAKX 5.7 apps in plugins are installed automatically; just Start it). Run again to update.
 
 rem Program Files is admin-only, so re-launch elevated if needed.
 net session >nul 2>&1
@@ -57,7 +57,7 @@ echo.
 echo Installed %JAR%
 echo      into %TAKX%\plugins
 echo.
-echo Next: restart TAKX, open the Plugins tab, click Plugins ^> Install, pick FeatureLink, then Start.
+echo Next: restart TAKX, then select FeatureLink in the Plugins panel and click Start.
 
 :end
 echo.

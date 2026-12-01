@@ -122,6 +122,32 @@ tasks.register('takxPackage', Zip) {
 }
 assemble.dependsOn 'takxPackage'
 
+// One-file Windows installer (.exe). Needs NSIS's makensis on the PATH (apt install nsis /
+// choco install nsis); skipped with a message otherwise. Output: build/dist/FeatureLink-TAKX-Setup-<v>.exe
+tasks.register('takxInstaller', Exec) {
+    group = 'build'
+    description = 'Build the Windows installer with NSIS (makensis)'
+    dependsOn 'jar'
+    def out = layout.buildDirectory.file("dist/FeatureLink-TAKX-Setup-${version}.exe")
+    inputs.file('installer/FeatureLink-TAKX.nsi')
+    inputs.file(tasks.jar.archiveFile)
+    outputs.file(out)
+    onlyIf {
+        def found = ['makensis', 'makensis.exe'].any { n ->
+            System.getenv('PATH').split(File.pathSeparator).any { new File(it, n).canExecute() }
+        }
+        if (!found) println 'makensis not found on PATH; skipping takxInstaller.'
+        found
+    }
+    doFirst { out.get().asFile.parentFile.mkdirs() }
+    commandLine 'makensis', '-V2',
+            "-DVERSION=${version}",
+            "-DJAR=${tasks.jar.archiveFile.get().asFile}",
+            "-DICON=${file('installer/featurelink.ico')}",
+            "-DOUTFILE=${out.get().asFile}",
+            file('installer/FeatureLink-TAKX.nsi')
+}
+
 tasks.register('uninstall', Delete) {
     group = 'build'
     description = 'Delete the plugin jar from <takxInstallDir>/plugins'
