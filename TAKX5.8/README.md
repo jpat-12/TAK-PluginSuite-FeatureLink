@@ -60,11 +60,11 @@ data, preferences and TAK Server connections). Since TAKX 5.7 every app in that 
 installed automatically, so after the jar is in place you only press **Start**.
 
 - **Windows installer (easiest):** `./gradlew takxInstaller` builds
-  `build/dist/FeatureLink-TAKX-Setup-1.0.0.exe` with NSIS (`makensis` must be on the PATH;
+  `build/dist/FeatureLink-TAKX-Setup-2.6.24.exe` with NSIS (`makensis` must be on the PATH;
   the task is skipped otherwise). It finds `C:\Program Files\TAKX*` (or asks), replaces any
   older FeatureLink jar in `plugins`, and registers an uninstaller under Windows Installed apps.
   Source: `installer/FeatureLink-TAKX.nsi`.
-- **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-1.0.0.zip`, which holds the jar, an
+- **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-2.6.24.zip`, which holds the jar, an
 `Install-FeatureLink.bat` that copies it into your TAKX `plugins` folder (asks for admin rights,
 finds `C:\Program Files\TAKX*`, or takes a folder argument), and a short README. After it runs,
 restart TAKX, select FeatureLink in the Plugins panel and click **Start**.
@@ -75,7 +75,7 @@ Requirements: JDK 17 or newer. Gradle comes from the wrapper.
 
 ```bash
 cd TAKX5.8
-./gradlew build                                   # jar in build/libs/plugin.featurelink-1.0.0.jar
+./gradlew build                                   # jar in build/libs/plugin.featurelink-2.6.24.jar
 ./gradlew install -PtakxInstallDir="C:/Program Files/TAKX-CIV"   # build + copy to TAKX's plugins folder
 ```
 

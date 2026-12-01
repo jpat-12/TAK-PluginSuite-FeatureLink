@@ -10,7 +10,7 @@ public final class FeatureLinkConstants {
     public static final String TYPE = "FeatureLink App";
 
     /** Plugin version, MAJOR.MINOR.PATCH. Keep in step with {@code version} in build.gradle. */
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "2.6.24";
 
     private FeatureLinkConstants() {}
 }
