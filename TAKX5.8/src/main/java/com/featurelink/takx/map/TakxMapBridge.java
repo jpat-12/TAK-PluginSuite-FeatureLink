@@ -42,7 +42,7 @@ public final class TakxMapBridge implements MapBridge {
     }
 
     @Override
-    public void upsertMarker(Marker m) throws Exception {
+    public String upsertMarker(Marker m) throws Exception {
         GeoPoint point = Double.isNaN(m.hae) ? new GeoPoint(m.lat, m.lon) : new GeoPoint(m.lat, m.lon, m.hae);
         MapObjectSpec spec = MapObjectSpec
                 .builder(IMarkerMapObject.MARKER_FAMILY, IMarkerMapObject.MARKER_TYPE, m.uid)
@@ -54,26 +54,57 @@ public final class TakxMapBridge implements MapBridge {
                 .build();
 
         // Returns the existing object when one with this family/type/unit ID is already on the
-        // map, so the same call both creates and refreshes a feature.
+        // map, so the same call both creates and refreshes a feature. Only this step failing
+        // means the feature is not on the map.
         IMapObject mo = delegate.getOrCreateMapObject(spec);
+        if (mo == null) throw new IllegalStateException("TAKX returned no map object");
         keysByUid.put(m.uid, mo.getKey());
 
-        if (!m.label.equals(mo.getName())) mo.setName(m.label);
-        if (!m.cotType.equals(mo.getCotType())) mo.setCotType(m.cotType);
-        mo.setRemarks(m.remarks);
-        mo.setDescription(m.remarks);
-        GeoPoint current = mo.getLocation();
-        if (current == null || !current.sameAs(point)) mo.setLocation(point, false);
+        // Each update below is attempted on its own, so one host call that rejects a value
+        // (TAKX gives no contract for these on CoT markers) cannot cost the whole marker; the
+        // first failure is reported back so the status line can show it.
+        Problem problem = new Problem(m.uid);
+        problem.attempt("name", () -> { if (!m.label.equals(mo.getName())) mo.setName(m.label); });
+        problem.attempt("CoT type", () -> { if (!m.cotType.equals(mo.getCotType())) mo.setCotType(m.cotType); });
+        problem.attempt("remarks", () -> {
+            if (!java.util.Objects.equals(m.remarks, mo.getRemarks())) {
+                mo.setRemarks(m.remarks);
+                mo.setDescription(m.remarks);
+            }
+        });
+        problem.attempt("location", () -> {
+            GeoPoint current = mo.getLocation();
+            if (current == null || !current.sameAs(point)) mo.setLocation(point, false);
+        });
+        problem.attempt("icon", () -> {
+            String previousIcon = iconKeysByUid.get(m.uid);
+            String wantedIcon = m.icon == null ? "" : m.iconKey;
+            if (!wantedIcon.equals(previousIcon)) {
+                if (m.icon != null) mo.setExternalIconImage(m.icon);
+                else if (previousIcon != null) mo.resetIconImage();
+                iconKeysByUid.put(m.uid, wantedIcon);
+            }
+        });
+        problem.attempt("visibility", () -> { if (mo.isVisible() != m.visible) mo.setVisible(m.visible); });
+        return problem.first;
+    }
 
-        String previousIcon = iconKeysByUid.get(m.uid);
-        String wantedIcon = m.icon == null ? "" : m.iconKey;
-        if (!wantedIcon.equals(previousIcon)) {
-            if (m.icon != null) mo.setExternalIconImage(m.icon);
-            else if (previousIcon != null) mo.resetIconImage();
-            iconKeysByUid.put(m.uid, wantedIcon);
+    /** Collects the first failing update step for one marker, logging every failure. */
+    private static final class Problem {
+        private final String uid;
+        String first;
+
+        Problem(String uid) { this.uid = uid; }
+
+        void attempt(String step, Runnable r) {
+            try {
+                r.run();
+            } catch (RuntimeException | LinkageError e) {
+                Log.w(TAG, "Marker " + uid + ": setting " + step + " failed", e);
+                if (first == null) first = step + ": " + e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : " " + e.getMessage());
+            }
         }
-
-        if (mo.isVisible() != m.visible) mo.setVisible(m.visible);
     }
 
     @Override

@@ -19,6 +19,8 @@ public class ArcGISLayer {
      * via a share default to "org" since there's no portal item to ask. */
     public String access = "org";
     public long featureCount = 0;
+    /** Markers actually placed by the last download in this session; -1 = not downloaded yet. Not persisted. */
+    public transient long onMapCount = -1;
     public long lastSync = 0;
     public boolean downloadEnabled = false;
     public int recurrenceInterval = 180;  // 0 = disabled; >0 = auto-refresh every N units

@@ -12,7 +12,8 @@ final class FakeMapBridge implements MapBridge {
     volatile MapPoint self;
     volatile MapPoint selected;
 
-    @Override public void upsertMarker(Marker m) { markers.put(m.uid, m); visibility.put(m.uid, m.visible); }
+    volatile String upsertWarning;
+    @Override public String upsertMarker(Marker m) { markers.put(m.uid, m); visibility.put(m.uid, m.visible); return upsertWarning; }
     @Override public void removeMarker(String uid) { markers.remove(uid); visibility.remove(uid); }
     @Override public void setMarkerVisible(String uid, boolean visible) { visibility.put(uid, visible); }
     @Override public MapPoint getSelfPosition() { return self; }
