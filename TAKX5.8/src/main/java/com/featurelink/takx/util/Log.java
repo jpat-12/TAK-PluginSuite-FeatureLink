@@ -15,10 +15,19 @@ public final class Log {
         return LoggerFactory.getLogger("FeatureLink." + tag);
     }
 
-    public static void d(String tag, String msg) { logger(tag).debug(msg); }
-    public static void i(String tag, String msg) { logger(tag).info(msg); }
-    public static void w(String tag, String msg) { logger(tag).warn(msg); }
-    public static void w(String tag, String msg, Throwable t) { logger(tag).warn(msg, t); }
-    public static void e(String tag, String msg) { logger(tag).error(msg); }
-    public static void e(String tag, String msg, Throwable t) { logger(tag).error(msg, t); }
+    /**
+     * Messages often carry server- or operator-supplied text (layer names, URLs), so line breaks
+     * are flattened to keep one entry per line (log injection). One replaceAll over [\r\n] is the
+     * form CodeQL recognises as a sanitiser. URLs must also go through ArcGISRestClient.redact().
+     */
+    private static String oneLine(String msg) {
+        return msg == null ? "null" : msg.replaceAll("[\\r\\n]", " ");
+    }
+
+    public static void d(String tag, String msg) { logger(tag).debug(oneLine(msg)); }
+    public static void i(String tag, String msg) { logger(tag).info(oneLine(msg)); }
+    public static void w(String tag, String msg) { logger(tag).warn(oneLine(msg)); }
+    public static void w(String tag, String msg, Throwable t) { logger(tag).warn(oneLine(msg), t); }
+    public static void e(String tag, String msg) { logger(tag).error(oneLine(msg)); }
+    public static void e(String tag, String msg, Throwable t) { logger(tag).error(oneLine(msg), t); }
 }

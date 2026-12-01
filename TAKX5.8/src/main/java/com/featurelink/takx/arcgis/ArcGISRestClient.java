@@ -33,6 +33,16 @@ public class ArcGISRestClient {
     /** Written to the {@code source_system} column of every PLI / sent feature. */
     public static final String SOURCE_SYSTEM = "TAKX";
     private static final int TIMEOUT_MS = 15_000;
+    /** Anything that looks like a credential in a query string (same as ATAK). */
+    private static final java.util.regex.Pattern SECRET_PARAM = java.util.regex.Pattern.compile(
+            "(?i)([?&](?:token|access_token|refresh_token|code|code_verifier)=)[^&]*");
+
+    /** A URL that is safe to log: one line, credentials in the query string masked. */
+    public static String redact(String url) {
+        if (url == null) return "";
+        String oneLine = url.replaceAll("[\\r\\n]", " ");
+        return SECRET_PARAM.matcher(oneLine).replaceAll("$1<redacted>");
+    }
 
     // -------------------------------------------------------------------------
     // Layer search
@@ -123,7 +133,7 @@ public class ArcGISRestClient {
             String name = json.optString("name", json.optString("serviceDescription", "Unknown Layer"));
             return new ArcGISLayer(name, serviceUrl, "public");
         } catch (Exception e) {
-            Log.e(TAG, "fetchLayerInfo failed for " + serviceUrl, e);
+            Log.e(TAG, "fetchLayerInfo failed for " + redact(serviceUrl), e);
             return null;
         }
     }
@@ -248,7 +258,7 @@ public class ArcGISRestClient {
                 Log.w(TAG, "Skipping malformed feature at index " + i, ex);
             }
         }
-        Log.d(TAG, "downloadLayerAsCoT: " + results.size() + " features from " + serviceUrl);
+        Log.d(TAG, "downloadLayerAsCoT: " + results.size() + " features from " + redact(serviceUrl));
         return results;
     }
 
@@ -518,7 +528,7 @@ public class ArcGISRestClient {
             String[] svcInfo = publishCsvItem(portal, username, token, itemId, displayName);
             if (svcInfo == null) { Log.e(TAG, "CSV publish failed"); return null; }
             String serviceItemId = svcInfo[0];
-            String serviceUrl    = svcInfo[1].replaceAll("/+$", "");
+            String serviceUrl    = UrlUtil.stripTrailingSlashes(svcInfo[1]);
             String jobId         = svcInfo[2];
 
             // Step 3 — wait for the async publish job
@@ -682,7 +692,7 @@ public class ArcGISRestClient {
                 if (json.has("error"))
                     Log.w(TAG, "enableEditing: " + json.getJSONObject("error").optString("message"));
                 else
-                    Log.d(TAG, "Editing enabled: " + featureServerUrl);
+                    Log.d(TAG, "Editing enabled: " + redact(featureServerUrl));
             }
         } catch (Exception e) {
             Log.w(TAG, "enableEditing failed (non-fatal)", e);
@@ -715,7 +725,7 @@ public class ArcGISRestClient {
             conn.setRequestProperty("Accept", "application/json");
             return readResponse(conn);
         } catch (Exception e) {
-            Log.e(TAG, "GET failed: " + urlStr, e);
+            Log.e(TAG, "GET failed: " + redact(urlStr), e);
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -773,7 +783,7 @@ public class ArcGISRestClient {
             }
             return readResponse(conn);
         } catch (Exception e) {
-            Log.e(TAG, "POST failed: " + urlStr, e);
+            Log.e(TAG, "POST failed: " + redact(urlStr), e);
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -806,17 +816,12 @@ public class ArcGISRestClient {
         if (portalUrl == null || portalUrl.trim().isEmpty()) {
             return "https://www.arcgis.com";
         }
-        return portalUrl.trim().replaceAll("/+$", "");
+        return UrlUtil.stripTrailingSlashes(portalUrl.trim());
     }
 
     /** Ensures URL points to layer index 0 of a FeatureServer. */
     private static String ensureLayerIndex(String url) {
-        if (url == null) return "";
-        url = url.trim().replaceAll("/+$", "");
-        if (url.matches(".*FeatureServer$") || url.matches(".*FeatureServer/")) {
-            return url.replaceAll("/+$", "") + "/0";
-        }
-        return url;
+        return UrlUtil.ensureLayerIndex(url);
     }
 
 }

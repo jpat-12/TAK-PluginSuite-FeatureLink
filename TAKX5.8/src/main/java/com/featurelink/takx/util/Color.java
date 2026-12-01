@@ -36,15 +36,12 @@ public final class Color {
             throw new IllegalArgumentException("Unknown color: " + colorString);
         }
         String hex = colorString.substring(1);
-        long value;
-        try {
-            value = Long.parseLong(hex, 16);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Unknown color: " + colorString, e);
+        // Only plain hex digits: Long/Integer parsing would also accept a sign.
+        if ((hex.length() != 6 && hex.length() != 8) || !hex.chars().allMatch(c -> Character.digit(c, 16) >= 0)) {
+            throw new IllegalArgumentException("Unknown color: " + colorString);
         }
-        if (hex.length() == 6) return (int) (value | 0xFF000000L);
-        if (hex.length() == 8) return (int) value;
-        throw new IllegalArgumentException("Unknown color: " + colorString);
+        int value = Integer.parseUnsignedInt(hex, 16);
+        return hex.length() == 6 ? (value | 0xFF000000) : value;
     }
 
     /** Converts to an AWT color, keeping alpha. */
