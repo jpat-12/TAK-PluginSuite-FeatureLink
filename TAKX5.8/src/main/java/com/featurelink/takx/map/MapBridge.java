@@ -59,8 +59,14 @@ public interface MapBridge {
         }
     }
 
-    /** Creates the marker, or updates it in place if one with this uid already exists. */
-    void upsertMarker(Marker marker) throws Exception;
+    /**
+     * Creates the marker, or updates it in place if one with this uid already exists.
+     *
+     * @return null when every step worked, otherwise a short description of the first step that
+     *         failed after the marker was created (it is on the map, but e.g. without its icon)
+     * @throws Exception when the marker could not be created at all
+     */
+    String upsertMarker(Marker marker) throws Exception;
 
     void removeMarker(String uid);
 

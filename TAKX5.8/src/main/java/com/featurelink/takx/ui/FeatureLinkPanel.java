@@ -307,7 +307,7 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         c.fill = GridBagConstraints.HORIZONTAL;
         row.add(name, c);
 
-        String info = (layer.downloadEnabled ? layer.featureCount + " on map" : layer.featureCount + " features")
+        String info = (layer.downloadEnabled ? onMapText(layer) : layer.featureCount + " features")
                 + (layer.displayConfigJson != null ? " · styled" : "")
                 + (layer.lastSync > 0 ? " · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(layer.lastSync)) : "");
         JLabel detail = new JLabel(info);
@@ -646,5 +646,10 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         c.insets = new Insets(2, 4, 2, 4);
         c.anchor = GridBagConstraints.WEST;
         return c;
+    }
+
+    private static String onMapText(com.featurelink.takx.arcgis.ArcGISLayer layer) {
+        if (layer.onMapCount < 0 || layer.onMapCount == layer.featureCount) return layer.featureCount + " on map";
+        return layer.onMapCount + " of " + layer.featureCount + " on map";
     }
 }

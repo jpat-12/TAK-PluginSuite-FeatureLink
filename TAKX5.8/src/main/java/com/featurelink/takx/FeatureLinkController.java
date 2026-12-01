@@ -302,12 +302,19 @@ public final class FeatureLinkController {
             }
             Set<String> current = new LinkedHashSet<>();
             int failed = 0;
+            int partial = 0;
+            String firstProblem = null;
             for (ArcGISRestClient.DownloadedFeature f : features) {
                 try {
-                    map.upsertMarker(toMarker(f, dc, layer.visible));
+                    String warning = map.upsertMarker(toMarker(f, dc, layer.visible));
                     current.add(f.uid);
-                } catch (Exception e) {
+                    if (warning != null) {
+                        partial++;
+                        if (firstProblem == null) firstProblem = warning;
+                    }
+                } catch (Exception | LinkageError e) {
                     failed++;
+                    if (firstProblem == null) firstProblem = "create: " + message(e);
                     Log.w(TAG, "Could not place feature " + f.uid, e);
                 }
             }
@@ -319,11 +326,15 @@ public final class FeatureLinkController {
             }
 
             layer.featureCount = features.size();
+            layer.onMapCount = current.size();
             layer.lastSync = System.currentTimeMillis();
             layer.downloadEnabled = true;
             store.save();
-            status("Downloaded " + layer.name + " (" + current.size() + " features"
-                    + (failed > 0 ? ", " + failed + " failed" : "") + ")");
+            // Name the first host error, so a screenshot of the status line is enough to debug.
+            status("Downloaded " + layer.name + " (" + current.size() + " of " + features.size() + " on map"
+                    + (failed > 0 ? ", " + failed + " failed" : "")
+                    + (partial > 0 ? ", " + partial + " incomplete" : "")
+                    + (firstProblem != null ? "; first error: " + firstProblem : "") + ")");
             fireChanged();
         } catch (Exception e) {
             status("Download failed for " + layer.name + ": " + message(e));
