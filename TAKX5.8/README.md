@@ -63,7 +63,8 @@ installed automatically, so after the jar is in place you only press **Start**.
   `build/dist/FeatureLink-TAKX-Setup-2.12.13.exe` with NSIS (`makensis` must be on the PATH;
   the task is skipped otherwise). It finds `C:\Program Files\TAKX*` (or asks), replaces any
   older FeatureLink jar in `plugins`, and registers an uninstaller under Windows Installed apps.
-  Source: `installer/FeatureLink-TAKX.nsi`.
+  Source: `installer/FeatureLink-TAKX.nsi`. `./gradlew takxInstallerZip` also wraps it in
+  `FeatureLink-TAKX-Setup-<version>.zip` for browsers that block a bare `.exe`.
 - **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-2.12.13.zip`, which holds the jar, an
 `Install-FeatureLink.bat` that copies it into your TAKX `plugins` folder (asks for admin rights,
 finds `C:\Program Files\TAKX*`, or takes a folder argument), and a short README. After it runs,
@@ -134,3 +135,17 @@ the ATAK copy and [CONFIG-FORMAT.md](../CONFIG-FORMAT.md).
 - The self marker is found for PLI (`IMapObjectManager.getSelfMarker()`); if TAKX names the
   callsign differently, adjust `TakxMapBridge.getSelfPosition()`.
 - Stopping the app removes its markers; starting it again restores layers that were on the map.
+
+### Checking the stubs against the real API
+
+`takx-api-stubs/` only needs to compile, so a wrong return type or parameter type in a stub still
+builds and then fails inside TAKX with `NoSuchMethodError` at Start. Before shipping a stub-mode
+build, check every TAKX call the compiled plugin makes against the javadoc from the SDK:
+
+```bash
+./gradlew classes
+python3 tools/check_takx_api.py path/to/deployment-5.8.0-javadoc.jar
+```
+
+It exits non-zero and prints the javadoc's real descriptor for any mismatch.
+
