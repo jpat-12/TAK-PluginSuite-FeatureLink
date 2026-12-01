@@ -46,6 +46,13 @@ class SecurityHardeningTest {
     }
 
     @Test
+    void logFlattensEveryKindOfLineBreak() throws Exception {
+        java.lang.reflect.Method m = com.featurelink.takx.util.Log.class.getDeclaredMethod("oneLine", String.class);
+        m.setAccessible(true);
+        assertEquals("a b c d", m.invoke(null, "a\nb\r\nc\u2028d"));
+    }
+
+    @Test
     void colorParsingRejectsSignsAndOddLengths() {
         assertEquals(0xFFFF0000, Color.parseColor("#FF0000"));
         assertEquals(0x80FF0000, Color.parseColor("#80FF0000"));

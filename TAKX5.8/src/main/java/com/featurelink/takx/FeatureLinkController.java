@@ -555,12 +555,12 @@ public final class FeatureLinkController {
             return;
         }
 
+        // Only used to pick hint text below; access is enforced by ArcGIS, not by this check.
+        boolean signedIn = auth.isAuthenticated();
         ArcGISLayer layer = find(dc.url);
         if (layer == null) {
             layer = fetchLayerInfoWithToken(dc.url);
             if (layer == null) {
-                // Only picks the hint text; access is enforced by ArcGIS, not by this check.
-                boolean signedIn = auth.isAuthenticated();
                 status("Could not read the layer in that config"
                         + (dc.isPrivate && !signedIn ? " (sign in first: it is private)" : ""));
                 return;
