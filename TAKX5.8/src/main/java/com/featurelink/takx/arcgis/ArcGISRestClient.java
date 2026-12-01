@@ -725,7 +725,9 @@ public class ArcGISRestClient {
             conn.setRequestProperty("Accept", "application/json");
             return readResponse(conn);
         } catch (Exception e) {
-            Log.e(TAG, "GET failed: " + redact(urlStr), e);
+            // Not the URL or the exception: both can carry the token query parameter
+            // (HttpURLConnection puts the full URL in its FileNotFoundException message).
+            Log.e(TAG, "GET failed: " + e.getClass().getSimpleName());
             return null;
         } finally {
             if (conn != null) conn.disconnect();
@@ -783,7 +785,7 @@ public class ArcGISRestClient {
             }
             return readResponse(conn);
         } catch (Exception e) {
-            Log.e(TAG, "POST failed: " + redact(urlStr), e);
+            Log.e(TAG, "POST failed: " + e.getClass().getSimpleName());
             return null;
         } finally {
             if (conn != null) conn.disconnect();

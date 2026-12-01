@@ -17,11 +17,11 @@ public final class Log {
 
     /**
      * Messages often carry server- or operator-supplied text (layer names, URLs), so line breaks
-     * are flattened to keep one entry per line (log injection). One replaceAll over [\r\n] is the
-     * form CodeQL recognises as a sanitiser. URLs must also go through ArcGISRestClient.redact().
+     * are flattened to keep one entry per line (log injection). replaceAll("\\R") (any line break) is
+     * a form CodeQL recognises as a sanitiser. URLs must also go through ArcGISRestClient.redact().
      */
     private static String oneLine(String msg) {
-        return msg == null ? "null" : msg.replaceAll("[\\r\\n]", " ");
+        return msg == null ? "null" : msg.replaceAll("\\R", " ");
     }
 
     public static void d(String tag, String msg) { logger(tag).debug(oneLine(msg)); }
