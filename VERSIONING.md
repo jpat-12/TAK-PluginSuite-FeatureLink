@@ -33,6 +33,7 @@ component declares that same number. There is no per-component version line.
 | CloudTAK | `CloudTAK/plugin/package.json` → `version` |
 | TAK Portal | `TAKPortal/package.json` → `version` |
 | Infra-TAK | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
+| TAKX 5.8 | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` (`TAKX5.8/build.gradle` reads `VERSION` directly) |
 
 The canonical source is `VERSION` at the repository root: a single line containing the
 suite version and nothing else. Every other declaration is checked against it.

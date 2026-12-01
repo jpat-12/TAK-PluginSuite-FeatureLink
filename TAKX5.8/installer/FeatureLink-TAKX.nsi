@@ -5,7 +5,7 @@
 ; This installer finds the TAKX folder, swaps in the FeatureLink jar, and registers an
 ; uninstaller in Windows "Installed apps".
 ;
-; Build: makensis -DVERSION=2.6.24 -DJAR=path\to\plugin.featurelink-2.6.24.jar -DOUTFILE=out.exe FeatureLink-TAKX.nsi
+; Build: makensis -DVERSION=2.12.13 -DJAR=path\to\plugin.featurelink-2.12.13.jar -DOUTFILE=out.exe FeatureLink-TAKX.nsi
 ; (gradlew takxInstaller does this when makensis is on the PATH.)
 
 Unicode true
