@@ -4,7 +4,7 @@ plugins {
 
 group = 'com.featurelink.takx'
 description = 'FeatureLink plugin for TAKX'
-version = '1.0.0'   // keep in step with FeatureLinkConstants.VERSION
+version = '2.6.24'   // keep in step with FeatureLinkConstants.VERSION
 
 // ---------------------------------------------------------------------------------------
 // Where TAKX lives. Mirrors the SDK's offline Raven build (takx-raven-plugin-offline):
