@@ -6,13 +6,15 @@
  */
 package gov.takx.api.ui;
 
+import gov.takx.api.toolbar.IToolbarButton;
 import gov.takx.platform.ui.ComponentDescriptor;
 
 import java.awt.Component;
 
 public interface IUISpaceManager {
-    /** Real return type is IToolbarButton; FeatureLink ignores it. */
-    Object addComponent(ComponentDescriptor componentDescriptor, Component component);
+    // The return type is part of the JVM method descriptor: it must be IToolbarButton exactly,
+    // or TAKX throws NoSuchMethodError when the app starts.
+    IToolbarButton addComponent(ComponentDescriptor componentDescriptor, Component component);
 
     void removeComponent(Component component);
 

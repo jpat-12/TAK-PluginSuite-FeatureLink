@@ -155,6 +155,17 @@ tasks.register('takxInstaller', Exec) {
             file('installer/FeatureLink-TAKX.nsi')
 }
 
+// The .exe zipped, for browsers and mail systems that block bare executables.
+tasks.register('takxInstallerZip', Zip) {
+    group = 'build'
+    description = 'Zip the Windows installer'
+    dependsOn 'takxInstaller'
+    onlyIf { tasks.takxInstaller.outputs.files.singleFile.exists() }
+    archiveFileName = "FeatureLink-TAKX-Setup-${version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('dist')
+    from tasks.takxInstaller.outputs.files
+}
+
 tasks.register('uninstall', Delete) {
     group = 'build'
     description = 'Delete the plugin jar from <takxInstallDir>/plugins'
