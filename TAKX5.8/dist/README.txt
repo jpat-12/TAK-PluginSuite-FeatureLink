@@ -10,8 +10,11 @@ Install
      under Program Files and copies the jar into its plugins folder). If TAKX is somewhere
      else, run:  Install-FeatureLink.bat "D:\path\to\TAKX"
      (Or copy plugin.featurelink-*.jar into <TAKX>\plugins yourself.)
-  3. Restart TAKX, open the Plugins tab, click Plugins > Install, select FeatureLink, click
-     Install, then Start. TAKX remembers it; use Config to auto-start it.
+  3. Restart TAKX. Since TAKX 5.7 every app in the plugins folder is installed automatically:
+     select FeatureLink in the Plugins panel and click Start (Config there sets auto-start).
+
+Easier on Windows: FeatureLink-TAKX-Setup-<version>.exe does steps 1-2 in one installer
+and adds an uninstaller to Windows Installed apps.
 
 Update: run the installer again with the new zip (it replaces the old jar), restart TAKX.
 Uninstall: uninstall FeatureLink in TAKX's Plugins panel, then delete the jar from
