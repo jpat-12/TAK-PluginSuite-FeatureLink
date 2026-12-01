@@ -107,6 +107,21 @@ tasks.register('install') {
     }
 }
 
+// Installer package for people without Gradle: jar + Install-FeatureLink.bat + README in one
+// zip. TAKX has no .wpk-style plugin package; the jar in <TAKX>/plugins is the deployable unit.
+tasks.register('takxPackage', Zip) {
+    group = 'build'
+    description = 'Zip the plugin jar with a Windows installer script'
+    dependsOn 'jar'
+    archiveFileName = "FeatureLink-TAKX-${version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('dist')
+    into("FeatureLink-TAKX-${version}") {
+        from tasks.jar.archiveFile
+        from('dist') { include 'Install-FeatureLink.bat', 'README.txt' }
+    }
+}
+assemble.dependsOn 'takxPackage'
+
 tasks.register('uninstall', Delete) {
     group = 'build'
     description = 'Delete the plugin jar from <takxInstallDir>/plugins'
