@@ -8,6 +8,7 @@ import com.featurelink.takx.ui.FeatureLinkPanel;
 
 import gov.takx.api.annotation.InvokeOnEDT;
 import gov.takx.api.mapobject.IMapObjectManager;
+import gov.tak.api.cot.ICotEventReceiver;
 import gov.takx.api.plugin.annotations.AppPlugin;
 import gov.takx.api.plugin.annotations.PluginDescriptor;
 import gov.takx.api.plugin.annotations.PluginSpecification;
@@ -56,6 +57,10 @@ public class FeatureLinkAppPlugin extends AAppPlugin {
     @Inject
     private IMapObjectManager mapObjectManager;
 
+    /** TAKX's CoT intake; feature markers are imported through it like network CoT. */
+    @Inject
+    private ICotEventReceiver cotEventReceiver;
+
     private FeatureLinkController controller;
     private TakxMapBridge mapBridge;
     private FeatureLinkPanel panel;
@@ -63,7 +68,7 @@ public class FeatureLinkAppPlugin extends AAppPlugin {
     @Override
     public void start() {
         SettingsStore store = new SettingsStore(SettingsStore.defaultDirectory());
-        mapBridge = new TakxMapBridge(delegate, mapObjectManager);
+        mapBridge = new TakxMapBridge(delegate, mapObjectManager, cotEventReceiver);
         controller = new FeatureLinkController(store, new ArcGISAuthManager(store), new ArcGISRestClient(), mapBridge);
         setupUI();
         controller.start();
