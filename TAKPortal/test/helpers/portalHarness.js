@@ -171,7 +171,9 @@ function request(o) {
 
 /**
  * The services resolve their storage from __dirname at require time, so tests operate on the
- * module's real data root. It is gitignored; this wipes it between suites.
+ * module's real data root. It is gitignored; this wipes it between suites. Because every
+ * suite shares that one directory, package.json runs the test files one at a time
+ * (--test-concurrency=1); in parallel, one file's reset deleted records another was using.
  */
 const DATA_ROOT = path.join(__dirname, "..", "..", "data");
 function resetStore() {
