@@ -37,6 +37,7 @@ must be written down, because a silent partial rollout is the failure mode this 
 - [ ] WinTAK 5.6
 - [ ] WinTAK 5.7
 - [ ] CloudTAK
+- [ ] TAKX 5.8
 - [ ] TAK Portal
 - [ ] Infra-TAK
 - [ ] Not applicable to any component (docs / CI / tooling only)

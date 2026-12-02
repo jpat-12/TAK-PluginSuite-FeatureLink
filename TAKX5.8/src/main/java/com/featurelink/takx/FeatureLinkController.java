@@ -1,0 +1,916 @@
+package com.featurelink.takx;
+
+import com.featurelink.takx.arcgis.ArcGISAuthManager;
+import com.featurelink.takx.arcgis.UrlUtil;
+import com.featurelink.takx.arcgis.ArcGISLayer;
+import com.featurelink.takx.arcgis.ArcGISRestClient;
+import com.featurelink.takx.config.DisplayConfig;
+import com.featurelink.takx.config.LayerShareHelper;
+import com.featurelink.takx.config.QrHelper;
+import com.featurelink.takx.config.SettingsStore;
+import com.featurelink.takx.map.MapBridge;
+import com.featurelink.takx.map.MarkerIconFactory;
+import com.featurelink.takx.map.RendererSymbols;
+import com.featurelink.takx.util.Log;
+
+import org.json.JSONObject;
+
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+/**
+ * FeatureLink's behavior, independent of the UI toolkit and of TAKX itself: ArcGIS sign-in,
+ * the layer list, downloading features onto the map, auto-refresh, PLI auto-send, "send item
+ * to layer", and config import/share. It is a port of the logic in ATAK's
+ * {@code FeatureLinkDropDownReceiver} and WinTAK's {@code FeatureLinkDockPane}, minus the
+ * platform UI code.
+ *
+ * <p>All network work runs on this controller's own background executor; every public method
+ * returns immediately. Listeners are called on that executor thread, so UI code must hop to
+ * its own thread (the Swing panel uses {@code SwingUtilities.invokeLater}).
+ */
+public final class FeatureLinkController {
+
+    private static final String TAG = "FeatureLinkController";
+
+    /** How often auto-refresh intervals are checked (same cadence as ATAK/WinTAK). */
+    static final long RECURRENCE_CHECK_SECONDS = 15;
+
+    /** Receives state changes and status lines. */
+    public interface Listener {
+        /** Layers, sign-in or PLI state changed; re-read whatever the UI shows. */
+        void onStateChanged();
+
+        /** A one-line, user-facing status message. */
+        void onStatus(String message);
+    }
+
+    /** Lets the UI ask which layer a display-only (Mode 1) config applies to. */
+    public interface LayerChooser {
+        /** Blocking; returns null if the user cancels. Called from the background thread. */
+        ArcGISLayer choose(String prompt, List<ArcGISLayer> candidates);
+    }
+
+    private final SettingsStore store;
+    private final ArcGISAuthManager auth;
+    private final ArcGISRestClient rest;
+    private final MapBridge map;
+    private final MarkerIconFactory icons = new MarkerIconFactory();
+    /** Layer URL → its ArcGIS renderer's symbols, re-read after {@link #RENDERER_TTL_MS}. */
+    private final Map<String, CachedSymbols> symbolsByLayer = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long RENDERER_TTL_MS = 10 * 60 * 1000L;
+
+    private static final class CachedSymbols {
+        final RendererSymbols symbols; // null: the layer has no drawable renderer
+        final long fetchedAt;
+
+        CachedSymbols(RendererSymbols symbols, long fetchedAt) {
+            this.symbols = symbols;
+            this.fetchedAt = fetchedAt;
+        }
+    }
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    /** layer URL → uids of the markers that layer currently has on the map. */
+    private final Map<String, Set<String>> markersByLayer = new HashMap<>();
+
+    private ScheduledExecutorService executor;
+    private ScheduledFuture<?> recurrenceTask;
+    private ScheduledFuture<?> pliTask;
+    private volatile String lastPliStatus = "PLI not sent yet";
+
+    public FeatureLinkController(SettingsStore store, ArcGISAuthManager auth, ArcGISRestClient rest, MapBridge map) {
+        this.store = store;
+        this.auth = auth;
+        this.rest = rest;
+        this.map = map;
+    }
+
+    // -------------------------------------------------------------------------
+    // Lifecycle
+    // -------------------------------------------------------------------------
+
+    public synchronized void start() {
+        if (executor != null) return;
+        executor = Executors.newScheduledThreadPool(1, r -> {
+            Thread t = new Thread(r, "FeatureLink-worker");
+            t.setDaemon(true);
+            return t;
+        });
+        store.load();
+        recurrenceTask = executor.scheduleWithFixedDelay(this::checkLayerRecurrence,
+                RECURRENCE_CHECK_SECONDS, RECURRENCE_CHECK_SECONDS, TimeUnit.SECONDS);
+        reschedulePli();
+        submit(() -> {
+            // Put back whatever was on the map last session, then refresh the portal list.
+            for (ArcGISLayer layer : layersSnapshot()) {
+                if (layer.downloadEnabled) downloadLayerNow(layer);
+            }
+            if (auth.isAuthenticated()) refreshMyLayersNow();
+        });
+        fireChanged();
+    }
+
+    /** Stops timers and background work. Markers are removed by the caller via the bridge. */
+    public synchronized void stop() {
+        if (executor == null) return;
+        executor.shutdownNow();
+        executor = null;
+        recurrenceTask = null;
+        pliTask = null;
+        synchronized (markersByLayer) {
+            markersByLayer.clear();
+        }
+    }
+
+    /** Test hook: blocks until every task submitted so far has run. */
+    void awaitIdle() throws Exception {
+        ScheduledExecutorService ex;
+        synchronized (this) {
+            ex = executor;
+        }
+        if (ex != null) ex.submit(() -> { }).get(30, TimeUnit.SECONDS);
+    }
+
+    public void addListener(Listener l) { listeners.add(l); }
+    public void removeListener(Listener l) { listeners.remove(l); }
+
+    // -------------------------------------------------------------------------
+    // Read-only state for the UI
+    // -------------------------------------------------------------------------
+
+    public boolean isAuthenticated() { return auth.isAuthenticated(); }
+    public String getUsername() { return auth.getUsername(); }
+    public String getPortalUrl() { return auth.getPortalUrl(); }
+    public String getClientId() { return auth.getClientId(); }
+    public String getSettingsDirectory() { return store.getDirectory().toString(); }
+
+    public List<ArcGISLayer> layersSnapshot() {
+        synchronized (store) {
+            return new ArrayList<>(store.layers());
+        }
+    }
+
+    public long totalFeatureCount() {
+        long total = 0;
+        for (ArcGISLayer l : layersSnapshot()) total += Math.max(0, l.featureCount);
+        return total;
+    }
+
+    public String getPliLayerUrl() { synchronized (store) { return store.pli().layerUrl; } }
+    public boolean isPliAutoSend() { synchronized (store) { return store.pli().autoSend; } }
+    public int getPliIntervalSeconds() { synchronized (store) { return store.pli().intervalSeconds; } }
+    public String getLastPliStatus() { return lastPliStatus; }
+
+    // -------------------------------------------------------------------------
+    // Account
+    // -------------------------------------------------------------------------
+
+    /** Opens the browser for ArcGIS sign-in; {@code browserOpener} receives the authorize URL. */
+    public void signIn(String portalUrl, String clientId, Consumer<String> browserOpener) {
+        status("Waiting for ArcGIS sign-in in your browser…");
+        submit(() -> {
+            try {
+                auth.signIn(portalUrl, clientId, browserOpener);
+                status("Signed in as " + auth.getUsername());
+                fireChanged();
+                refreshMyLayersNow();
+            } catch (Exception e) {
+                status("Sign-in failed: " + message(e));
+            }
+        });
+    }
+
+    public void signOut() {
+        submit(() -> {
+            auth.logout();
+            // Private layers can't be refreshed without a sign-in: take them off the map, but
+            // keep them (and any display config they carry) for the next sign-in.
+            for (ArcGISLayer layer : layersSnapshot()) {
+                if ("private".equals(layer.type)) {
+                    removeMarkers(layer);
+                    layer.downloadEnabled = false;
+                }
+            }
+            store.save();
+            status("Signed out");
+            fireChanged();
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Layers
+    // -------------------------------------------------------------------------
+
+    /** Re-runs the portal search for the signed-in user's hosted feature layers. */
+    public void refreshMyLayers() {
+        submit(this::refreshMyLayersNow);
+    }
+
+    private void refreshMyLayersNow() {
+        String token = auth.getToken();
+        if (token == null) {
+            status("Sign in to ArcGIS to list your layers");
+            return;
+        }
+        status("Loading your ArcGIS layers…");
+        List<ArcGISLayer> found = rest.searchUserLayers(auth.getPortalUrl(), token, auth.getUsername());
+        int added = 0;
+        synchronized (store) {
+            Set<String> excluded = store.excludedPrivateUrls();
+            for (ArcGISLayer f : found) {
+                if (excluded.contains(f.url)) continue;
+                ArcGISLayer existing = find(f.url);
+                if (existing != null) {
+                    existing.access = f.access;
+                    if (f.itemId != null) existing.itemId = f.itemId;
+                    if (existing.name == null || existing.name.isEmpty()) existing.name = f.name;
+                } else {
+                    store.layers().add(f);
+                    added++;
+                }
+            }
+        }
+        store.save();
+        status("Found " + found.size() + " ArcGIS layer(s)" + (added > 0 ? " (" + added + " new)" : ""));
+        fireChanged();
+        refreshFeatureCountsNow(token);
+    }
+
+    /** Count-only queries (no geometry download), so the Home tab can show totals. */
+    private void refreshFeatureCountsNow(String token) {
+        for (ArcGISLayer layer : layersSnapshot()) {
+            try {
+                layer.featureCount = rest.queryFeatureCount(layer.url, "private".equals(layer.type) ? token : null);
+            } catch (Exception e) {
+                Log.w(TAG, "Feature count failed for " + ArcGISRestClient.redact(layer.url), e);
+            }
+        }
+        store.save();
+        fireChanged();
+    }
+
+    /** Adds a public layer from a pasted FeatureServer / layer URL and downloads it. */
+    public void addLayerByUrl(String url) {
+        submit(() -> addLayerByUrlNow(url == null ? "" : url.trim(), false));
+    }
+
+    private void addLayerByUrlNow(String url, boolean isPrivate) {
+        if (url.isEmpty()) {
+            status("Paste a Feature Service URL first");
+            return;
+        }
+        ArcGISLayer existing = find(url);
+        if (existing != null) {
+            status("Layer already in your list: " + existing.name);
+            downloadLayerNow(existing);
+            return;
+        }
+        status("Adding layer…");
+        ArcGISLayer layer = fetchLayerInfoWithToken(url);
+        if (layer == null) {
+            status("Could not read that layer. Check the URL" + (auth.isAuthenticated() ? "." : ", or sign in if it is private."));
+            return;
+        }
+        layer.type = isPrivate ? "private" : "public";
+        addLayer(layer);
+        status("Added layer: " + layer.name);
+        downloadLayerNow(layer);
+    }
+
+    /** Puts the layer's features on the map (and keeps them refreshed if it has an interval). */
+    public void downloadLayer(ArcGISLayer layer) {
+        submit(() -> downloadLayerNow(layer));
+    }
+
+    private void downloadLayerNow(ArcGISLayer layer) {
+        String token = null;
+        if ("private".equals(layer.type)) {
+            token = auth.getToken();
+            if (token == null) {
+                status("Sign in to ArcGIS to download " + layer.name);
+                return;
+            }
+        }
+        DisplayConfig dc = displayConfigFor(layer);
+        ArcGISRestClient.CotFieldMapping mapping = null;
+        if (dc != null && dc.cotMapping != null) {
+            mapping = new ArcGISRestClient.CotFieldMapping(dc.cotMapping.uidFields, dc.cotMapping.typeFields,
+                    dc.cotMapping.callsignFields, dc.cotMapping.remarksFields);
+        }
+        try {
+            List<ArcGISRestClient.DownloadedFeature> features = rest.downloadLayerAsCoT(layer.url, token, mapping);
+            // Features the display config doesn't draw itself get the layer's ArcGIS symbology.
+            RendererSymbols symbols = rendererSymbols(layer, token);
+            Set<String> previous;
+            synchronized (markersByLayer) {
+                previous = new HashSet<>(markersByLayer.getOrDefault(layer.url, Set.of()));
+            }
+            Set<String> current = new LinkedHashSet<>();
+            int failed = 0;
+            int partial = 0;
+            String firstProblem = null;
+            for (ArcGISRestClient.DownloadedFeature f : features) {
+                try {
+                    String warning = map.upsertMarker(toMarker(f, dc, layer.visible, symbols));
+                    current.add(f.uid);
+                    if (warning != null) {
+                        partial++;
+                        if (firstProblem == null) firstProblem = warning;
+                    }
+                } catch (Exception | LinkageError e) {
+                    failed++;
+                    if (firstProblem == null) firstProblem = "create: " + message(e);
+                    Log.w(TAG, "Could not place feature " + f.uid, e);
+                }
+            }
+            // Features deleted on the server since the last download come off the map too.
+            previous.removeAll(current);
+            for (String gone : previous) map.removeMarker(gone);
+            synchronized (markersByLayer) {
+                markersByLayer.put(layer.url, current);
+            }
+
+            layer.featureCount = features.size();
+            layer.onMapCount = current.size();
+            layer.lastSync = System.currentTimeMillis();
+            layer.downloadEnabled = true;
+            store.save();
+            // Name the first host error, so a screenshot of the status line is enough to debug.
+            status("Downloaded " + layer.name + " (" + current.size() + " of " + features.size() + " on map"
+                    + (failed > 0 ? ", " + failed + " failed" : "")
+                    + (partial > 0 ? ", " + partial + " incomplete" : "")
+                    + (firstProblem != null ? "; first error: " + firstProblem : "") + ")");
+            fireChanged();
+        } catch (Exception e) {
+            status("Download failed for " + layer.name + ": " + message(e));
+        }
+    }
+
+    MapBridge.Marker toMarker(ArcGISRestClient.DownloadedFeature f, DisplayConfig dc, boolean visible) {
+        return toMarker(f, dc, visible, null);
+    }
+
+    MapBridge.Marker toMarker(ArcGISRestClient.DownloadedFeature f, DisplayConfig dc, boolean visible,
+            RendererSymbols symbols) {
+        String label = f.callsign;
+        String remarks = f.remarks;
+        BufferedImage icon = null;
+        String iconKey = "";
+        if (dc != null) {
+            label = dc.resolveLabel(f.attributes, f.callsign);
+            if (dc.popup != null) remarks = dc.buildRemarks(f.attributes);
+            // A configured shape/color is rendered. A configured iconset icon is an ATAK iconset
+            // path TAKX can't resolve, so those features fall through to the layer's renderer.
+            if (dc.sym != null && dc.resolveIconsetPath(f.attributes) == null) {
+                String shape = dc.resolveShape(f.attributes);
+                int fill = dc.resolveColor(f.attributes);
+                int outline = dc.resolveOutlineColor();
+                int size = dc.resolveSizePx();
+                icon = icons.icon(shape, fill, outline, size);
+                iconKey = MarkerIconFactory.key(shape, fill, outline, size);
+            }
+        }
+        if (icon == null && symbols != null) {
+            // The layer's own ArcGIS symbology (picture markers, simple markers, by value).
+            RendererSymbols.Icon ic = symbols.iconFor(f.attributes);
+            if (ic != null) {
+                icon = ic.image;
+                iconKey = ic.key;
+            }
+        }
+        return new MapBridge.Marker(f.uid, f.cotType, label, remarks == null ? "" : remarks,
+                f.lat, f.lon, f.hae, icon, iconKey, visible);
+    }
+
+    /** The layer's renderer symbols, cached for a while; null when it has none TAKX can draw. */
+    private RendererSymbols rendererSymbols(ArcGISLayer layer, String token) {
+        CachedSymbols cached = symbolsByLayer.get(layer.url);
+        long now = System.currentTimeMillis();
+        if (cached != null && now - cached.fetchedAt < RENDERER_TTL_MS) return cached.symbols;
+        RendererSymbols symbols = null;
+        try {
+            JSONObject renderer = rest.fetchRenderer(layer.url, token,
+                    token != null ? auth.getPortalUrl() : null, layer.itemId);
+            symbols = RendererSymbols.from(renderer, icons);
+            Log.i(TAG, "Symbology for " + layer.name + ": " + (symbols == null ? "none usable" : symbols));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not read symbology for " + layer.name + ": " + e.getClass().getSimpleName());
+        }
+        symbolsByLayer.put(layer.url, new CachedSymbols(symbols, now));
+        return symbols;
+    }
+
+    public void setLayerVisible(ArcGISLayer layer, boolean visible) {
+        submit(() -> {
+            layer.visible = visible;
+            Set<String> uids;
+            synchronized (markersByLayer) {
+                uids = new HashSet<>(markersByLayer.getOrDefault(layer.url, Set.of()));
+            }
+            for (String uid : uids) map.setMarkerVisible(uid, visible);
+            store.save();
+            fireChanged();
+        });
+    }
+
+    /** Sets the auto-refresh interval in seconds (0 = off). */
+    public void setRecurrenceSeconds(ArcGISLayer layer, int seconds) {
+        submit(() -> {
+            layer.recurrenceInterval = Math.max(0, seconds);
+            layer.recurrenceUnit = "s";
+            store.save();
+            fireChanged();
+        });
+    }
+
+    /** Takes the layer's markers off the map but keeps it in the list. */
+    public void clearLayerFromMap(ArcGISLayer layer) {
+        submit(() -> {
+            removeMarkers(layer);
+            layer.downloadEnabled = false;
+            store.save();
+            fireChanged();
+        });
+    }
+
+    /** Removes the layer from this device (its ArcGIS item is untouched) and its markers. */
+    public void removeLayer(ArcGISLayer layer) {
+        submit(() -> {
+            removeLayerNow(layer, true);
+            store.save();
+            status("Removed " + layer.name);
+            fireChanged();
+        });
+    }
+
+    private void removeLayerNow(ArcGISLayer layer, boolean rememberExclusion) {
+        removeMarkers(layer);
+        synchronized (store) {
+            store.layers().remove(layer);
+            // Without this a removed "My ArcGIS" layer would come straight back on the next
+            // portal refresh (same behavior as ATAK/WinTAK).
+            if (rememberExclusion && "private".equals(layer.type)) store.excludedPrivateUrls().add(layer.url);
+        }
+    }
+
+    private void removeMarkers(ArcGISLayer layer) {
+        Set<String> uids;
+        synchronized (markersByLayer) {
+            uids = markersByLayer.remove(layer.url);
+        }
+        if (uids != null) for (String uid : uids) map.removeMarker(uid);
+    }
+
+    /** Lets previously removed "My ArcGIS" layers show up again on the next refresh. */
+    public void restoreRemovedLayers() {
+        submit(() -> {
+            synchronized (store) {
+                store.excludedPrivateUrls().clear();
+            }
+            store.save();
+            refreshMyLayersNow();
+        });
+    }
+
+    private void checkLayerRecurrence() {
+        long now = System.currentTimeMillis();
+        for (ArcGISLayer layer : layersSnapshot()) {
+            long period = layer.recurrenceMillis();
+            if (layer.downloadEnabled && period > 0 && now - layer.lastSync >= period) {
+                downloadLayerNow(layer);
+            }
+        }
+    }
+
+    public void goTo(double lat, double lon) {
+        submit(() -> map.goTo(lat, lon));
+    }
+
+    // -------------------------------------------------------------------------
+    // Config import / share (QR payloads, .featurelinkshare files, TAK Portal configs)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Applies anything a FeatureLink QR code, TAK Portal "Open in ATAK" link, configurator
+     * export or {@code .featurelinkshare} file can contain: a bare FeatureServer URL, a Saved
+     * Dataset Link, one of the four {@code {"v":1,"type":...}} QR payloads, or a Mode 1/2/3
+     * display config (see CONFIG-FORMAT.md). Port of ATAK's {@code applyScannedPayload()}.
+     */
+    public void importConfig(String text, LayerChooser chooser) {
+        submit(() -> importConfigNow(text == null ? "" : text.trim(), chooser, 0));
+    }
+
+    private void importConfigNow(String text, LayerChooser chooser, int depth) {
+        if (text.isEmpty()) {
+            status("Nothing to import");
+            return;
+        }
+        try {
+            if (QrHelper.isSavedDatasetLink(text)) {
+                if (looksLikeServiceUrl(text)) {
+                    addLayerByUrlNow(text, false);
+                    return;
+                }
+                if (depth > 0) {
+                    status("That link did not return a FeatureLink config");
+                    return;
+                }
+                status("Fetching config…");
+                String body = QrHelper.fetchSavedDatasetLink(text);
+                if (body == null || !body.trim().startsWith("{")) {
+                    status("That link did not return a FeatureLink config (it may need a TAK Portal login)");
+                    return;
+                }
+                importConfigNow(body.trim(), chooser, depth + 1);
+                return;
+            }
+
+            JSONObject qr = QrHelper.parse(text);
+            if (qr != null) {
+                applyQrPayload(qr);
+                return;
+            }
+
+            DisplayConfig dc = QrHelper.parseDisplayConfig(text);
+            if (dc != null) {
+                applyDisplayConfig(dc, chooser);
+                return;
+            }
+            status("Not a FeatureLink config");
+        } catch (Exception e) {
+            status("Import failed: " + message(e));
+        }
+    }
+
+    private void applyQrPayload(JSONObject o) {
+        String type = o.optString(QrHelper.TYPE, "");
+        String url = o.optString(QrHelper.URL, "");
+        switch (type) {
+            case QrHelper.TYPE_CREDENTIALS:
+            case QrHelper.TYPE_PLI_CONFIG: {
+                // Credentials in a QR are never stored; the portal is pre-filled for sign-in.
+                String portal = o.optString(QrHelper.PORTAL, "");
+                if (!portal.isEmpty()) {
+                    synchronized (store) {
+                        store.auth().portalUrl = portal;
+                    }
+                    store.saveAuth();
+                }
+                if (QrHelper.TYPE_PLI_CONFIG.equals(type) && !url.isEmpty()) setPliLayerUrlNow(url);
+                status(auth.isAuthenticated() ? "Portal and PLI settings applied"
+                        : "Portal set to " + portal + ". Open Account to sign in.");
+                fireChanged();
+                break;
+            }
+            case QrHelper.TYPE_PLI_ENDPOINT:
+                setPliLayerUrlNow(url);
+                status("PLI layer set");
+                fireChanged();
+                break;
+            case QrHelper.TYPE_LAYER_CONFIG: {
+                boolean isPrivate = o.optBoolean(QrHelper.IS_PRIVATE, false);
+                String name = o.optString(QrHelper.NAME, "");
+                addLayerByUrlNow(url, isPrivate);
+                ArcGISLayer added = find(url);
+                if (added != null && !name.isEmpty()) {
+                    added.name = name;
+                    store.save();
+                    fireChanged();
+                }
+                break;
+            }
+            default:
+                status("Unsupported FeatureLink QR type: " + type);
+        }
+    }
+
+    private void applyDisplayConfig(DisplayConfig dc, LayerChooser chooser) throws Exception {
+        String compact = dc.toCompactJson().toString();
+        if (dc.url == null || dc.url.isEmpty()) {
+            // Mode 1: styling only; ask which layer it belongs to.
+            List<ArcGISLayer> layers = layersSnapshot();
+            if (layers.isEmpty()) {
+                status("Add a layer first, then import the display config again");
+                return;
+            }
+            ArcGISLayer target = chooser == null ? null : chooser.choose("Apply display config to:", layers);
+            if (target == null) return;
+            target.displayConfigJson = compact;
+            store.save();
+            status("Display config applied to " + target.name);
+            downloadLayerNow(target);
+            return;
+        }
+
+        // Only used to pick hint text below; access is enforced by ArcGIS, not by this check.
+        boolean signedIn = auth.isAuthenticated();
+        ArcGISLayer layer = find(dc.url);
+        if (layer == null) {
+            layer = fetchLayerInfoWithToken(dc.url);
+            if (layer == null) {
+                status("Could not read the layer in that config"
+                        + (dc.isPrivate && !signedIn ? " (sign in first: it is private)" : ""));
+                return;
+            }
+            layer.type = dc.isPrivate ? "private" : "public";
+            if (dc.name != null && !dc.name.isEmpty()) layer.name = dc.name;
+            // The config's interval only seeds a brand-new layer; a user's own choice wins after.
+            if (dc.freqInterval > 0) {
+                layer.recurrenceInterval = dc.freqInterval;
+                layer.recurrenceUnit = dc.freqUnit;
+            }
+            layer.visible = dc.visible;
+            addLayer(layer);
+        }
+        layer.displayConfigJson = compact;
+        store.save();
+        status("Applied config for " + layer.name);
+        downloadLayerNow(layer);
+    }
+
+    /** Same compact JSON ATAK/WinTAK share as a {@code .featurelinkshare} Mission Package. */
+    public String buildShareJson(ArcGISLayer layer) {
+        return LayerShareHelper.buildShareConfigJson(layer, displayConfigFor(layer));
+    }
+
+    /** {"v":1,"type":"layer_config"} QR payload, readable by the ATAK plugin's scanner. */
+    public String buildLayerQrPayload(ArcGISLayer layer) throws Exception {
+        return QrHelper.buildLayerPayload(layer.name, layer.url, "private".equals(layer.type));
+    }
+
+    /** {"v":1,"type":"pli_config"} QR payload so teammates stream PLI to the same layer. */
+    public String buildPliQrPayload() throws Exception {
+        String url = getPliLayerUrl();
+        if (url == null || url.isEmpty()) throw new IllegalStateException("Set a PLI layer first");
+        return QrHelper.buildPliPayload(auth.getPortalUrl(), url, "");
+    }
+
+    // -------------------------------------------------------------------------
+    // PLI
+    // -------------------------------------------------------------------------
+
+    public void setPliLayerUrl(String url) {
+        submit(() -> {
+            setPliLayerUrlNow(url);
+            fireChanged();
+        });
+    }
+
+    private void setPliLayerUrlNow(String url) {
+        synchronized (store) {
+            String trimmed = url == null ? null : url.trim();
+            if (trimmed != null && trimmed.isEmpty()) trimmed = null;
+            if (trimmed == null || !trimmed.equals(store.pli().layerUrl)) store.pli().objectId = -1;
+            store.pli().layerUrl = trimmed;
+        }
+        store.save();
+    }
+
+    public void setPliAutoSend(boolean enabled) {
+        synchronized (store) {
+            store.pli().autoSend = enabled;
+        }
+        store.save();
+        reschedulePli();
+        if (enabled) sendPliNow();
+        fireChanged();
+    }
+
+    public void setPliIntervalSeconds(int seconds) {
+        synchronized (store) {
+            store.pli().intervalSeconds = Math.max(5, seconds);
+        }
+        store.save();
+        reschedulePli();
+        fireChanged();
+    }
+
+    private synchronized void reschedulePli() {
+        if (pliTask != null) pliTask.cancel(false);
+        pliTask = null;
+        if (executor != null && isPliAutoSend()) {
+            long s = getPliIntervalSeconds();
+            pliTask = executor.scheduleWithFixedDelay(this::sendPliUpdate, s, s, TimeUnit.SECONDS);
+        }
+    }
+
+    public void sendPliNow() {
+        submit(this::sendPliUpdate);
+    }
+
+    /** Creates a hosted PLI layer in the user's ArcGIS account and selects it. */
+    public void createPliLayer(String name) {
+        submit(() -> {
+            String token = auth.getToken();
+            if (token == null) {
+                status("Sign in to ArcGIS to create a layer");
+                return;
+            }
+            status("Creating PLI layer (this can take a minute)…");
+            String url = rest.createPliFeatureService(auth.getPortalUrl(), auth.getUsername(), token, name);
+            if (url == null) {
+                status("Could not create the PLI layer; see the TAKX log for details");
+                return;
+            }
+            setPliLayerUrlNow(url);
+            status("PLI layer created");
+            fireChanged();
+        });
+    }
+
+    /** Add once, then update the same row on every later send (ATAK's sendPliUpdate()). */
+    private void sendPliUpdate() {
+        String url = getPliLayerUrl();
+        if (url == null) {
+            pliStatus("Set a PLI layer first");
+            return;
+        }
+        MapBridge.MapPoint self;
+        try {
+            self = map.getSelfPosition();
+        } catch (Exception e) {
+            Log.w(TAG, "Self position unavailable", e);
+            self = null;
+        }
+        if (self == null) {
+            pliStatus("No self position yet (set one in TAKX or connect a GPS)");
+            return;
+        }
+        String token = auth.getToken();
+        long now = System.currentTimeMillis();
+        long stale = now + getPliIntervalSeconds() * 1000L;
+        try {
+            long objectId;
+            synchronized (store) {
+                objectId = store.pli().objectId;
+            }
+            if (objectId < 0) {
+                long created = rest.addPliFeature(url, token, self.uid, self.cotType, self.callsign, "",
+                        self.remarks, self.how, auth.getUsername(), self.team, self.role,
+                        self.lat, self.lon, self.hae, self.ce, self.le, now, now, stale, "");
+                if (created < 0) {
+                    pliStatus("PLI send failed (check the layer allows edits" + (token == null ? " or sign in" : "") + ")");
+                    return;
+                }
+                synchronized (store) {
+                    store.pli().objectId = created;
+                }
+                store.save();
+            } else if (!rest.updatePliFeature(url, token, objectId, self.uid, self.cotType, self.callsign, "",
+                    self.remarks, self.how, auth.getUsername(), self.team, self.role,
+                    self.lat, self.lon, self.hae, self.ce, self.le, now, now, stale, "")) {
+                // Row deleted server-side: start over with a fresh add next time.
+                synchronized (store) {
+                    store.pli().objectId = -1;
+                }
+                store.save();
+                pliStatus("PLI row missing on the server; will re-add on the next send");
+                return;
+            }
+            pliStatus(String.format("PLI sent %tT (%.5f, %.5f)", now, self.lat, self.lon));
+        } catch (Exception e) {
+            pliStatus("PLI send failed: " + message(e));
+        }
+    }
+
+    /**
+     * Sends the item selected on the TAKX globe to the PLI layer as a one-time snapshot.
+     * TAKX's stand-in for ATAK's radial-menu "Send to Feature Layer".
+     */
+    public void sendSelectedItemToLayer() {
+        submit(() -> {
+            String url = getPliLayerUrl();
+            if (url == null) {
+                status("Set a PLI layer on the PLI tab first");
+                return;
+            }
+            MapBridge.MapPoint item = map.getSelectedItem();
+            if (item == null) {
+                status("Select a point on the map first");
+                return;
+            }
+            long now = System.currentTimeMillis();
+            try {
+                long id = rest.addPliFeature(url, auth.getToken(), item.uid, item.cotType, item.callsign, "",
+                        item.remarks, item.how, auth.getUsername(), item.team, item.role,
+                        item.lat, item.lon, item.hae, item.ce, item.le,
+                        now, now, now + 7L * 24 * 60 * 60 * 1000, "");
+                status(id >= 0 ? "Sent to feature layer: " + item.callsign : "Send failed for " + item.callsign);
+            } catch (Exception e) {
+                status("Send failed: " + message(e));
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private ArcGISLayer fetchLayerInfoWithToken(String url) {
+        ArcGISLayer layer = rest.fetchLayerInfo(url);
+        if (layer == null && auth.isAuthenticated()) {
+            // Private layers reject anonymous metadata requests; retry with the token.
+            String token = auth.getToken();
+            if (token != null) {
+                try {
+                    JSONObject json = rest.fetchJson(ensureLayerUrl(url), token);
+                    if (json != null && !json.has("error")) {
+                        layer = new ArcGISLayer(json.optString("name", "Private Layer"), url, "private");
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Layer info with token failed for " + ArcGISRestClient.redact(url), e);
+                }
+            }
+        }
+        return layer;
+    }
+
+    private void addLayer(ArcGISLayer layer) {
+        synchronized (store) {
+            store.layers().add(layer);
+        }
+        store.save();
+        fireChanged();
+    }
+
+    private ArcGISLayer find(String url) {
+        String wanted = normalizeUrl(url);
+        synchronized (store) {
+            for (ArcGISLayer l : store.layers()) {
+                if (normalizeUrl(l.url).equals(wanted)) return l;
+            }
+        }
+        return null;
+    }
+
+    static DisplayConfig displayConfigFor(ArcGISLayer layer) {
+        if (layer.displayConfigJson == null || layer.displayConfigJson.isEmpty()) return null;
+        try {
+            JSONObject o = new JSONObject(layer.displayConfigJson);
+            o.put("url", layer.url);
+            return DisplayConfig.fromJson(o);
+        } catch (Exception e) {
+            Log.w(TAG, "Ignoring unreadable display config on " + ArcGISRestClient.redact(layer.url), e);
+            return null;
+        }
+    }
+
+    static String normalizeUrl(String url) {
+        if (url == null) return "";
+        return UrlUtil.ensureLayerIndex(url).toLowerCase();
+    }
+
+    private static String ensureLayerUrl(String url) {
+        return UrlUtil.ensureLayerIndex(url);
+    }
+
+    static boolean looksLikeServiceUrl(String url) {
+        return UrlUtil.isServiceUrl(url);
+    }
+
+    private void submit(Runnable r) {
+        ScheduledExecutorService ex;
+        synchronized (this) {
+            ex = executor;
+        }
+        if (ex == null) return;
+        ex.execute(() -> {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                Log.e(TAG, "FeatureLink task failed", t);
+                status("Error: " + message(t));
+            }
+        });
+    }
+
+    private void pliStatus(String s) {
+        lastPliStatus = s;
+        fireChanged();
+    }
+
+    private void status(String s) {
+        Log.i(TAG, s);
+        for (Listener l : listeners) l.onStatus(s);
+    }
+
+    private void fireChanged() {
+        for (Listener l : listeners) l.onStateChanged();
+    }
+
+    private static String message(Throwable t) {
+        return t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+    }
+}

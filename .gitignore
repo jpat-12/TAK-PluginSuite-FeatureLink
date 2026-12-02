@@ -175,6 +175,8 @@ secrets.json
 # ATAK5.7/.gitignore's own `!gradle.properties` happened to win by specificity. If it were
 # ever `git rm --cached`'d it could not be re-added without `-f` (Appendix E §2.4).
 !ATAK5.7/gradle.properties
+# TAKX5.8/gradle.properties only pins TAKX jar versions (and an optional install path).
+!TAKX5.8/gradle.properties
 
 # Internal pre-award audit deliverable (capability/defect/test checklist).
 # Local working artifact only - not part of the shipped suite, and it enumerates

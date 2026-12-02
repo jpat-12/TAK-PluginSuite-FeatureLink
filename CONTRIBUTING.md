@@ -10,13 +10,14 @@ place recording build prerequisites, branch conventions or review requirements.
 
 ## 1. The shape of the repository
 
-Seven components, four languages, two fork pairs:
+Eight components, four languages, two fork pairs:
 
 | Directory | Component | Toolchain |
 |---|---|---|
 | `ATAK5.6/`, `ATAK5.7/` | ATAK-CIV plugin | Java 17 / Gradle / Android |
 | `WinTAK5.6/`, `WinTAK5.7/` | WinTAK plugin | C# / .NET Framework 4.8 / WPF |
 | `CloudTAK/` | CloudTAK plugin | TypeScript / Vue 3 / Vite |
+| `TAKX5.8/` | TAKX plugin | Java 17 / Gradle / Swing, NSIS for the Windows installer |
 | `TAKPortal/` | TAK Portal module | Node / Express / EJS |
 | `Infra-TAK/` | Display Configurator | Python / Flask |
 
@@ -37,7 +38,8 @@ carries a fork-parity checklist for exactly this reason.
 | Node | 20.11+ (22 recommended) | CloudTAK, TAK Portal |
 | npm | 10+ | CloudTAK, TAK Portal |
 | Python | 3.12+ | Infra-TAK, the `.github/scripts/` gates, `build-wpk.py` |
-| JDK | 17 (Temurin) | ATAK |
+| JDK | 17 (Temurin) | ATAK, TAKX |
+| NSIS (`makensis`) | 3.x | TAKX Windows installer only (the build skips it when absent) |
 | Android SDK | platform 36, build-tools 34 | ATAK |
 | ATAK-CIV SDK | 5.6 / 5.7 `main.jar` | ATAK — **licensed, not in this repo** |
 | Visual Studio / MSBuild | 2022, .NET Framework 4.8 targeting pack | WinTAK |
@@ -61,6 +63,9 @@ cd TAKPortal && npm ci && npm run lint && npm test && cd ..
 
 # Infra-TAK
 pip install ruff pytest && ruff check Infra-TAK/
+
+# TAKX (no SDK needed: compiles against takx-api-stubs/ unless -PtakxInstallDir points at a TAKX install)
+cd TAKX5.8 && ./gradlew build && cd ..
 
 # ATAK (needs the SDK)
 cd ATAK5.6
@@ -91,7 +96,12 @@ python .github/scripts/check_icon_corpora.py    # the two icon corpora must stay
 cd CloudTAK/plugin && npm run verify            # vue-tsc + eslint + vitest
 cd TAKPortal && npm run lint && npm test
 ruff check Infra-TAK/
+cd TAKX5.8 && ./gradlew build                 # unit tests + jar + zip
 ```
+
+If you changed a TAKX API call, also run `python3 TAKX5.8/tools/check_takx_api.py
+<deployment-5.8.0-javadoc.jar>` after `./gradlew classes`: a stub with the wrong return type
+still compiles but fails inside TAKX with `NoSuchMethodError`.
 
 See `docs/testing/ci-and-repo.md` for expected output on the current tree, including which
 gates are **expected to fail today** and why that is correct.
