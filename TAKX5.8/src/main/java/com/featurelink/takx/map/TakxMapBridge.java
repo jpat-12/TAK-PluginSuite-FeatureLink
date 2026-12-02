@@ -11,11 +11,20 @@ import gov.takx.api.mapobject.IMarkerMapObject;
 import gov.takx.api.mapobject.MapObjectSpec;
 import gov.takx.api.plugin.app.IAppPluginDelegate;
 
+import gov.tak.api.cot.ICotEventReceiver;
+import gov.tak.api.cot.importer.ImportResult;
+import gov.tak.platform.cot.importer.CotImportHelper;
+
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * {@link MapBridge} on the TAKX 5.8 plugin API.
+ *
+ * <p>Markers are placed by importing a CoT event for each feature through TAKX's own CoT
+ * importer ({@link CotImportHelper}), the same path network CoT takes; creating the map object
+ * directly from a spec is the fallback when the importer is unavailable or refuses the event.
  *
  * <p>Feature markers are ordinary CoT markers ({@link IMarkerMapObject#MARKER_FAMILY} /
  * {@link IMarkerMapObject#MARKER_TYPE}) created through {@link MapObjectSpec} and
@@ -35,58 +44,165 @@ public final class TakxMapBridge implements MapBridge {
     private final Map<String, String> keysByUid = new ConcurrentHashMap<>();
     /** uid → last icon key applied, so unchanged icons are not re-internalized every refresh. */
     private final Map<String, String> iconKeysByUid = new ConcurrentHashMap<>();
+    /** uid → {@link CotXml#signature} of the last imported event. */
+    private final Map<String, String> signaturesByUid = new ConcurrentHashMap<>();
 
-    public TakxMapBridge(IAppPluginDelegate delegate, IMapObjectManager mapObjectManager) {
+    private static final long IMPORT_TIMEOUT_S = 10;
+
+    /** TAKX's CoT importer, or null when it is not available (then markers are created directly). */
+    private final CotImportHelper cotImporter;
+
+    public TakxMapBridge(IAppPluginDelegate delegate, IMapObjectManager mapObjectManager,
+            ICotEventReceiver cotEventReceiver) {
         this.delegate = delegate;
         this.mapObjectManager = mapObjectManager;
+        CotImportHelper importer = null;
+        if (cotEventReceiver != null) {
+            try {
+                importer = new CotImportHelper(cotEventReceiver);
+            } catch (RuntimeException | LinkageError e) {
+                Log.w(TAG, "CoT importer unavailable, creating markers directly: " + describe(e));
+            }
+        }
+        this.cotImporter = importer;
     }
 
     @Override
     public String upsertMarker(Marker m) throws Exception {
-        GeoPoint point = Double.isNaN(m.hae) ? new GeoPoint(m.lat, m.lon) : new GeoPoint(m.lat, m.lon, m.hae);
+        IMapObject mo = null;
+        boolean imported = false;
+        String importError = null;
+        if (cotImporter != null) {
+            try {
+                mo = importAsCot(m);
+                imported = true;
+            } catch (Exception | LinkageError e) {
+                importError = describe(e);
+                Log.w(TAG, "CoT import of " + m.uid + " failed: " + importError);
+            }
+        }
+        if (mo == null) {
+            try {
+                mo = createDirect(m);
+            } catch (RuntimeException | LinkageError e) {
+                String direct = describe(e);
+                Log.w(TAG, "Could not create " + m.uid + ": " + direct);
+                throw new IllegalStateException(importError == null ? direct
+                        : "CoT import: " + importError + "; direct create: " + direct, e);
+            }
+        }
+        keysByUid.put(m.uid, mo.getKey());
+        final IMapObject target = mo;
+
+        // Each update below is attempted on its own, so one host call that rejects a value
+        // (TAKX gives no contract for these on CoT markers) cannot cost the whole marker; the
+        // first failure is reported back so the status line can show it.
+        Problem problem = new Problem(m.uid);
+        if (!imported) {
+            // An imported event already carried the name, type, remarks and position.
+            GeoPoint point = pointOf(m);
+            problem.attempt("name", () -> { if (!m.label.equals(target.getName())) target.setName(m.label); });
+            problem.attempt("CoT type", () -> { if (!m.cotType.equals(target.getCotType())) target.setCotType(m.cotType); });
+            problem.attempt("remarks", () -> {
+                if (!java.util.Objects.equals(m.remarks, target.getRemarks())) {
+                    target.setRemarks(m.remarks);
+                    target.setDescription(m.remarks);
+                }
+            });
+            problem.attempt("location", () -> {
+                GeoPoint current = target.getLocation();
+                if (current == null || !current.sameAs(point)) target.setLocation(point, false);
+            });
+        }
+        problem.attempt("icon", () -> {
+            String previousIcon = iconKeysByUid.get(m.uid);
+            String wantedIcon = m.icon == null ? "" : m.iconKey;
+            if (!wantedIcon.equals(previousIcon)) {
+                if (m.icon != null) target.setExternalIconImage(m.icon);
+                else if (previousIcon != null) target.resetIconImage();
+                iconKeysByUid.put(m.uid, wantedIcon);
+            }
+        });
+        problem.attempt("visibility", () -> { if (target.isVisible() != m.visible) target.setVisible(m.visible); });
+        return problem.first;
+    }
+
+    /**
+     * Places or updates the marker by importing it as a CoT event, which is how TAKX itself
+     * makes markers from network traffic. Skips the import when nothing in the event changed.
+     */
+    private IMapObject importAsCot(Marker m) throws Exception {
+        String signature = CotXml.signature(m);
+        if (signature.equals(signaturesByUid.get(m.uid))) {
+            IMapObject existing = find(m.uid);
+            if (existing != null) return existing;
+        }
+        ImportResult result = cotImporter.parseAndImportCot(CotXml.marker(m, System.currentTimeMillis()))
+                .get(IMPORT_TIMEOUT_S, TimeUnit.SECONDS);
+        if (result != ImportResult.SUCCESS) {
+            throw new IllegalStateException("TAKX answered " + result + " for type " + m.cotType);
+        }
+        IMapObject mo = null;
+        for (int i = 0; i < 5 && mo == null; i++) {
+            mo = find(m.uid);
+            if (mo == null) Thread.sleep(100);
+        }
+        if (mo == null) throw new IllegalStateException("imported, but no marker with that UID appeared");
+        signaturesByUid.put(m.uid, signature);
+        // A re-import can put the CoT-type icon back, so the custom icon is applied again.
+        iconKeysByUid.remove(m.uid);
+        return mo;
+    }
+
+    /** The plain API route: build a CoT marker map object directly from a spec. */
+    private IMapObject createDirect(Marker m) {
         MapObjectSpec spec = MapObjectSpec
                 .builder(IMarkerMapObject.MARKER_FAMILY, IMarkerMapObject.MARKER_TYPE, m.uid)
                 .uid(m.uid)
                 .name(m.label)
                 .description(m.remarks)
                 .cotType(m.cotType)
-                .geoPoint(point)
+                .geoPoint(pointOf(m))
                 .build();
-
-        // Returns the existing object when one with this family/type/unit ID is already on the
-        // map, so the same call both creates and refreshes a feature. Only this step failing
-        // means the feature is not on the map.
+        // Returns the existing object when one with this family/type/unit ID is already on the map.
         IMapObject mo = delegate.getOrCreateMapObject(spec);
         if (mo == null) throw new IllegalStateException("TAKX returned no map object");
-        keysByUid.put(m.uid, mo.getKey());
+        return mo;
+    }
 
-        // Each update below is attempted on its own, so one host call that rejects a value
-        // (TAKX gives no contract for these on CoT markers) cannot cost the whole marker; the
-        // first failure is reported back so the status line can show it.
-        Problem problem = new Problem(m.uid);
-        problem.attempt("name", () -> { if (!m.label.equals(mo.getName())) mo.setName(m.label); });
-        problem.attempt("CoT type", () -> { if (!m.cotType.equals(mo.getCotType())) mo.setCotType(m.cotType); });
-        problem.attempt("remarks", () -> {
-            if (!java.util.Objects.equals(m.remarks, mo.getRemarks())) {
-                mo.setRemarks(m.remarks);
-                mo.setDescription(m.remarks);
-            }
-        });
-        problem.attempt("location", () -> {
-            GeoPoint current = mo.getLocation();
-            if (current == null || !current.sameAs(point)) mo.setLocation(point, false);
-        });
-        problem.attempt("icon", () -> {
-            String previousIcon = iconKeysByUid.get(m.uid);
-            String wantedIcon = m.icon == null ? "" : m.iconKey;
-            if (!wantedIcon.equals(previousIcon)) {
-                if (m.icon != null) mo.setExternalIconImage(m.icon);
-                else if (previousIcon != null) mo.resetIconImage();
-                iconKeysByUid.put(m.uid, wantedIcon);
-            }
-        });
-        problem.attempt("visibility", () -> { if (mo.isVisible() != m.visible) mo.setVisible(m.visible); });
-        return problem.first;
+    /** The marker with this CoT UID, whichever route created it, or null. */
+    private IMapObject find(String uid) {
+        String key = keysByUid.get(uid);
+        try {
+            IMapObject mo = mapObjectManager.getMapObject(key != null ? key : keyFor(uid));
+            if (mo != null) return mo;
+        } catch (RuntimeException | LinkageError e) {
+            Log.w(TAG, "Key lookup for " + uid + " failed: " + describe(e));
+        }
+        for (IMapObject mo : mapObjectManager.getMapObjects()) {
+            if (uid.equals(mo.getUid())) return mo;
+        }
+        return null;
+    }
+
+    private static GeoPoint pointOf(Marker m) {
+        return Double.isNaN(m.hae) ? new GeoPoint(m.lat, m.lon) : new GeoPoint(m.lat, m.lon, m.hae);
+    }
+
+    /** "Type: message", followed by up to two underlying causes, which is where TAKX puts the reason. */
+    static String describe(Throwable e) {
+        StringBuilder sb = new StringBuilder();
+        Throwable t = e;
+        for (int depth = 0; t != null && depth < 3; depth++) {
+            if (depth > 0) sb.append(" <- ");
+            sb.append(t.getClass().getSimpleName());
+            if (t.getMessage() != null) sb.append(": ").append(t.getMessage());
+            Throwable next = t.getCause();
+            if (next == t) break;
+            t = next;
+        }
+        String s = sb.toString().replaceAll("\\R", " ");
+        return s.length() > 400 ? s.substring(0, 400) + "..." : s;
     }
 
     /** Collects the first failing update step for one marker, logging every failure. */
@@ -101,21 +217,20 @@ public final class TakxMapBridge implements MapBridge {
                 r.run();
             } catch (RuntimeException | LinkageError e) {
                 Log.w(TAG, "Marker " + uid + ": setting " + step + " failed", e);
-                if (first == null) first = step + ": " + e.getClass().getSimpleName()
-                        + (e.getMessage() == null ? "" : " " + e.getMessage());
+                if (first == null) first = step + ": " + describe(e);
             }
         }
     }
 
     @Override
     public void removeMarker(String uid) {
-        String key = keysByUid.remove(uid);
         iconKeysByUid.remove(uid);
+        signaturesByUid.remove(uid);
         try {
-            // Markers left over from an earlier session (TAKX persists map objects in the
-            // project) are not in keysByUid yet; their key is derivable from the uid.
-            if (key == null) key = keyFor(uid);
-            IMapObject mo = mapObjectManager.getMapObject(key);
+            // Also finds markers left over from an earlier session (TAKX persists map objects
+            // in the project), which are not in keysByUid yet.
+            IMapObject mo = find(uid);
+            keysByUid.remove(uid);
             if (mo != null) mapObjectManager.deleteMapObject(mo);
         } catch (Exception e) {
             Log.w(TAG, "Could not remove marker " + uid, e);
@@ -125,9 +240,8 @@ public final class TakxMapBridge implements MapBridge {
     @Override
     public void setMarkerVisible(String uid, boolean visible) {
         try {
-            String key = keysByUid.get(uid);
-            if (key == null) key = keyFor(uid);
-            mapObjectManager.setVisible(key, visible);
+            IMapObject mo = find(uid);
+            if (mo != null) mapObjectManager.setVisible(mo.getKey(), visible);
         } catch (Exception e) {
             Log.w(TAG, "Could not change visibility of " + uid, e);
         }

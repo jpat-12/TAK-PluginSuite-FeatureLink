@@ -8,12 +8,16 @@ package gov.takx.api.mapobject;
 
 import gov.tak.api.maps.PointMapItem;
 
+import java.util.Collection;
+
 public interface IMapObjectManager {
     void deleteMapObject(IMapObject mapObject);
 
     IMapObject getMapObject(String key);
 
     IMapObject getSelectedMapObject();
+
+    Collection<? extends IMapObject> getMapObjects();
 
     boolean setVisible(String key, boolean vis);
 
