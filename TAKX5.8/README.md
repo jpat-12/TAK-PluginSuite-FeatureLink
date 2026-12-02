@@ -1,15 +1,28 @@
 # FeatureLink (TAKX)
 
 A TAKX 5.8 port of the FeatureLink plugin. It signs in to ArcGIS Online / ArcGIS Enterprise,
-puts hosted feature layers on the TAKX globe as CoT markers (styled by FeatureLink display
-configs), keeps them refreshed, streams this station's position (PLI) to a hosted layer, and
+puts hosted feature layers on the TAKX globe as CoT markers (with each layer's own ArcGIS
+symbology, or a FeatureLink display config), keeps them refreshed, streams this station's position (PLI) to a hosted layer, and
 reads and writes the same QR / config / `.featurelinkshare` payloads as the ATAK, WinTAK,
 CloudTAK and TAK Portal parts of the suite.
 
-> **Status: new, not yet run inside TAKX.** The plugin builds and its platform-neutral logic is
-> unit tested, but no TAKX installation was available while writing it, so the TAKX-facing
-> code was compiled against API stubs written from the 5.8.0 javadoc (see [Building](#building)).
-> The first real test is a `gradlew install` on a machine with TAKX 5.8.
+> **Status: available, version 2.12.13.** Confirmed working in TAKX 5.8 on Windows: sign-in,
+> layer list, download, auto-refresh and ArcGIS symbology. See [CHANGELOG.md](CHANGELOG.md).
+
+## Install
+
+1. Get `FeatureLink-TAKX-Setup-<version>.zip` (from the release, or build it, see
+   [Building](#building)), extract it and run `FeatureLink-TAKX-Setup-<version>.exe`. It needs
+   admin rights, finds your `C:\Program Files\TAKX*` folder (or lets you pick it), removes any
+   older FeatureLink jar from its `plugins` folder and installs the new one.
+2. Restart TAKX, open **Plugins**, select **FeatureLink** and click **Start**. It docks on the
+   right.
+3. To remove it, use **FeatureLink for TAKX** in Windows *Installed apps*.
+
+No installer? Copy `plugin.featurelink-<version>.jar` into `<TAKX>\plugins` yourself (or run
+`Install-FeatureLink.bat` from `FeatureLink-TAKX-<version>.zip`), then restart TAKX and click
+**Start**. TAKX has no `.wpk`-style package or in-app plugin import; since TAKX 5.7 every app in
+`plugins` is installed automatically.
 
 ## What's included
 
@@ -18,7 +31,8 @@ CloudTAK and TAK Portal parts of the suite.
 | ArcGIS sign-in | OAuth2 PKCE in the system browser, redirect caught on `http://localhost:51000-51050/callback/` (same URIs as WinTAK) | `ArcGISAuthManager` / `OAuthHelper` (ATAK), `ArcGisAuthService` (WinTAK) |
 | My ArcGIS Layers | Portal search for the user's hosted feature services, with count-only feature totals | `ArcGISRestClient.searchUserLayers` (ATAK, copied as-is) |
 | Add layer by URL | Paste a FeatureServer or layer URL | ATAK/WinTAK Add Layer page |
-| Features on the globe | One TAKX CoT marker per feature (`MapObjectSpec` + `getOrCreateMapObject`), keyed by the feature's CoT UID; polylines/polygons use their first vertex, like ATAK | `downloadLayerAsCoT` (ATAK) |
+| Features on the globe | One TAKX CoT marker per feature, keyed by the feature's CoT UID. Each feature is imported as a CoT event through TAKX's own CoT importer (`CotImportHelper`), the way network CoT arrives; `MapObjectSpec` + `getOrCreateMapObject` is only a fallback. Unchanged features are not re-imported on refresh. Polylines/polygons use their first vertex, like ATAK | `downloadLayerAsCoT` (ATAK) |
+| ArcGIS symbology | The layer's renderer (styling saved on the portal item first, else the service's `drawingInfo`) becomes the marker icons: picture markers (esriPMS, CIM picture markers with embedded images) as-is, simple markers (esriSMS) drawn. Simple, unique-value (classic and grouped, up to three fields) and class-breaks renderers, with the default symbol as fallback | `resolveSymbology` / `AutoSymbology` (ATAK) |
 | Display configs | `sym`/`lbl`/`popup`/`cm` from TAK Portal / the configurator: label field, popup → remarks, CoT field mapping, and the configured **shape + color rendered as the marker icon** | `DisplayConfig` (ATAK, copied; shape/size/outline resolvers added) |
 | Auto-refresh | Per-layer interval in seconds, checked every 15 s; features deleted on the server are removed from the map | `checkLayerRecurrence` (ATAK/WinTAK) |
 | Hide / show / remove layers | Eye button, "Take off map", "Remove layer" (removed "My ArcGIS" layers stay hidden on refresh) | ATAK/WinTAK layer rows |
@@ -34,8 +48,10 @@ CloudTAK and TAK Portal parts of the suite.
   JSON or open the file instead.
 - **No radial-menu hook.** The TAKX API's map-object popup menu belongs to device plugins, so
   "send to layer" works on the current globe selection from the PLI tab instead.
-- **Custom iconset icons (`up` / `is`+`ic`, auto-iconset) are not rendered.** TAKX can't load
-  ATAK iconsets, so those features keep their CoT-type symbol. Shape/color symbology is drawn.
+- **No ATAK iconsets.** TAKX can't load ATAK iconsets, so a display config's iconset icons
+  (`up` / `is`+`ic`) aren't used and auto-iconset zips aren't generated. Instead TAKX draws the
+  layer's ArcGIS symbols directly, which is what an auto-iconset would have shown. Vector-only
+  CIM symbols and picture markers whose image is only a remote URL keep the CoT-type symbol.
 - **Sharing is file based.** Mission Package send-to-contact is not wired up; the share file is
   the same `.featurelinkshare` JSON ATAK and WinTAK send, so it can be passed along any way.
 - Settings are per user, not per TAKX project: `~/.takx/FeatureLink/settings.json` (layers,
@@ -96,12 +112,14 @@ The plugin jar bundles `org.json` and ZXing `core` in its `lib/` folder (TAKX gi
 a clean classpath). Everything TAKX provides is `compileOnly`.
 
 `./gradlew test` runs the unit tests against a fake ArcGIS server and a fake map: layer
-download and refresh, display-config styling, Mode 1/2 imports, share round trip, QR payloads,
+download and refresh, display-config styling, ArcGIS renderer symbology, the CoT import event, Mode 1/2 imports, share round trip, QR payloads,
 PLI add-then-update, send selected item, settings persistence, and the OAuth loopback.
 
 ## Using it
 
 1. Start TAKX, open **Plugins**, and start **FeatureLink** (it docks on the right).
+   The line at the bottom of the panel shows what happened last, including how many features
+   are on the map and the first error TAKX reported, if any.
 2. Click the account button (top right) → **Sign in with ArcGIS**. Your hosted layers appear
    under **Layers → My ArcGIS Layers**. Click ⬇ to put one on the map.
 3. **+ Add Layer** takes a FeatureServer URL, or pasted config JSON / a TAK Portal link, or
@@ -119,7 +137,8 @@ src/main/java/com/featurelink/takx/
   FeatureLinkController.java    all behavior; no Swing or TAKX imports
   arcgis/                       REST client + layer model (copied from ATAK), PKCE, loopback sign-in
   config/                       DisplayConfig, QrHelper, LayerShareHelper (copied from ATAK), SettingsStore
-  map/                          MapBridge interface, TakxMapBridge (TAKX API), MarkerIconFactory
+  map/                          MapBridge interface, TakxMapBridge (TAKX API), CotXml (CoT import event),
+                                RendererSymbols (ArcGIS renderer -> icons), MarkerIconFactory
   ui/FeatureLinkPanel.java      Swing panel: Home / Layers / PLI
   util/                         android.graphics.Color / android.util.Log stand-ins
 takx-api-stubs/                 compile-only TAKX 5.8.0 API stubs (never shipped)
@@ -128,12 +147,16 @@ takx-api-stubs/                 compile-only TAKX 5.8.0 API stubs (never shipped
 Files copied from `ATAK5.6/` say so in their class comment. Keep their parsing in sync with
 the ATAK copy and [CONFIG-FORMAT.md](../CONFIG-FORMAT.md).
 
-## Things to check on first run in TAKX
+## Troubleshooting
 
-- Markers appear for a public layer, and update/disappear on refresh.
-- A styled layer shows the rendered shapes (`setExternalIconImage`).
-- The self marker is found for PLI (`IMapObjectManager.getSelfMarker()`); if TAKX names the
-  callsign differently, adjust `TakxMapBridge.getSelfPosition()`.
+- **"N of M on map … first error: …"** in the status line: TAKX rejected some markers; the
+  text after "first error" is TAKX's reason. More detail is in TAKX's `raptor.log`
+  (search for `FeatureLink`, `TakxMapBridge` or `Could not place feature`).
+- **Plain CoT symbols instead of the layer's icons:** the layer's renderer uses symbols TAKX
+  can't draw (see the differences above), or the renderer could not be read; the log line
+  `Symbology for <layer>` says which.
+- **"App Failed to Start" with `NoSuchMethodError`:** the jar was built against stubs that no
+  longer match TAKX. Check it as described below.
 - Stopping the app removes its markers; starting it again restores layers that were on the map.
 
 ### Checking the stubs against the real API

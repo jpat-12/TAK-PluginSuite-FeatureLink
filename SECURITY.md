@@ -90,6 +90,7 @@ deployment that demonstrably cannot upgrade.
 | ATAK build | ATAK-CIV 5.6.x, and ATAK-CIV 5.7.x (separate artifact) |
 | WinTAK build | WinTAK 5.6.0.151, and WinTAK 5.7.0.144 (separate artifact) |
 | CloudTAK plugin | CloudTAK 13.x |
+| TAKX plugin | TAKX 5.8 (Windows installer; the jar itself is platform-neutral Java 17) |
 
 The two ATAK artifacts and the two WinTAK artifacts are **distinct products with distinct
 package identities** — see `VERSIONING.md` §2. Installing the wrong one is not a supported

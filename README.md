@@ -4,7 +4,7 @@
 
 </div>
 
-FeatureLink bridges TAK (ATAK, WinTAK) and Esri ArcGIS Feature Services -
+FeatureLink bridges TAK (ATAK, WinTAK, CloudTAK, TAKX) and Esri ArcGIS Feature Services -
 pushing map items to hosted feature layers, tracking PLI history, and
 managing private/public feature layers - plus an infra-TAK console module
 for configuring how those layers display. This repo collects every
@@ -66,7 +66,7 @@ pushes edits and position history **back** to the hosted layer from the device.
 | **Enterprise auth** | ArcGIS OAuth2 (PKCE) | ✅ broadest - OAuth2, PKI/cert, SAML, IWA/NTLM, token | Server-side creds | Server-side creds |
 | **Styling control** | Display configs - symbology, labels, popups, **auto-generated iconsets** shared across platforms | Reads the layer's own renderer | Per-feature-class polygon styling, coded-value labels | Whatever the ETL author codes |
 | **Per-user setup** | Sign in, or scan a QR / open a link | Sign in per server | **None** - admin configures once, everyone gets it | **None** |
-| **Platforms** | ATAK, WinTAK, CloudTAK, TAK Portal | ATAK | Any client on that server | Any client on that server |
+| **Platforms** | ATAK, WinTAK, CloudTAK, TAKX, TAK Portal | ATAK | Any client on that server | Any client on that server |
 | **Needs server infra** | ❌ | ❌ | ✅ an infra-TAK console | ✅ CloudTAK / Node-RED host |
 
 **Pick FeatureLink when** field users need to *contribute* to ArcGIS - collecting
@@ -83,7 +83,7 @@ or when each user needs a different set of layers without an admin in the loop.
 | [`TAKPortal/`](TAKPortal/) | FeatureLink Configs - TAK Portal module: full Display Configurator (ported from Infra-TAK) for admins, any logged-in field user browses/downloads the results | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
 | `WinTAK5.7/` | FeatureLink WinTAK plugin, WinTAK 5.7.x port | Planned |
-| [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API | In development: builds and is unit tested, not yet run inside TAKX. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
+| [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API, with a Windows installer | Available - confirmed in TAKX 5.8. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
 | [`Infra-TAK/`](Infra-TAK/) | Display Configurator - infra-TAK console module for building FeatureLink display configs (symbology/labels/popups) with QR export | **Deprecated & not supported** - see [`Infra-TAK/README.md`](Infra-TAK/README.md) |
 
 ## Configuration & Install
@@ -104,7 +104,7 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 | 2 | **QR Code Config** | Build a styled config in TAK Portal or an Infra-TAK module, then scan the QR from **Layers > + Add Layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
 | 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. | Needs an admin to set up the FeatureLayer config once - after that it's the same for every field user. |
 | 4 | **Map-Based Config** | Styling is read directly from a saved Web Map. | |
-| 5 | **Single FeatureLayer Import** | Styling is read directly from the feature layer, or the user is prompted for it. | Picture-marker (`esriPMS`) icons in the layer's renderer are auto-generated into a matching ATAK iconset **on-device, no server round-trip** — so custom marker icons render without any manual icon work, and match across platforms. *New; not yet field-tested. See [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md).* |
+| 5 | **Single FeatureLayer Import** | Styling is read directly from the feature layer, or the user is prompted for it. | Picture-marker (`esriPMS`) icons in the layer's renderer are auto-generated into a matching ATAK iconset **on-device, no server round-trip** — so custom marker icons render without any manual icon work, and match across platforms. *New; not yet field-tested. See [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md).* On **TAKX** the layer's symbols are drawn on the markers directly, no iconset needed. |
 
 > **Auto-generated marker icons (federated, no server).** Methods 4/5 above now read a
 > layer's own picture-marker symbols and build a matching ATAK iconset locally on whichever
@@ -257,9 +257,32 @@ deferred, and build/deploy instructions. WinTAK 5.7.x port planned after 5.6.x s
 
 </details>
 
+<br>
+
+<details>
+<summary><h3 style="display:inline">TAKX Plugin</h3></summary>
+
+Available for **TAKX 5.8** (Windows). Sign in to ArcGIS, browse your layers or add one by URL,
+and download them to the globe with each layer's own ArcGIS symbology (or a FeatureLink display
+config), auto-refresh, PLI auto-send, and the same import/share formats as the other plugins.
+QR codes can be shown but not scanned (no camera), and sharing is file based.
+
+Install:
+
+1. Download `FeatureLink-TAKX-Setup-<version>.zip`, extract it, and run
+   `FeatureLink-TAKX-Setup-<version>.exe` (admin rights). It finds your TAKX folder and replaces
+   any older FeatureLink.
+2. Restart TAKX, open **Plugins**, select **FeatureLink** and click **Start**.
+
+Build it yourself with `cd TAKX5.8 && ./gradlew build takxInstallerZip` (JDK 17; NSIS for the
+installer). See [`TAKX5.8/README.md`](TAKX5.8/README.md) for usage, building against your TAKX
+install, and troubleshooting, and [`TAKX5.8/CHANGELOG.md`](TAKX5.8/CHANGELOG.md) for what's new.
+
+</details>
+
 ## Related
 
-- [CONFIG-FORMAT.md](CONFIG-FORMAT.md) - the display-config/QR payload contract between the Display Configurator and the ATAK/WinTAK plugin
+- [CONFIG-FORMAT.md](CONFIG-FORMAT.md) - the display-config/QR payload contract between the Display Configurator and the ATAK/WinTAK/CloudTAK/TAKX plugins
 - [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md) - frozen cross-platform contract for turning an ArcGIS renderer into a matching ATAK iconset on every surface (canonical URL, UID formula, group/filename rules)
 - [WebMapFeatureLayer-AutoConfigurator.md](WebMapFeatureLayer-AutoConfigurator.md) - the federated (server-free) auto-iconset rollout plan and per-platform status
 - [ATAK-Plugin_FeatureLink](https://github.com/jpat-12/ATAK-Plugin_FeatureLink) - original standalone repo for the ATAK plugin, **deprecated**

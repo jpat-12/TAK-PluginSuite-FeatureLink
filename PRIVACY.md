@@ -1,7 +1,7 @@
 # FeatureLink — Privacy and Data-Handling Statement
 
 **Applies to:** the FeatureLink plugin suite — ATAK 5.6/5.7, WinTAK 5.6/5.7, CloudTAK,
-TAK Portal, Infra-TAK.
+TAKX 5.8, TAK Portal, Infra-TAK.
 **Status of this document:** it describes the software **as it actually behaves today**,
 including behaviour that is a problem. §6 records a retention gap that is unresolved in
 code. Nothing here is aspirational.
@@ -42,13 +42,13 @@ The interval is fixed in code and is not user-adjustable:
 Each transmission writes an ArcGIS point feature whose geometry is the operator's
 latitude/longitude in WGS-84 (`wkid: 4326`), plus the following **24 attributes**. This list
 is taken from the code, not from documentation — ATAK
-`ArcGISRestClient.buildPliAttributes()`, WinTAK `ArcGisFeatureService`, and CloudTAK
+`ArcGISRestClient.buildPliAttributes()` (ATAK and TAKX), WinTAK `ArcGisFeatureService`, and CloudTAK
 `arcgisRest.ts` all build the **identical** schema:
 
 | Field | Type | What it contains | Sensitivity |
 |---|---|---|---|
 | `uid` | string | The device's TAK unique identifier | **Persistent device identifier** — links every position report from this device together, across incidents |
-| `source_system` | string | `ATAK`, `WinTAK` or `CloudTAK` | Reveals the operator's platform |
+| `source_system` | string | `ATAK`, `WinTAK`, `CloudTAK` or `TAKX` | Reveals the operator's platform |
 | `source_layer` | string | Origin layer, when the feature was relayed | Low |
 | `source_objectid` | string | Origin object id, when relayed | Low |
 | `cot_type` | string | Cursor-on-Target type (e.g. `a-f-G-U-C`) | Reveals affiliation and unit role |
@@ -152,6 +152,7 @@ fix the sharing level before any responder enables auto-send.
 |---|---|---|---|
 | **ATAK 5.6 / 5.7** | OAuth access + refresh token, ArcGIS username, portal URL, PLI layer URL, saved layers, display configs | Android `SharedPreferences`, app-private storage | App-private (OS-enforced, other apps cannot read it). **Not additionally encrypted at rest** — `EncryptedSharedPreferences` is not used, so the values are readable on a rooted device or from an unencrypted backup |
 | **WinTAK 5.6 / 5.7** | Same | Windows user profile, via `SettingsStore` | **DPAPI**, `DataProtectionScope.CurrentUser` with additional entropy — decryptable only by the same Windows user on the same machine. This is the strongest of the three |
+| **TAKX 5.8** | ArcGIS username, portal URL, OAuth client ID and refresh token (`auth.json`); saved layers, display configs and PLI settings (`settings.json`). The access token is kept in memory only | `~/.takx/FeatureLink/` in the user's home folder | Owner-only file permissions where the OS supports them (POSIX); on Windows it relies on the user profile's default ACL. **Not encrypted at rest** |
 | **CloudTAK** | Portal URL in `localStorage`; refresh token and username in **`sessionStorage`** | Browser storage for the CloudTAK origin | Plaintext, and readable by any script running on that origin. `sessionStorage` is per-tab and cleared when the tab closes, which bounds exposure — but **this remains the weakest of the three**, and any cross-site-scripting flaw in the CloudTAK origin reads it |
 
 **On-device PLI breadcrumb history** is capped at **5 points** (`MAX_HISTORY = 5` in both

@@ -13,6 +13,7 @@ per-component guide; those guides hold the actual steps, the expected results, a
 | [cloudtak.md](cloudtak.md) | 540 | CloudTAK browser plugin |
 | [atak.md](atak.md) | 546 | ATAK 5.6 / 5.7 Android |
 | [wintak.md](wintak.md) | 650 | WinTAK 5.6 / 5.7 |
+| [takx.md](takx.md) | 57 | TAKX 5.8 (desktop plugin + Windows installer) |
 | [ci-and-repo.md](ci-and-repo.md) | 643 | CI, version gates, line endings, supply chain |
 
 ---
@@ -193,6 +194,15 @@ mitigated at the plugin boundary but could not be *proven* without the SDK. Capt
 
 ---
 
+## Phase 4b — TAKX 5.8
+
+Released at 2.12.13 and confirmed in TAKX 5.8 on Windows (install, sign-in, download,
+symbology). PLI, send-selected and interop have not been exercised yet.
+
+→ [takx.md](takx.md)
+
+---
+
 ## Phase 5 — Cross-platform interop ⚠️ never tested by anyone, ever
 
 Appendix F §5 of the audit is blunt about this: *"The suite's central promise was never tested
@@ -255,6 +265,7 @@ capturing every time:
 | 3 | ATAK 5.6 | | |
 | 3 | ATAK 5.7 | | |
 | 4 | WinTAK 5.6 | | |
+| 4b | TAKX 5.8 | | |
 | 5 | Cross-platform interop | | |
 
 ---

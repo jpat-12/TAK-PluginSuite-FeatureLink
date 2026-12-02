@@ -143,7 +143,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          find dist -type f \( -name '*.apk' -o -name '*.wpk' -o -name '*.cdx.json' \) \
+          find dist -type f \( -name '*.apk' -o -name '*.wpk' -o -name '*.cdx.json' \
+            -o -name 'plugin.featurelink-*.jar' -o -name 'FeatureLink-TAKX-*.zip' \) \
             -exec cp {} release/ \; 2>/dev/null || true
           if [ -z "$(ls -A release 2>/dev/null)" ]; then
             echo "::error::No build artifacts to publish."
