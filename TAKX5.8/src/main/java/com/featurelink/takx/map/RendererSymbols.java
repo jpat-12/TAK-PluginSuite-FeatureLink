@@ -42,6 +42,7 @@ public final class RendererSymbols {
     private static final double PT_TO_PX = 4.0 / 3.0;
     private static final int RENDER_SCALE = 2;
     private static final int MAX_ICON_PX = 128;
+    private static final double MAX_SYMBOL_PT = 96;
     private static final int MAX_IMAGE_B64 = 4 * 1024 * 1024;
     private static final long MAX_IMAGE_PIXELS = 1024L * 1024L;
 
@@ -239,7 +240,7 @@ public final class RendererSymbols {
                     int fill = color(symbol.optJSONArray("color"), 0xFF3388FF);
                     JSONObject outline = symbol.optJSONObject("outline");
                     int stroke = outline == null ? 0xFF000000 : color(outline.optJSONArray("color"), 0xFF000000);
-                    int sizePx = (int) Math.round(symbol.optDouble("size", 12) * PT_TO_PX);
+                    int sizePx = (int) Math.round(clampPt(symbol.optDouble("size", 12)) * PT_TO_PX);
                     return new Icon(shapes.icon(shape, fill, stroke, sizePx),
                             MarkerIconFactory.key(shape, fill, stroke, sizePx));
                 }
@@ -307,6 +308,7 @@ public final class RendererSymbols {
             w = src.getWidth() / PT_TO_PX;
             h = src.getHeight() / PT_TO_PX;
         }
+        h = clampPt(h);
         double ratio = (double) src.getWidth() / Math.max(1, src.getHeight());
         int outH = (int) Math.round(Math.min(MAX_ICON_PX, h * PT_TO_PX * RENDER_SCALE));
         int outW = (int) Math.round(Math.min(MAX_ICON_PX, outH * ratio));
@@ -322,6 +324,13 @@ public final class RendererSymbols {
             g.dispose();
         }
         return out;
+    }
+
+    /** Symbol sizes come from the layer's JSON: keep them finite and in a sane range. */
+    static double clampPt(double pt) {
+        if (Double.isNaN(pt) || pt < 1) return 1;
+        if (pt > MAX_SYMBOL_PT) return MAX_SYMBOL_PT;
+        return pt;
     }
 
     static String smsShape(String style) {
