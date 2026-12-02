@@ -10,6 +10,7 @@ import com.featurelink.takx.config.QrHelper;
 import com.featurelink.takx.config.SettingsStore;
 import com.featurelink.takx.map.MapBridge;
 import com.featurelink.takx.map.MarkerIconFactory;
+import com.featurelink.takx.map.RendererSymbols;
 import com.featurelink.takx.util.Log;
 
 import org.json.JSONObject;
@@ -67,6 +68,19 @@ public final class FeatureLinkController {
     private final ArcGISRestClient rest;
     private final MapBridge map;
     private final MarkerIconFactory icons = new MarkerIconFactory();
+    /** Layer URL → its ArcGIS renderer's symbols, re-read after {@link #RENDERER_TTL_MS}. */
+    private final Map<String, CachedSymbols> symbolsByLayer = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long RENDERER_TTL_MS = 10 * 60 * 1000L;
+
+    private static final class CachedSymbols {
+        final RendererSymbols symbols; // null: the layer has no drawable renderer
+        final long fetchedAt;
+
+        CachedSymbols(RendererSymbols symbols, long fetchedAt) {
+            this.symbols = symbols;
+            this.fetchedAt = fetchedAt;
+        }
+    }
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     /** layer URL → uids of the markers that layer currently has on the map. */
     private final Map<String, Set<String>> markersByLayer = new HashMap<>();
@@ -220,6 +234,7 @@ public final class FeatureLinkController {
                 ArcGISLayer existing = find(f.url);
                 if (existing != null) {
                     existing.access = f.access;
+                    if (f.itemId != null) existing.itemId = f.itemId;
                     if (existing.name == null || existing.name.isEmpty()) existing.name = f.name;
                 } else {
                     store.layers().add(f);
@@ -296,6 +311,8 @@ public final class FeatureLinkController {
         }
         try {
             List<ArcGISRestClient.DownloadedFeature> features = rest.downloadLayerAsCoT(layer.url, token, mapping);
+            // Features the display config doesn't draw itself get the layer's ArcGIS symbology.
+            RendererSymbols symbols = rendererSymbols(layer, token);
             Set<String> previous;
             synchronized (markersByLayer) {
                 previous = new HashSet<>(markersByLayer.getOrDefault(layer.url, Set.of()));
@@ -306,7 +323,7 @@ public final class FeatureLinkController {
             String firstProblem = null;
             for (ArcGISRestClient.DownloadedFeature f : features) {
                 try {
-                    String warning = map.upsertMarker(toMarker(f, dc, layer.visible));
+                    String warning = map.upsertMarker(toMarker(f, dc, layer.visible, symbols));
                     current.add(f.uid);
                     if (warning != null) {
                         partial++;
@@ -342,6 +359,11 @@ public final class FeatureLinkController {
     }
 
     MapBridge.Marker toMarker(ArcGISRestClient.DownloadedFeature f, DisplayConfig dc, boolean visible) {
+        return toMarker(f, dc, visible, null);
+    }
+
+    MapBridge.Marker toMarker(ArcGISRestClient.DownloadedFeature f, DisplayConfig dc, boolean visible,
+            RendererSymbols symbols) {
         String label = f.callsign;
         String remarks = f.remarks;
         BufferedImage icon = null;
@@ -349,8 +371,8 @@ public final class FeatureLinkController {
         if (dc != null) {
             label = dc.resolveLabel(f.attributes, f.callsign);
             if (dc.popup != null) remarks = dc.buildRemarks(f.attributes);
-            // A configured iconset icon is an ATAK iconset path TAKX can't resolve, so it
-            // keeps the CoT-type symbol; a configured shape/color gets rendered.
+            // A configured shape/color is rendered. A configured iconset icon is an ATAK iconset
+            // path TAKX can't resolve, so those features fall through to the layer's renderer.
             if (dc.sym != null && dc.resolveIconsetPath(f.attributes) == null) {
                 String shape = dc.resolveShape(f.attributes);
                 int fill = dc.resolveColor(f.attributes);
@@ -360,8 +382,34 @@ public final class FeatureLinkController {
                 iconKey = MarkerIconFactory.key(shape, fill, outline, size);
             }
         }
+        if (icon == null && symbols != null) {
+            // The layer's own ArcGIS symbology (picture markers, simple markers, by value).
+            RendererSymbols.Icon ic = symbols.iconFor(f.attributes);
+            if (ic != null) {
+                icon = ic.image;
+                iconKey = ic.key;
+            }
+        }
         return new MapBridge.Marker(f.uid, f.cotType, label, remarks == null ? "" : remarks,
                 f.lat, f.lon, f.hae, icon, iconKey, visible);
+    }
+
+    /** The layer's renderer symbols, cached for a while; null when it has none TAKX can draw. */
+    private RendererSymbols rendererSymbols(ArcGISLayer layer, String token) {
+        CachedSymbols cached = symbolsByLayer.get(layer.url);
+        long now = System.currentTimeMillis();
+        if (cached != null && now - cached.fetchedAt < RENDERER_TTL_MS) return cached.symbols;
+        RendererSymbols symbols = null;
+        try {
+            JSONObject renderer = rest.fetchRenderer(layer.url, token,
+                    token != null ? auth.getPortalUrl() : null, layer.itemId);
+            symbols = RendererSymbols.from(renderer, icons);
+            Log.i(TAG, "Symbology for " + layer.name + ": " + (symbols == null ? "none usable" : symbols));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not read symbology for " + layer.name + ": " + e.getClass().getSimpleName());
+        }
+        symbolsByLayer.put(layer.url, new CachedSymbols(symbols, now));
+        return symbols;
     }
 
     public void setLayerVisible(ArcGISLayer layer, boolean visible) {

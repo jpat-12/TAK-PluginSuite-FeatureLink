@@ -76,6 +76,8 @@ public class ArcGISRestClient {
                     // Portal item "access": "public" (shared to Everyone), "org", or "private" —
                     // used to decide which on-device section this layer lands in once downloaded.
                     layer.access = item.optString("access", "private");
+                    String id = item.optString("id", "");
+                    if (!id.isEmpty()) layer.itemId = id;
                     layers.add(layer);
                 }
             }
@@ -118,6 +120,47 @@ public class ArcGISRestClient {
                 + (token != null && !token.isEmpty() ? "&token=" + enc(token) : "");
         String resp = httpGet(full, null);
         return resp == null ? null : new JSONObject(resp);
+    }
+
+    /**
+     * The layer's renderer as the operator sees it in ArcGIS Online: styling saved on the portal
+     * item (its Visualization tab) when there is any, otherwise the service's
+     * {@code drawingInfo.renderer}. Returns null when neither exists or neither can be read.
+     */
+    public JSONObject fetchRenderer(String layerUrl, String token, String portalUrl, String itemId) {
+        String canonical = UrlUtil.ensureLayerIndex(layerUrl);
+        if (itemId != null && !itemId.isEmpty() && itemId.matches("[0-9a-fA-F]{32}")) {
+            int layerId = -1;
+            int slash = canonical.lastIndexOf('/');
+            try { layerId = Integer.parseInt(canonical.substring(slash + 1)); } catch (NumberFormatException ignored) { }
+            try {
+                JSONObject data = fetchJson(normalizePortalUrl(portalUrl == null || portalUrl.isEmpty()
+                        ? "https://www.arcgis.com" : portalUrl) + "/sharing/rest/content/items/" + itemId + "/data", token);
+                JSONArray layers = data == null ? null : data.optJSONArray("layers");
+                if (layers != null) {
+                    for (int i = 0; i < layers.length(); i++) {
+                        JSONObject l = layers.optJSONObject(i);
+                        if (l == null) continue;
+                        if (layerId >= 0 && l.has("id") && l.optInt("id", -1) != layerId) continue;
+                        JSONObject def = l.optJSONObject("layerDefinition");
+                        JSONObject di = def == null ? null : def.optJSONObject("drawingInfo");
+                        JSONObject r = di == null ? null : di.optJSONObject("renderer");
+                        if (r != null) return r;
+                    }
+                }
+            } catch (Exception e) {
+                // An item without /data is normal; the service renderer is used instead.
+                Log.d(TAG, "No item-level renderer: " + e.getClass().getSimpleName());
+            }
+        }
+        try {
+            JSONObject meta = fetchJson(canonical, token);
+            JSONObject di = meta == null ? null : meta.optJSONObject("drawingInfo");
+            return di == null ? null : di.optJSONObject("renderer");
+        } catch (Exception e) {
+            Log.w(TAG, "Renderer fetch failed: " + e.getClass().getSimpleName());
+            return null;
+        }
     }
 
     /**

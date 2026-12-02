@@ -17,6 +17,7 @@ final class FakeArcGisServer implements AutoCloseable {
     final List<String> requests = new CopyOnWriteArrayList<>();
     final List<String> postBodies = new CopyOnWriteArrayList<>();
     volatile String featuresJson;
+    volatile String layerInfoJson = "{\"name\":\"Hydrants\",\"objectIdField\":\"OBJECTID\"}";
 
     FakeArcGisServer(String featuresJson) throws IOException {
         this.featuresJson = featuresJson;
@@ -37,7 +38,7 @@ final class FakeArcGisServer implements AutoCloseable {
             } else if (path.endsWith("/query")) {
                 body = this.featuresJson;
             } else {
-                body = "{\"name\":\"Hydrants\",\"objectIdField\":\"OBJECTID\"}";
+                body = this.layerInfoJson;
             }
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
