@@ -430,6 +430,43 @@ jobs:
           if-no-files-found: warn
 
   # ===========================================================================
+  # TAKX 5.8. No TAKX SDK or install is needed: the build compiles against the
+  # checked-in takx-api-stubs/ (TAKX5.8/README.md). Uses the runner's preinstalled JDK
+  # and Ubuntu's nsis package, so no new third-party action is added.
+  # ===========================================================================
+
+  takx:
+    name: TAKX 5.8 (build / test / installer)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: TAKX5.8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install NSIS
+        run: sudo apt-get update -q && sudo apt-get install -y -q nsis
+
+      - name: Build, unit tests and Windows installer
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
+          ./gradlew --no-daemon build takxInstallerZip -PuseStubs
+          ls -la build/libs build/dist
+
+      - name: Upload plugin and installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: takx58-plugin
+          path: |
+            TAKX5.8/build/libs/plugin.featurelink-*.jar
+            TAKX5.8/build/dist/FeatureLink-TAKX-*.zip
+          retention-days: 30
+          if-no-files-found: error
+
+  # ===========================================================================
   # Aggregate gate. Branch protection should require THIS check, so that adding a new
   # component job automatically becomes required without editing branch settings.
   # ===========================================================================
@@ -445,6 +482,7 @@ jobs:
       - takportal
       - infratak
       - wintak-tests
+      - takx
     runs-on: ubuntu-latest
     permissions:
       contents: read

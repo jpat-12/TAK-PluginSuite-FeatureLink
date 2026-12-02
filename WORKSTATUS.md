@@ -70,6 +70,15 @@ the one **new capability** rather than defect remediation: server-side iconset h
 CloudTAK feature layers, where TAK Portal generates, CloudTAK's server proxies and caches, and
 the browser never generates. It is gated on WP2 and WP4 landing first.
 
+## TAKX 5.8 — see `TAKX5.8/README.md` and `TAKX5.8/CHANGELOG.md`
+
+New eighth component, released at the suite version (2.12.13) and **confirmed working inside
+TAKX 5.8 on Windows** by the owner: install via the NSIS installer, ArcGIS sign-in, layer list,
+download with the layer's ArcGIS symbology, auto-refresh. Markers are imported as CoT through
+TAKX's CoT importer (direct `getOrCreateMapObject` was refused by TAKX). Not yet exercised in
+the field: PLI auto-send, create PLI layer, send selected item, share/import round trips with
+the other plugins.
+
 ## Versioning (C-15)
 
 The suite version is **2.7.0**, canonical in `VERSION`, policy in `VERSIONING.md`.
