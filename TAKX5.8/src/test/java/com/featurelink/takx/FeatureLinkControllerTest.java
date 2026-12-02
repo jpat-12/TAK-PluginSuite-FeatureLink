@@ -68,6 +68,29 @@ class FeatureLinkControllerTest {
     }
 
     @Test
+    void layerWithoutDisplayConfigGetsItsArcGisSymbology() throws Exception {
+        java.awt.image.BufferedImage png = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(png, "png", out);
+        String b64 = java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+        server.layerInfoJson = "{\"name\":\"Hydrants\",\"objectIdField\":\"OBJECTID\",\"drawingInfo\":{\"renderer\":"
+                + "{\"type\":\"uniqueValue\",\"field1\":\"status\",\"uniqueValueGroups\":[{\"classes\":["
+                + "{\"values\":[[\"ok\"]],\"symbol\":{\"type\":\"esriPMS\",\"imageData\":\"" + b64 + "\",\"width\":15,\"height\":15}},"
+                + "{\"values\":[[\"broken\"]],\"symbol\":{\"type\":\"esriSMS\",\"style\":\"esriSMSSquare\",\"color\":[255,0,0,255],\"size\":9}}"
+                + "]}]}}}";
+        controller.addLayerByUrl(server.layerUrl());
+        controller.awaitIdle();
+
+        MapBridge.Marker ok = map.markers.get("hyd-1");
+        MapBridge.Marker broken = map.markers.get("hyd-2");
+        assertNotNull(ok.icon, "picture marker from the renderer");
+        assertEquals(40, ok.icon.getWidth(), "15 pt at the 2x render scale");
+        assertNotNull(broken.icon, "simple marker from the renderer");
+        assertNotEquals(ok.iconKey, broken.iconKey);
+        assertEquals(0xFFFF0000, broken.icon.getRGB(broken.icon.getWidth() / 2, broken.icon.getHeight() / 2));
+    }
+
+    @Test
     void refreshRemovesFeaturesDeletedOnTheServer() throws Exception {
         controller.addLayerByUrl(server.layerUrl());
         controller.awaitIdle();

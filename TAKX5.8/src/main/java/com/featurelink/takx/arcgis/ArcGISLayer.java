@@ -33,6 +33,8 @@ public class ArcGISLayer {
     /** Raw compact display config JSON ({@code sym}/{@code lbl}/{@code popup}/{@code cm}
      * object, see CONFIG-FORMAT.md), or null when the layer uses default styling. */
     public String displayConfigJson = null;
+    /** Portal item ID (from the "My ArcGIS" search), so styling saved on the item can be found. */
+    public String itemId = null;
 
     public ArcGISLayer(String name, String url, String type) {
         this.name = name;
@@ -64,6 +66,7 @@ public class ArcGISLayer {
         obj.put("isPliLayer",         isPliLayer);
         obj.put("visible",            visible);
         if (displayConfigJson != null) obj.put("displayConfig", displayConfigJson);
+        if (itemId != null) obj.put("itemId", itemId);
         return obj;
     }
 
@@ -80,6 +83,7 @@ public class ArcGISLayer {
         layer.visible         = obj.optBoolean("visible", true);
         layer.displayConfigJson = obj.has("displayConfig") && !obj.isNull("displayConfig")
                 ? obj.optString("displayConfig") : null;
+        layer.itemId = obj.has("itemId") && !obj.isNull("itemId") ? obj.optString("itemId") : null;
 
         if (obj.has("recurrenceInterval")) {
             layer.recurrenceInterval = obj.optInt("recurrenceInterval", 0);
