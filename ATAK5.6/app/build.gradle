@@ -229,6 +229,15 @@ android {
         }
     }
 
+    // C-14 (#7) — plain JVM unit tests. android.jar's stub org.json throws "not mocked", so
+    // the real org.json artifact is a testImplementation (it is ahead of the stubs on the test
+    // classpath). returnDefaultValues lets android.util.Log calls in parse-failure paths no-op.
+    // Robolectric was tried first and rejected: it pulls AndroidX, which would mean enabling
+    // android.useAndroidX for the whole plugin build just to run tests.
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
     lint {
         abortOnError = true
         checkReleaseBuilds = true
@@ -308,6 +317,10 @@ dependencies {
     if (atakSdkPath) {
         compileOnly files("${atakSdkPath}/main.jar")
     }
+
+    // C-14 (#7) — see testOptions above. Run with: gradlew testCivDebugUnitTest
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }
 
 configurations.all {

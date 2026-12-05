@@ -825,7 +825,17 @@ final class DisplayConfig {
             if (!cbBreaks.isEmpty()) {
                 JSONArray cb = new JSONArray();
                 for (CbBreak b : cbBreaks) {
-                    cb.put(new JSONObject().put("mn", b.min).put("mx", b.max).put("c", toHexColor(b.color)));
+                    // #7 — an open-ended break (no lower/upper bound, the norm for Esri's first
+                    // and last classBreakInfos) is held as ±Infinity, which org.json refuses to
+                    // put(). That threw out of toCompactJson(), and saveDisplayConfigs() has one
+                    // try around its whole loop, so one such layer stopped EVERY layer's styling
+                    // from saving (and the layer could not be shared). Omit the key instead:
+                    // parseCbArray() already reads a missing mn/mx back as ±Infinity.
+                    // Covered by ATAK5.6's DisplayConfigTest (this tree has no tests yet).
+                    JSONObject e = new JSONObject();
+                    if (!Double.isInfinite(b.min) && !Double.isNaN(b.min)) e.put("mn", b.min);
+                    if (!Double.isInfinite(b.max) && !Double.isNaN(b.max)) e.put("mx", b.max);
+                    cb.put(e.put("c", toHexColor(b.color)));
                 }
                 j.put("cb", cb);
             }
