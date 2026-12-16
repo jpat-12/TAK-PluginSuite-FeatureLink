@@ -128,7 +128,11 @@ public final class FeatureLinkController {
      * already approved, ask the operator once (per host, per session) and remember a yes.
      */
     private void askForTokenHostIfNeeded(String url, String purpose) {
-        if (!auth.needsHostApproval(url)) return;
+        // One atomic read: the portal returned is the session the prompt is about. The prompt
+        // blocks on the operator, so the auth lock is not held across it; approveTokenHost()
+        // re-checks that the same session is still live before recording a yes.
+        String portal = auth.portalNeedingApprovalFor(url);
+        if (portal == null) return;
         String host = TokenHostPolicy.tokenHostOf(url);
         if (host == null || declinedTokenHosts.contains(host)) return;
         HostApprover approver = hostApprover;
@@ -136,14 +140,18 @@ public final class FeatureLinkController {
         if (approver != null) {
             try {
                 approved = approver.approveTokenHost(host,
-                        String.valueOf(TokenHostPolicy.hostOf(auth.getPortalUrl())), purpose);
+                        String.valueOf(TokenHostPolicy.hostOf(portal)), purpose);
             } catch (Exception e) {
                 Log.w(TAG, "Token host prompt failed", e);
             }
         }
         if (approved) {
-            auth.approveTokenHost(url);
-            Log.i(TAG, "Operator approved sending the ArcGIS token to " + host);
+            if (auth.approveTokenHost(url, portal)) {
+                Log.i(TAG, "Operator approved sending the ArcGIS token to " + host);
+            } else {
+                Log.i(TAG, "Sign-in changed while the prompt was open; approval for " + host
+                        + " not recorded");
+            }
         } else {
             declinedTokenHosts.add(host);
             status("Your ArcGIS sign-in will not be sent to " + host);
@@ -618,17 +626,11 @@ public final class FeatureLinkController {
                 String portal = o.optString(QrHelper.PORTAL, "");
                 boolean portalRefused = false;
                 // Never repoint the portal under a live session: the refresh token is sent to
-                // whatever portal is configured, so a config could otherwise collect it.
-                if (!portal.isEmpty() && auth.isAuthenticated()
-                        && !portal.equals(auth.getPortalUrl())) {
+                // whatever portal is configured, so a config could otherwise collect it. The
+                // check and the write are one atomic call so a sign-in cannot land in between.
+                if (!portal.isEmpty() && !auth.setPortalUrlUnlessSignedInElsewhere(portal)) {
                     portalRefused = true;
                     portal = "";
-                }
-                if (!portal.isEmpty()) {
-                    synchronized (store) {
-                        store.auth().portalUrl = portal;
-                    }
-                    store.saveAuth();
                 }
                 if (QrHelper.TYPE_PLI_CONFIG.equals(type) && !url.isEmpty()) setPliLayerUrlNow(url);
                 if (portalRefused) {
@@ -742,7 +744,8 @@ public final class FeatureLinkController {
             store.pli().layerUrl = trimmed;
         }
         store.save();
-        if (url != null && !url.trim().isEmpty() && auth.isAuthenticated()) {
+        // askForTokenHostIfNeeded() does nothing when signed out (needsHostApproval is false).
+        if (url != null && !url.trim().isEmpty()) {
             askForTokenHostIfNeeded(url.trim(), "PLI (your position reports)");
         }
     }

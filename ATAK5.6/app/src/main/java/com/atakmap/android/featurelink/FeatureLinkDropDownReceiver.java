@@ -1973,8 +1973,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 confirmTokenHost(layerUrl, layerName, () -> downloadLayer(layer, pool));
                 return true;
             }
-            Log.w(TAG, "Not sending the ArcGIS token to unapproved host " + host
-                    + " for " + layerName);
+            Log.w(TAG, "Not sending the ArcGIS token to unapproved host " + logSafe(host)
+                    + " for " + logSafe(layerName));
         }
 
         return submit(pool, () -> {
@@ -2135,6 +2135,17 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     /**
+     * A value from a config or URL made safe for the log: one line (CR/LF replaced), other control
+     * characters dropped, and at most 200 characters.
+     */
+    private static String logSafe(String value) {
+        if (value == null) return "null";
+        String oneLine = value.replaceAll("[\\r\\n]", " ");
+        oneLine = oneLine.replaceAll("\\p{Cntrl}", "");
+        return oneLine.length() > 200 ? oneLine.substring(0, 200) + "..." : oneLine;
+    }
+
+    /**
      * Asks the operator, naming the host, whether their ArcGIS sign-in token may be sent to a
      * host that is not the portal they signed in to. Only an explicit "Send sign-in" records the
      * approval; anything else leaves the token off that host. {@code onApproved} runs on the UI
@@ -2158,11 +2169,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     .setCancelable(false)
                     .setPositiveButton("Send sign-in", (d, w) -> {
                         authManager.approveTokenHost(url);
-                        Log.i(TAG, "Operator approved sending the ArcGIS token to " + host);
+                        Log.i(TAG, "Operator approved sending the ArcGIS token to " + logSafe(host));
                         if (onApproved != null) onApproved.run();
                     })
                     .setNegativeButton("Don't send", (d, w) -> {
-                        Log.i(TAG, "Operator declined sending the ArcGIS token to " + host);
+                        Log.i(TAG, "Operator declined sending the ArcGIS token to " + logSafe(host));
                         Toast.makeText(pluginContext, "Your ArcGIS sign-in will not be sent to "
                                 + host, Toast.LENGTH_LONG).show();
                     })

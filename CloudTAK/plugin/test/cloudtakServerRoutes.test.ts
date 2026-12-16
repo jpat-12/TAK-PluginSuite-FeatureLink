@@ -94,10 +94,15 @@ function storedZip(entries: { name: string; text: string }[]): ArrayBuffer {
 
 const SHARE_CONFIG = JSON.stringify({ v: 3, url: LAYER_0, layer: { name: 'survey' } });
 
+/** Exact host match on the parsed URL: arcgis.com itself or a subdomain of it. */
+function isArcGisHost(u: URL): boolean {
+    return u.hostname === 'arcgis.com' || u.hostname.endsWith('.arcgis.com');
+}
+
 function routeArcGisLayer(fake: FakeCloudTak): void {
-    fake.on((u) => (u.hostname.endsWith('arcgis.com') && u.pathname.endsWith('/0'))
+    fake.on((u) => (isArcGisHost(u) && u.pathname.endsWith('/0'))
         ? { json: layerMeta({ name: 'survey' }) } : null);
-    fake.on((u) => (u.hostname.endsWith('arcgis.com') && u.pathname.endsWith('/0/query'))
+    fake.on((u) => (isArcGisHost(u) && u.pathname.endsWith('/0/query'))
         ? { json: { features: [pointFeature(1, -117, 34)], exceededTransferLimit: false, spatialReference: WGS84 } }
         : null);
     fake.on((u) => u.pathname.startsWith('/api/iconset') ? { json: { ok: true } } : null);
