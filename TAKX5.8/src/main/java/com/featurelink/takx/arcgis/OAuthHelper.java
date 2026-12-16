@@ -52,15 +52,37 @@ public class OAuthHelper {
         return new String[]{codeVerifier, codeChallenge};
     }
 
+    /**
+     * A fresh OAuth {@code state} value: 32 bytes from {@link SecureRandom}, base64url. Sent with
+     * the authorize request and required, unchanged, on the redirect; anything else is rejected
+     * so a callback this client did not ask for cannot complete a sign-in.
+     */
+    public static String generateState() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /** Constant-time comparison of a callback's {@code state} with the one this client sent. */
+    public static boolean stateMatches(String expected, String actual) {
+        if (expected == null || expected.isEmpty() || actual == null) return false;
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8));
+    }
+
     public static String buildAuthUrl(String portalUrl, String clientId, String codeChallenge,
-                                      String redirectUri) {
+                                      String redirectUri, String state) {
+        if (state == null || state.isEmpty()) {
+            throw new IllegalArgumentException("OAuth state is required");
+        }
         return normalizePortal(portalUrl)
                 + "/sharing/rest/oauth2/authorize"
                 + "?client_id="             + enc(clientId)
                 + "&response_type=code"
                 + "&redirect_uri="          + enc(redirectUri)
                 + "&code_challenge="        + enc(codeChallenge)
-                + "&code_challenge_method=S256";
+                + "&code_challenge_method=S256"
+                + "&state="                 + enc(state);
     }
 
     /** Must be called on a background thread. */

@@ -45,13 +45,14 @@ public final class LoopbackOAuthFlow {
         String[] pkce = OAuthHelper.generatePkce();
         String codeVerifier = pkce[0];
         String codeChallenge = pkce[1];
+        String state = OAuthHelper.generateState();
 
         CompletableFuture<Map<String, String>> callback = new CompletableFuture<>();
-        HttpServer server = bind(callback);
+        HttpServer server = bind(callback, state);
         try {
             int port = server.getAddress().getPort();
             String redirectUri = "http://localhost:" + port + "/callback/";
-            String authUrl = OAuthHelper.buildAuthUrl(portalUrl, clientId, codeChallenge, redirectUri);
+            String authUrl = OAuthHelper.buildAuthUrl(portalUrl, clientId, codeChallenge, redirectUri, state);
             browserOpener.accept(authUrl);
 
             Map<String, String> query;
@@ -75,21 +76,26 @@ public final class LoopbackOAuthFlow {
         }
     }
 
-    private static HttpServer bind(CompletableFuture<Map<String, String>> callback) throws IOException {
+    private static HttpServer bind(CompletableFuture<Map<String, String>> callback, String expectedState)
+            throws IOException {
         InetAddress loopback = InetAddress.getLoopbackAddress();
         for (int port = MIN_PORT; port <= MAX_PORT; port++) {
             try {
                 HttpServer server = HttpServer.create(new InetSocketAddress(loopback, port), 0);
                 server.createContext("/callback", exchange -> {
                     Map<String, String> query = parseQuery(exchange.getRequestURI());
-                    boolean ok = query.containsKey("code") && !query.containsKey("error");
-                    byte[] body = page(ok).getBytes(StandardCharsets.UTF_8);
+                    // Any local process or web page can hit this port. Only a redirect carrying
+                    // the state this flow generated may complete (or fail) the sign-in; anything
+                    // else is answered 400 and the flow keeps waiting for the real one.
+                    boolean stateOk = OAuthHelper.stateMatches(expectedState, query.get("state"));
+                    boolean ok = stateOk && query.containsKey("code") && !query.containsKey("error");
+                    byte[] body = (stateOk ? page(ok) : page(false)).getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
-                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.sendResponseHeaders(stateOk ? 200 : 400, body.length);
                     try (OutputStream os = exchange.getResponseBody()) {
                         os.write(body);
                     }
-                    callback.complete(query);
+                    if (stateOk) callback.complete(query);
                 });
                 server.start();
                 return server;

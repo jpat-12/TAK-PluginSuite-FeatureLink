@@ -32,10 +32,22 @@ class LoopbackOAuthFlowTest {
                             authUrl.replaceAll(".*redirect_uri=([^&]+).*", "$1"), java.nio.charset.StandardCharsets.UTF_8);
                     assertTrue(redirect.matches("http://localhost:510\\d\\d/callback/"), redirect);
                     assertTrue(authUrl.contains("code_challenge_method=S256"));
+                    String state = authUrl.replaceAll(".*[?&]state=([^&]+).*", "$1");
+                    assertFalse(state.isEmpty());
                     CompletableFuture.runAsync(() -> {
                         try {
-                            HttpClient.newHttpClient().send(HttpRequest.newBuilder(
-                                    URI.create(redirect + "?error=access_denied&error_description=User+cancelled")).build(),
+                            HttpClient client = HttpClient.newHttpClient();
+                            // A callback without the right state is refused and does not end the flow.
+                            HttpResponse<String> forged = client.send(HttpRequest.newBuilder(
+                                    URI.create(redirect + "?code=forged&state=wrong")).build(),
+                                    HttpResponse.BodyHandlers.ofString());
+                            assertEquals(400, forged.statusCode());
+                            client.send(HttpRequest.newBuilder(
+                                    URI.create(redirect + "?code=forged")).build(),
+                                    HttpResponse.BodyHandlers.ofString());
+                            client.send(HttpRequest.newBuilder(
+                                    URI.create(redirect + "?error=access_denied&error_description=User+cancelled"
+                                            + "&state=" + state)).build(),
                                     HttpResponse.BodyHandlers.ofString());
                         } catch (Exception e) {
                             throw new RuntimeException(e);
@@ -51,5 +63,20 @@ class LoopbackOAuthFlowTest {
         Exception e = result.get(20, TimeUnit.SECONDS);
         assertNotNull(e);
         assertEquals("OAuth error: User cancelled", e.getMessage());
+    }
+
+    @Test
+    void authUrlCarriesStateAndStateComparisonIsStrict() {
+        String state = OAuthHelper.generateState();
+        assertTrue(state.length() >= 40);
+        assertNotEquals(state, OAuthHelper.generateState());
+        String url = OAuthHelper.buildAuthUrl("https://www.arcgis.com", "c", "ch", "http://localhost:51000/callback/", state);
+        assertTrue(url.contains("&state=" + state));
+        assertTrue(OAuthHelper.stateMatches(state, state));
+        assertFalse(OAuthHelper.stateMatches(state, null));
+        assertFalse(OAuthHelper.stateMatches(state, state + "x"));
+        assertFalse(OAuthHelper.stateMatches(null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> OAuthHelper.buildAuthUrl("https://www.arcgis.com", "c", "ch", "http://localhost/", ""));
     }
 }
