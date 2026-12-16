@@ -120,6 +120,30 @@ namespace FeatureLink.Services
         /// has been dropped there, so an unreadable or unrelated zip is the normal case, not an
         /// exceptional one.</para>
         /// </summary>
+        /// <summary>Upper bound on entries in a package this library will open.</summary>
+        internal const int MaxPackageEntries = 20000;
+
+        /// <summary>Upper bound on a manifest's decompressed size. Ours are a few KB.</summary>
+        internal const int MaxManifestBytes = 1024 * 1024;
+
+        /// <summary>Reads at most <paramref name="max"/> bytes; null when the stream holds more.
+        /// Counts what the inflater actually produces, so a zip that declares a small size and
+        /// expands to gigabytes stops at the cap.</summary>
+        internal static byte[] ReadCapped(Stream stream, int max)
+        {
+            using (var ms = new MemoryStream())
+            {
+                var chunk = new byte[81920];
+                int n;
+                while ((n = stream.Read(chunk, 0, chunk.Length)) > 0)
+                {
+                    if (ms.Length + n > max) return null;
+                    ms.Write(chunk, 0, n);
+                }
+                return ms.ToArray();
+            }
+        }
+
         public static BuiltPackage Describe(string zipPath)
         {
             if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath)) return null;
@@ -130,12 +154,22 @@ namespace FeatureLink.Services
 
                 using (var archive = ZipFile.OpenRead(zipPath))
                 {
+                    // The folder holds packages from other clients. Bound what one of them can cost
+                    // to list: the entry count, and the manifest's real (not declared) size.
+                    if (archive.Entries.Count > MaxPackageEntries) return null;
+
                     var entry = archive.GetEntry(DataPackageWriter.ManifestEntryPath);
                     if (entry == null) return null;   // not a data package at all
+                    if (entry.Length > MaxManifestBytes) return null;
 
                     XDocument manifest;
                     using (var stream = entry.Open())
-                        manifest = XDocument.Load(stream);
+                    {
+                        var buffer = ReadCapped(stream, MaxManifestBytes);
+                        if (buffer == null) return null;   // inflates past the cap
+                        using (var ms = new MemoryStream(buffer, writable: false))
+                            manifest = XDocument.Load(ms);
+                    }
 
                     string uid = Parameter(manifest, "uid");
                     if (uid == null || !uid.StartsWith(UidPrefix, StringComparison.Ordinal))
