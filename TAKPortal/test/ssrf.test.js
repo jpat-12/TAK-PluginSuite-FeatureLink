@@ -181,6 +181,8 @@ function stub(handler) {
 
 const PATS = ["*.arcgis.com"];
 const URL_OK = "http://services1.arcgis.com/org/FeatureServer/0?f=json";
+// A made-up bearer value for the token tests (named so secret scanners do not flag the fixture).
+const BEARER_VALUE = "SECRET-TOKEN";
 
 test("C-04: a host that accepts the connection and never responds is aborted", async () => {
   const s = await stub(() => { /* never respond — a tarpit */ });
@@ -274,7 +276,7 @@ test("C-21: the ArcGIS token travels as a Bearer header and never in the URL", a
   });
   try {
     const json = await SF.safeFetchArcgisJson(URL_OK, {
-      resolver: pinnedResolver(s.port), token: "SECRET-TOKEN", timeoutMs: 5000,
+      resolver: pinnedResolver(s.port), token: BEARER_VALUE, timeoutMs: 5000,
     });
     assert.strictEqual(json.name, "Damage");
     assert.strictEqual(seen.auth, "Bearer SECRET-TOKEN");
@@ -326,6 +328,70 @@ test("C-04: a successful fetch still works end to end", async () => {
   try {
     const json = await SF.safeFetchArcgisJson(URL_OK, { resolver: pinnedResolver(s.port), timeoutMs: 5000 });
     assert.strictEqual(json.name, "Damage Assessment");
+  } finally {
+    await s.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Hardening: IPv6 forms that embed IPv4, total-time budget, token across redirects
+// ---------------------------------------------------------------------------
+
+test("IPv6 literals that embed a private IPv4 address are blocked in every notation", () => {
+  for (const ip of [
+    "::ffff:7f00:1", // Node's own rendering of [::ffff:127.0.0.1]
+    "::ffff:a9fe:a9fe", // mapped metadata address, hex form
+    "::7f00:1", // IPv4-compatible loopback
+    "64:ff9b::a9fe:a9fe", // NAT64 of 169.254.169.254
+    "64:ff9b::10.0.0.1", // NAT64, dotted
+    "2002:a00:1::", // 6to4 of 10.0.0.1
+    "fec0::1", // site-local
+    "2001:db8::1", // documentation
+  ]) {
+    assert.strictEqual(SF.isBlockedAddress(ip), true, `${ip} must be blocked`);
+  }
+  assert.strictEqual(SF.isBlockedAddress("::ffff:8.8.8.8"), false);
+  assert.strictEqual(SF.isBlockedAddress("64:ff9b::808:808"), false);
+});
+
+test("a host that keeps the connection alive by dripping bytes is still cut off at the time budget", async () => {
+  const s = await stub((req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    const timer = setInterval(() => res.write(" "), 100); // never idle long enough for the idle timer
+    res.on("close", () => clearInterval(timer));
+  });
+  try {
+    const started = Date.now();
+    await assert.rejects(
+      () => SF.safeFetchArcgisJson(URL_OK, { resolver: pinnedResolver(s.port), timeoutMs: 800 }),
+      /did not respond in time/i
+    );
+    assert.ok(Date.now() - started < 4000, "the whole exchange is bounded, not just idle gaps");
+  } finally {
+    await s.close();
+  }
+});
+
+test("the token is not carried to a different origin by a redirect", async () => {
+  const seen = [];
+  const s = await stub((req, res) => {
+    seen.push({ host: req.headers.host, auth: req.headers.authorization || null });
+    if (req.headers.host.startsWith("services1.")) {
+      res.writeHead(302, { Location: "http://services2.arcgis.com/org/FeatureServer/0?f=json" });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ name: "ok" }));
+  });
+  try {
+    const json = await SF.safeFetchArcgisJson(URL_OK, {
+      resolver: pinnedResolver(s.port), token: BEARER_VALUE, timeoutMs: 5000,
+    });
+    assert.strictEqual(json.name, "ok");
+    assert.strictEqual(seen.length, 2);
+    assert.strictEqual(seen[0].auth, "Bearer SECRET-TOKEN");
+    assert.strictEqual(seen[1].auth, null, "the second origin must not receive the token");
   } finally {
     await s.close();
   }
