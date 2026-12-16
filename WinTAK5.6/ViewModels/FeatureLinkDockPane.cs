@@ -1343,10 +1343,16 @@ namespace FeatureLink.ViewModels
                     return;
                 }
 
-                if (requireConsent)
+                // A file the operator picked can still have been written by someone else. A private
+                // layer on a host that is not the signed-in portal would receive the operator's
+                // ArcGIS token on every sync, so that case is always asked, naming the host.
+                bool tokenToForeignHost = isPrivate
+                    && !TokenHostPolicy.IsTrustedHost(TokenHostPolicy.TokenHostOf(url), _authService.PortalUrl);
+                if (requireConsent || tokenToForeignHost)
                 {
                     bool accepted = await RunOnUiAsync(() => DialogService.ConfirmShareImport(
-                        Path.GetFileName(path), name, url, isPrivate, hasDisplayConfig)).ConfigureAwait(false);
+                        Path.GetFileName(path), name, url, isPrivate, hasDisplayConfig,
+                        _authService.PortalUrl)).ConfigureAwait(false);
                     if (!accepted)
                     {
                         Log.Info("Operator declined a shared layer: " + Log.Redact(url));

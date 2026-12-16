@@ -1133,13 +1133,40 @@ public class ArcGISRestClient {
     // HTTP helpers — C-21: the token is a header, never a query parameter
     // -------------------------------------------------------------------------
 
-    private static void applyAuth(HttpURLConnection conn, String token) {
-        if (token != null && !token.isEmpty()) {
-            conn.setRequestProperty("Authorization", "Bearer " + token);
-            // Esri honours the header, but some proxies strip it; X-Esri-Authorization is the
-            // documented alternate header and is equally never logged.
-            conn.setRequestProperty("X-Esri-Authorization", "Bearer " + token);
+    /** Decides whether the ArcGIS token may be sent to a URL (see {@link TokenHostPolicy}). */
+    public interface TokenGate {
+        boolean mayReceiveToken(String url);
+    }
+
+    /** Unset means no host is trusted, so no token is ever sent: fail closed. */
+    private volatile TokenGate tokenGate;
+
+    /** Installs the host check that every token-bearing request goes through. */
+    public void setTokenGate(TokenGate gate) {
+        this.tokenGate = gate;
+    }
+
+    /**
+     * Attaches the token only when the request's host may receive it: the signed-in portal, the
+     * arcgis.com family for an ArcGIS Online session, or a host the operator approved by name.
+     * Layer URLs routinely come from configs other people wrote, so this is checked here, on the
+     * connection itself, rather than trusted to every caller. Redirects are not followed on an
+     * authenticated request, so the headers cannot be carried on to another host.
+     */
+    private void applyAuth(HttpURLConnection conn, String token) {
+        if (token == null || token.isEmpty()) return;
+        String url = conn.getURL().toString();
+        TokenGate gate = tokenGate;
+        if (gate == null || !gate.mayReceiveToken(url)) {
+            Log.w(TAG, "Not sending the ArcGIS token to untrusted host "
+                    + TokenHostPolicy.hostOf(url));
+            return;
         }
+        conn.setInstanceFollowRedirects(false);
+        conn.setRequestProperty("Authorization", "Bearer " + token);
+        // Esri honours the header, but some proxies strip it; X-Esri-Authorization is the
+        // documented alternate header and is equally never logged.
+        conn.setRequestProperty("X-Esri-Authorization", "Bearer " + token);
     }
 
     private String httpGet(String urlStr, String token) {

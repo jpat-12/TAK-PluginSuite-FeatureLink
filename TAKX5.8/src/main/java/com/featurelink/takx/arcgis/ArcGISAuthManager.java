@@ -84,6 +84,34 @@ public class ArcGISAuthManager {
         SettingsStore.AuthState auth = store.auth();
         auth.username = null;
         auth.refreshToken = null;
+        auth.approvedTokenHosts.clear();
+        store.saveAuth();
+    }
+
+    /**
+     * True when the access token may be attached to a request for {@code url}: the signed-in
+     * portal's host, the arcgis.com family when signed in to ArcGIS Online, or a host the operator
+     * approved by name. See {@link TokenHostPolicy}.
+     */
+    public synchronized boolean holdsCredentialsFor(String url) {
+        return TokenHostPolicy.allows(url, getPortalUrl(), store.auth().approvedTokenHosts);
+    }
+
+    /**
+     * True when {@code url} is an https URL whose host would need the operator's explicit
+     * approval before the token is sent there. False for trusted or already-approved hosts and
+     * for URLs that can never receive a token (http, user-info).
+     */
+    public synchronized boolean needsHostApproval(String url) {
+        String host = TokenHostPolicy.tokenHostOf(url);
+        return host != null && isAuthenticated() && !holdsCredentialsFor(url);
+    }
+
+    /** Records the operator's approval to send the token to {@code url}'s host. */
+    public synchronized void approveTokenHost(String url) {
+        String host = TokenHostPolicy.tokenHostOf(url);
+        if (host == null) return;
+        store.auth().approvedTokenHosts.add(host);
         store.saveAuth();
     }
 

@@ -37,6 +37,33 @@ public class ArcGISRestClient {
     private static final java.util.regex.Pattern SECRET_PARAM = java.util.regex.Pattern.compile(
             "(?i)([?&](?:token|access_token|refresh_token|code|code_verifier)=)[^&]*");
 
+    /** Decides whether the ArcGIS token may be sent to a URL (see {@link TokenHostPolicy}). */
+    public interface TokenGate {
+        boolean mayReceiveToken(String url);
+    }
+
+    /** Unset means no host is trusted, so no token is ever sent: fail closed. */
+    private volatile TokenGate tokenGate;
+
+    /** Installs the host check every token-bearing call goes through. */
+    public void setTokenGate(TokenGate gate) {
+        this.tokenGate = gate;
+    }
+
+    /**
+     * Returns {@code token} only when {@code url}'s host may receive it; otherwise null, so the
+     * request goes out unauthenticated. A layer URL can come from a config someone else wrote,
+     * and the token must never follow it to a host the operator did not sign in to or approve.
+     */
+    String gate(String url, String token) {
+        if (token == null || token.isEmpty()) return null;
+        TokenGate g = tokenGate;
+        if (g != null && g.mayReceiveToken(url)) return token;
+        Log.w(TAG, "Not sending the ArcGIS token to untrusted host "
+                + String.valueOf(TokenHostPolicy.hostOf(url)));
+        return null;
+    }
+
     /** A URL that is safe to log: one line, credentials in the query string masked. */
     public static String redact(String url) {
         if (url == null) return "";
@@ -53,6 +80,7 @@ public class ArcGISRestClient {
      * Filters by owner so unrelated public services are excluded.
      */
     public List<ArcGISLayer> searchUserLayers(String portalUrl, String token, String username) {
+        token = gate(portalUrl, token);
         List<ArcGISLayer> layers = new ArrayList<>();
         try {
             // owner: filter ensures we only see this user's content
@@ -95,6 +123,7 @@ public class ArcGISRestClient {
      * Returns the total feature count of a layer (layer index 0).
      */
     public long queryFeatureCount(String serviceUrl, String token) throws Exception {
+        token = gate(serviceUrl, token);
         String layerUrl = ensureLayerIndex(serviceUrl);
         String params = "where=1%3D1&returnCountOnly=true&f=json"
                 + (token != null ? "&token=" + enc(token) : "");
@@ -115,6 +144,7 @@ public class ArcGISRestClient {
      * failure; the returned object may itself carry an ArcGIS {@code error} the caller must check.
      */
     public JSONObject fetchJson(String url, String token) throws Exception {
+        token = gate(url, token);
         if (url == null || url.isEmpty()) return null;
         String full = url + (url.contains("?") ? "&" : "?") + "f=json"
                 + (token != null && !token.isEmpty() ? "&token=" + enc(token) : "");
@@ -238,6 +268,7 @@ public class ArcGISRestClient {
      */
     public List<DownloadedFeature> downloadLayerAsCoT(String serviceUrl, String token,
             CotFieldMapping mapping) throws Exception {
+        token = gate(serviceUrl, token);
         List<DownloadedFeature> results = new ArrayList<>();
         String layerUrl = ensureLayerIndex(serviceUrl);
         String params = "where=1%3D1&outFields=*&outSR=4326&f=json"
@@ -439,6 +470,7 @@ public class ArcGISRestClient {
             double lat, double lon, double hae, double ce, double le,
             long timeMs, long startMs, long staleMs,
             String rawCotXml) throws Exception {
+        token = gate(serviceUrl, token);
 
         String layerUrl = ensureLayerIndex(serviceUrl);
 
@@ -480,6 +512,7 @@ public class ArcGISRestClient {
             double lat, double lon, double hae, double ce, double le,
             long timeMs, long startMs, long staleMs,
             String rawCotXml) throws Exception {
+        token = gate(serviceUrl, token);
 
         String layerUrl = ensureLayerIndex(serviceUrl);
         String objectIdField = fetchObjectIdField(layerUrl);
@@ -557,6 +590,7 @@ public class ArcGISRestClient {
      */
     public String createPliFeatureService(String portalUrl, String username, String token,
             String layerName) {
+        token = gate(portalUrl, token);
         try {
             String portal = normalizePortalUrl(portalUrl);
             String displayName = (layerName != null && !layerName.trim().isEmpty())
@@ -835,16 +869,27 @@ public class ArcGISRestClient {
         }
     }
 
+    /** Hard ceiling on one response body. */
+    private static final int MAX_RESPONSE_CHARS = 24 * 1024 * 1024;
+
     private String readResponse(HttpURLConnection conn) throws Exception {
         int code = conn.getResponseCode();
         java.io.InputStream is = (code >= 200 && code < 300)
                 ? conn.getInputStream() : conn.getErrorStream();
         if (is == null) return null;
         StringBuilder sb = new StringBuilder();
+        char[] buf = new char[8192];
         try (BufferedReader br = new BufferedReader(
                 new InputStreamReader(is, StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = br.readLine()) != null) sb.append(line);
+            int n;
+            while ((n = br.read(buf)) > 0) {
+                // Same ceiling as ATAK: a hostile or broken service cannot exhaust TAKX's heap.
+                if (sb.length() + n > MAX_RESPONSE_CHARS) {
+                    throw new java.io.IOException("Response exceeded the "
+                            + (MAX_RESPONSE_CHARS / (1024 * 1024)) + " MB limit");
+                }
+                sb.append(buf, 0, n);
+            }
         }
         return sb.toString();
     }

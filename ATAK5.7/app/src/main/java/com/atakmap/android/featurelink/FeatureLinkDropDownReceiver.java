@@ -321,6 +321,9 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         this.prefs             = mapView.getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.authManager       = new ArcGISAuthManager(prefs);
         this.restClient        = new ArcGISRestClient();
+        // Every authenticated request checks its own host: the token goes only to the signed-in
+        // portal (or the arcgis.com family for ArcGIS Online) or to a host the operator approved.
+        this.restClient.setTokenGate(authManager::holdsCredentialsFor);
 
         mainView         = LayoutInflater.from(context).inflate(R.layout.main_layout,    null);
         homePageView     = LayoutInflater.from(context).inflate(R.layout.page_home,      null);
@@ -1957,6 +1960,23 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         // with no outcome sink is the recurrence refresh.
         final boolean interactive = pool == executor;
 
+        // A private layer on a host other than the signed-in portal (typically one that arrived in
+        // a shared config) gets the token only after the operator approves that host by name.
+        if ("private".equals(layer.type) && authManager.needsHostApproval(layerUrl)) {
+            String host = com.atakmap.android.featurelink.arcgis.TokenHostPolicy.tokenHostOf(layerUrl);
+            if (outcome != null) {
+                postToUi(() -> outcome.onFinished(layerName, false, false, "hosted on " + host
+                        + " — download this layer on its own to approve sending your sign-in there"));
+                return true;
+            }
+            if (interactive && host != null && tokenHostAsked.add(host)) {
+                confirmTokenHost(layerUrl, layerName, () -> downloadLayer(layer, pool));
+                return true;
+            }
+            Log.w(TAG, "Not sending the ArcGIS token to unapproved host " + host
+                    + " for " + layerName);
+        }
+
         return submit(pool, () -> {
             try {
                 // Resolved HERE, on the background thread, not before submit(). getToken() may
@@ -2110,6 +2130,46 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
      * refresh prompts once per session; a single operator-initiated download always prompts,
      * because they just asked for it and silence would read as Sync being broken.
      */
+    /** Hosts already asked about this session, so one decline is not re-asked every refresh. */
+    private final java.util.Set<String> tokenHostAsked =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /**
+     * Asks the operator, naming the host, whether their ArcGIS sign-in token may be sent to a
+     * host that is not the portal they signed in to. Only an explicit "Send sign-in" records the
+     * approval; anything else leaves the token off that host. {@code onApproved} runs on the UI
+     * thread after approval.
+     */
+    private void confirmTokenHost(String url, String label, Runnable onApproved) {
+        final String host = com.atakmap.android.featurelink.arcgis.TokenHostPolicy.tokenHostOf(url);
+        if (host == null) return;
+        final String portalHost = String.valueOf(
+                com.atakmap.android.featurelink.arcgis.TokenHostPolicy.hostOf(authManager.getPortalUrl()));
+        postToUi(() -> {
+            String message = "\"" + label + "\" is hosted on:\n    " + host + "\n\n"
+                    + "That is not the ArcGIS portal you signed in to (" + portalHost + ").\n\n"
+                    + "Allowing this sends your ArcGIS sign-in token to " + host + " with every "
+                    + "request for this and any other layer on that host. Only allow it if you "
+                    + "trust " + host + ".\n\n"
+                    + "Send your ArcGIS sign-in to " + host + "?";
+            new AlertDialog.Builder(getMapView().getContext())
+                    .setTitle("Send ArcGIS sign-in to another host?")
+                    .setMessage(message)
+                    .setCancelable(false)
+                    .setPositiveButton("Send sign-in", (d, w) -> {
+                        authManager.approveTokenHost(url);
+                        Log.i(TAG, "Operator approved sending the ArcGIS token to " + host);
+                        if (onApproved != null) onApproved.run();
+                    })
+                    .setNegativeButton("Don't send", (d, w) -> {
+                        Log.i(TAG, "Operator declined sending the ArcGIS token to " + host);
+                        Toast.makeText(pluginContext, "Your ArcGIS sign-in will not be sent to "
+                                + host, Toast.LENGTH_LONG).show();
+                    })
+                    .show();
+        });
+    }
+
     private void holdLargeLayer(ArcGISLayer layer, String layerName, long count,
             ExecutorService pool, DownloadOutcome outcome, boolean interactive) {
         final String countText = String.format(java.util.Locale.ROOT, "%,d", count);
@@ -2714,6 +2774,9 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         if (url.isEmpty()) return;
 
         setPliLayerUrl(url);
+        if (authManager.needsHostApproval(url)) {
+            confirmTokenHost(url, "PLI (your position reports)", null);
+        }
         updateQrShareButton();
         updateSetPliEndpointBtn();
 
@@ -2732,6 +2795,9 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         if (!url.isEmpty()) {
             setPliLayerUrl(url);
             joinLayerRb.setChecked(true);
+            if (authManager.needsHostApproval(url)) {
+                confirmTokenHost(url, "PLI (your position reports)", null);
+            }
         }
 
         Toast.makeText(pluginContext, "Config loaded — tap 'Sign in with ArcGIS' to continue",

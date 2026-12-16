@@ -17,6 +17,8 @@ public class ArcGISAuthManager {
     private static final String PREF_TOKEN_EXPIRY = "oauth_token_expiry";
     private static final String PREF_USERNAME     = "oauth_username";
     private static final String PREF_REFRESH_TOKEN = "oauth_refresh_token";
+    /** Hosts outside the signed-in portal the operator approved, by name, to receive the token. */
+    private static final String PREF_APPROVED_TOKEN_HOSTS = "token_approved_hosts";
 
     public interface FailureCallback {
         void onFailure(String message);
@@ -86,7 +88,13 @@ public class ArcGISAuthManager {
                 pendingVerifier = pkce[0];
                 pendingState    = state;
             }
-            prefs.edit().putString(PREF_PORTAL_URL, portalUrl).apply();
+            SharedPreferences.Editor ed = prefs.edit().putString(PREF_PORTAL_URL, portalUrl);
+            // Host approvals belong to the portal they were granted under.
+            if (!String.valueOf(TokenHostPolicy.hostOf(portalUrl))
+                    .equals(String.valueOf(TokenHostPolicy.hostOf(getPortalUrl())))) {
+                ed.remove(PREF_APPROVED_TOKEN_HOSTS);
+            }
+            ed.apply();
             return OAuthHelper.buildAuthUrl(portalUrl, CLIENT_ID, pkce[1], state);
         } catch (Exception e) {
             Log.e(TAG, "startOAuthFlow failed", e);
@@ -313,26 +321,37 @@ public class ArcGISAuthManager {
      * operator's credentials (the risk C-33 describes on the CloudTAK side).
      */
     public boolean holdsCredentialsFor(String url) {
-        String target = hostOf(url);
-        String portal = hostOf(getPortalUrl());
-        if (target == null || portal == null) return false;
-        if (target.equals(portal)) return true;
-        if (portal.equals(ARCGIS_ONLINE) || portal.endsWith("." + ARCGIS_ONLINE)) {
-            return target.equals(ARCGIS_ONLINE) || target.endsWith("." + ARCGIS_ONLINE);
-        }
-        return false;
+        return TokenHostPolicy.allows(url, getPortalUrl(), approvedTokenHosts());
     }
 
-    private static final String ARCGIS_ONLINE = "arcgis.com";
+    /**
+     * True when {@code url} is an https URL whose host is neither the signed-in portal nor already
+     * approved, so the operator must be asked, by host name, before the token goes there.
+     */
+    public boolean needsHostApproval(String url) {
+        return isAuthenticated() && TokenHostPolicy.tokenHostOf(url) != null
+                && !holdsCredentialsFor(url);
+    }
 
-    private static String hostOf(String url) {
-        if (url == null) return null;
-        try {
-            String host = new java.net.URI(url.trim()).getHost();
-            return host == null ? null : host.toLowerCase(java.util.Locale.ROOT);
-        } catch (Exception e) {
-            return null;
+    /** Records the operator's explicit approval to send the token to {@code url}'s host. */
+    public synchronized void approveTokenHost(String url) {
+        String host = TokenHostPolicy.tokenHostOf(url);
+        if (host == null) return;
+        java.util.Set<String> hosts = new java.util.LinkedHashSet<>(approvedTokenHosts());
+        if (hosts.add(host)) {
+            prefs.edit().putString(PREF_APPROVED_TOKEN_HOSTS, android.text.TextUtils.join(",", hosts)).apply();
         }
+    }
+
+    private java.util.Set<String> approvedTokenHosts() {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        String raw = prefs.getString(PREF_APPROVED_TOKEN_HOSTS, "");
+        if (raw == null || raw.isEmpty()) return out;
+        for (String h : raw.split(",")) {
+            String t = h.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!t.isEmpty()) out.add(t);
+        }
+        return out;
     }
 
     public boolean isAuthenticated() {
@@ -352,6 +371,7 @@ public class ArcGISAuthManager {
                 .remove(PREF_REFRESH_TOKEN)
                 .remove(PREF_CODE_VERIFIER)
                 .remove(PREF_TOKEN_EXPIRY)
+                .remove(PREF_APPROVED_TOKEN_HOSTS)
                 .apply();
         Log.d(TAG, "Logged out");
     }
