@@ -11,12 +11,12 @@
             </button>
             <div class='fl-row-info'>
                 <div class='fl-row-name'>{{ layer.name }}<span class='fl-config-badge' :class='{ on: hasConfig }'>{{ hasConfig ? 'Config' : 'No Config' }}</span></div>
-                <div class='fl-row-meta'>{{ layer.featureCount < 0 ? 'error' : `${layer.featureCount} features` }} · {{ lastSyncLabel }}</div>
+                <div class='fl-row-meta'>{{ layer.featureCount < 0 ? 'error' : `${layer.featureCount} features` }} · {{ lastSyncLabel }} · {{ refreshLabel }}</div>
             </div>
         </div>
         <div class='fl-row-controls'>
-            <label class='fl-interval' title='Auto-refresh interval in seconds (0 = off)'>
-                <input type='number' min='0' :value='layer.recurrenceInterval' @change='onIntervalChange' />s
+            <label class='fl-interval' :title='`Auto-refresh interval for this layer, in seconds (0 = off, otherwise ${MIN_RECURRENCE_SECONDS}–${MAX_RECURRENCE_SECONDS})`'>
+                <input type='number' min='0' :max='MAX_RECURRENCE_SECONDS' :value='layer.recurrenceInterval' @change='onIntervalChange' />s
             </label>
             <button v-if='layer.type === "private"' class='fl-icon-btn' :title='layer.lastSync ? "Refresh now" : "Download now"' @click='$emit("action")'>{{ layer.lastSync ? '↻' : '⬇' }}</button>
             <button v-if='onDevice && layer.type === "public"' class='fl-icon-btn' title='Share config' @click='$emit("share")'>📤</button>
@@ -26,9 +26,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick } from 'vue';
 import { store } from '../lib/store.ts';
 import type { ArcGISLayer } from '../lib/types.ts';
+import { MIN_RECURRENCE_SECONDS, MAX_RECURRENCE_SECONDS, recurrenceMillis } from '../lib/types.ts';
 
 const props = withDefaults(defineProps<{
     layer: ArcGISLayer;
@@ -54,8 +55,27 @@ const lastSyncLabel = computed(() => (props.layer.lastSync ? new Date(props.laye
 // attached — see store.displayConfigs. Ports item_layer.xml's layer_config_badge.
 const hasConfig = computed(() => Boolean(store.displayConfigs[props.layer.url]));
 
+// Per-layer auto-refresh (T-613): each layer keeps its own interval; this says what it is doing.
+const refreshLabel = computed(() => {
+    const ms = recurrenceMillis(props.layer);
+    if (ms <= 0) return 'auto-refresh off';
+    const every = formatPeriod(ms / 1000);
+    return props.layer.lastSync ? `refreshes every ${every}` : `refreshes every ${every} after first download`;
+});
+
+function formatPeriod(seconds: number): string {
+    if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+    if (seconds % 60 === 0) return `${seconds / 60} min`;
+    return `${seconds} s`;
+}
+
 function onIntervalChange(e: Event): void {
-    emit('intervalChange', Number((e.target as HTMLInputElement).value));
+    const input = e.target as HTMLInputElement;
+    emit('intervalChange', Number(input.value));
+    // The store clamps (30 s minimum, 24 h maximum, NaN = off). When the clamped value equals the
+    // previous one Vue has nothing to re-render, and the box kept showing what was typed (e.g. 5)
+    // while the layer actually refreshed every 30 s. Write the accepted value back.
+    void nextTick(() => { input.value = String(props.layer.recurrenceInterval); });
 }
 
 // Port of confirmRemovePublicLayer()/onLayerDelete()'s AlertDialog confirmation — the CloudTAK

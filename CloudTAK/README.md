@@ -17,11 +17,20 @@ several ATAK-specific mechanisms don't have a direct equivalent and were adapted
 |---|---|
 | Device GPS → PLI layer (`MapView.getSelfMarker()`) | CloudTAK's own CoT self-marker position (best-effort; see **Known limitation** below) |
 | Radial (long-press) menu → "Send to Feature Layer" | **Send Item to Feature Layer** picker in the plugin panel — pick an on-screen item, pick a layer, Send |
+| Radial menu → send an edited feature back to its layer | **Send Edits to Feature Layer** in the plugin panel (Home tab). CloudTAK's PluginAPI has no radial/context-menu hook, so it lists this plugin's on-screen markers that were moved or renamed since download and writes each change to the row it came from (`applyEdits` update of that ObjectID). Point features only; send before the layer's next auto-refresh, which redraws markers from the server |
 | QR code scan/generate (ZXing camera) | Dropped. Layer/PLI-endpoint sharing is download-`.featurelinkshare` / paste-JSON / upload-`.json` instead |
 | ATAK Mission Package send-to-contact | The share button downloads a `<name>.featurelinkshare` file to hand off by any channel. An in-app send to a picked TAK contact (ATAK/WinTAK/CloudTAK) is fully designed against CloudTAK's `/api/marti/package` + contacts API but not yet built — see [`docs/CLOUDTAK-SHARE-DESIGN.md`](../docs/CLOUDTAK-SHARE-DESIGN.md) |
 | ATAK Mission Package **received** by a CloudTAK session | Auto-ingested from CloudTAK's Import Manager — see **Receiving ATAK/WinTAK layer shares** below |
-| `featurelink://import` deep link, native OAuth WebView | Dropped |
+| `featurelink://import` deep link, native OAuth WebView | TAK Portal's **Open in CloudTAK** link: `<cloudtak>/#featurelink-import=<base64url config JSON>`. The plugin takes it out of the address bar at startup and, once the map is ready, asks the operator before adding the layer (`lib/portalHandoff.ts`). Only a display config with an https layer URL is accepted. Not yet verified: whether the fragment survives CloudTAK's sign-in redirect when the operator was signed out |
 | OAuth PKCE sign-in, `featurelink://auth` custom-scheme redirect | Same OAuth2 PKCE flow and same ArcGIS OAuth app/client ID, redirecting to ArcGIS's hosted login page in a popup — but the redirect_uri is a fixed relay page instead of a custom URI scheme, so it works unmodified on every CloudTAK deployment (see **Authentication** below) |
+
+## Per-layer auto-refresh
+
+Each layer row has its own refresh interval in seconds (0 = off, otherwise 30 s – 24 h; the row
+shows the accepted value and how often the layer refreshes). A config from TAK Portal or a share
+sets the starting interval for a newly added layer from its `freq` (`{iv, u}` with u in s/min/hr,
+converted to seconds and clamped); a layer already on the device keeps the operator's own value.
+Auto-refresh starts after the layer's first manual download.
 
 ## Known limitation — PLI auto-send
 
@@ -166,6 +175,7 @@ plugin/
     AccountView.vue             pushed view: sign in with ArcGIS (OAuth redirect) / sign out
     AddLayerView.vue            pushed view: add public layer by URL, paste/upload config JSON
     SendToLayerPicker.vue       pushed view: pick a map item + layer, send (radial-menu replacement)
+    SendEditsView.vue           pushed view: send moved/renamed FeatureLink markers back to their rows
     LayerRow.vue                shared layer-list row (visibility, interval, actions)
     tabs/
       HomeTab.vue                 feature-count stats, quick-glance status card, Auto-Import status row
@@ -187,7 +197,10 @@ plugin/
     zipReader.ts                 hand-rolled ZIP central-directory parse + DecompressionStream (no zip dep)
     cloudtakInternals.ts         reach-in: reads CloudTAK's session token from localStorage for /api/import
     cot.ts                       map marker reach-in, PLI breadcrumbs, on-screen marker listing
-    scheduler.ts                 layer auto-refresh + PLI auto-send background loops
+    scheduler.ts                 layer auto-refresh (each layer's own interval) + PLI auto-send loops
+    featureOrigins.ts            per-marker record of the row it was downloaded from (for send-edits-back)
+    featureEdits.ts              detects edited markers, builds and sends the applyEdits update
+    portalHandoff.ts             TAK Portal "Open in CloudTAK" link: capture, validate, confirm, apply
 ```
 
 ## QR Code Schemas — dropped

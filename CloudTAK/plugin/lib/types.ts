@@ -89,8 +89,10 @@ export function migrateLayer(raw: Partial<ArcGISLayer> & { name?: string; url?: 
         layerId: typeof raw.layerId === 'number' ? raw.layerId : 0,
         featureCount: typeof raw.featureCount === 'number' ? raw.featureCount : 0,
         lastSync: typeof raw.lastSync === 'number' ? raw.lastSync : 0,
-        recurrenceInterval: clampRecurrenceSeconds(raw.recurrenceInterval),
-        recurrenceUnit: raw.recurrenceUnit === 'min' || raw.recurrenceUnit === 'hr' ? raw.recurrenceUnit : 's',
+        // Normalised to seconds (T-613). A legacy {5, 'min'} used to be clamped as if it were 5
+        // SECONDS (to 30) while keeping 'min', so it ran every 30 minutes and the row showed "30 s".
+        recurrenceInterval: freqToSeconds(raw.recurrenceInterval, raw.recurrenceUnit),
+        recurrenceUnit: 's',
         visible: raw.visible !== false,
         truncated: raw.truncated === true,
         stylingStatus: raw.stylingStatus ?? 'unknown',
@@ -111,6 +113,18 @@ export function clampRecurrenceSeconds(v: unknown): number {
     // showed the bogus value (Appendix B §5.2).
     if (!Number.isFinite(n) || n <= 0) return 0;
     return Math.min(MAX_RECURRENCE_SECONDS, Math.max(MIN_RECURRENCE_SECONDS, Math.round(n)));
+}
+
+/**
+ * A refresh interval in any of the units a config or an older saved layer may carry, as the
+ * clamped whole seconds the layer row edits (T-613). 0 = off. TAK Portal exports `freq` as
+ * {iv, u} with u in s/min/hr; the scheduler and the row only work in seconds.
+ */
+export function freqToSeconds(value: unknown, unit: unknown): number {
+    const n = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    const factor = unit === 'hr' ? 3_600 : unit === 'min' ? 60 : 1;
+    return clampRecurrenceSeconds(n * factor);
 }
 
 // Auto-refresh period in ms, or 0 if disabled. Ported from ArcGISLayer.recurrenceMillis() —
@@ -250,6 +264,13 @@ export interface DownloadedFeature {
     // subsequent rings are holes per Esri's ring-orientation convention), each a [lon,lat]
     // vertex in order. Empty for point/polyline features.
     rings: number[][][];
+    // The row's ObjectID and the name of the ObjectID field, when the service returned one. What
+    // "send edits back" (T-608) addresses its update to.
+    objectId?: number;
+    objectIdField?: string;
+    // The attribute the callsign was read from ('' / absent when it was synthesised), so an edited
+    // callsign can be written back to the same column.
+    callsignField?: string;
 }
 
 // Result of a paged layer download (C-06). `truncated` must be surfaced in the UI — reporting a

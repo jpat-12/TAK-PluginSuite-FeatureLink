@@ -310,12 +310,19 @@ export async function fetchGeometryType(serviceUrl: string, token: string | null
 // ── Feature download → CoT-shaped features for map injection ──────────────────
 
 function resolveField(attrs: Record<string, unknown>, candidates: string[], fallbackField: string): string {
+    return resolveFieldNamed(attrs, candidates, fallbackField).value;
+}
+
+/** As resolveField, plus WHICH attribute supplied the value ('' when none did). */
+function resolveFieldNamed(
+    attrs: Record<string, unknown>, candidates: string[], fallbackField: string,
+): { value: string; field: string } {
     for (const field of candidates) {
         const v = attrs[field];
-        if (v !== undefined && v !== null && String(v) !== '') return String(v);
+        if (v !== undefined && v !== null && String(v) !== '') return { value: String(v), field };
     }
     const fb = attrs[fallbackField];
-    return fb !== undefined && fb !== null ? String(fb) : '';
+    return fb !== undefined && fb !== null ? { value: String(fb), field: fallbackField } : { value: '', field: '' };
 }
 
 function finite(v: unknown): v is number {
@@ -468,7 +475,8 @@ function toDownloadedFeature(
 
     let uid = resolveField(attrs, mapping?.uidFields ?? [], 'uid');
     let cotType = resolveField(attrs, mapping?.typeFields ?? [], 'cot_type');
-    let callsign = resolveField(attrs, mapping?.callsignFields ?? [], 'tak_callsign');
+    const callsignSource = resolveFieldNamed(attrs, mapping?.callsignFields ?? [], 'tak_callsign');
+    let callsign = callsignSource.value;
     const remarks = resolveField(attrs, mapping?.remarksFields ?? [], 'tak_remarks');
     const hae = finite(attrs.hae) ? attrs.hae : NaN;
 
@@ -482,7 +490,13 @@ function toDownloadedFeature(
     if (!cotType) cotType = 'a-u-G';
     if (!callsign) callsign = oid !== undefined && oid !== null ? `Feature-${String(oid)}` : `Feature-${index}`;
 
-    return { uid, cotType, callsign, remarks, lat, lon, hae, attributes: attrMap, paths, rings };
+    return {
+        uid, cotType, callsign, remarks, lat, lon, hae, attributes: attrMap, paths, rings,
+        // Kept so an edited marker can be written back to this exact row (T-608).
+        objectId: typeof oid === 'number' && Number.isFinite(oid) ? oid : undefined,
+        objectIdField,
+        callsignField: callsignSource.field || undefined,
+    };
 }
 
 // ── Add / update PLI-style features (applyEdits) ───────────────────────────────
@@ -584,6 +598,24 @@ export async function updatePliFeature(
     const objectIdField = await fetchObjectIdField(serviceUrl, token);
     const attributes = { ...buildPliAttributes(input), [objectIdField]: objectId };
     const feature = { geometry: buildPliGeometry(input.lat, input.lon), attributes };
+    const json = await arcgisJson<EditResponse>(`${layerUrl}/applyEdits`, {
+        method: 'POST',
+        form: { updates: JSON.stringify([feature]), f: 'json' },
+        token, portalUrl: getPortalUrl(),
+    });
+    return readEditResult(json.updateResults?.[0]);
+}
+
+/**
+ * Writes an edited feature back to its own row (T-608): `applyEdits` with one `updates` entry.
+ * `attributes` must already carry the layer's ObjectID field; only the attributes given are
+ * changed, so a geometry-only edit leaves every other column untouched.
+ */
+export async function applyFeatureUpdate(
+    serviceUrl: string, token: string | null,
+    feature: { geometry: { x: number; y: number; spatialReference: { wkid: number } }; attributes: Record<string, unknown> },
+): Promise<PliEditResult> {
+    const layerUrl = layerQueryUrl(serviceUrl);
     const json = await arcgisJson<EditResponse>(`${layerUrl}/applyEdits`, {
         method: 'POST',
         form: { updates: JSON.stringify([feature]), f: 'json' },

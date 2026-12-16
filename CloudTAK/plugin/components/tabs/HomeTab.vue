@@ -26,9 +26,11 @@
             </div>
         </div>
         <p v-if='ingestState.status !== "idle"' class='fl-ingest-msg'>{{ ingestState.message }}</p>
+        <p v-if='handoffState.status !== "idle"' class='fl-ingest-msg'>TAK Portal: {{ handoffState.message }}</p>
 
         <button v-if='!store.pliLayerUrl' class='fl-btn primary' @click='$emit("goPli")'>Set PLI Endpoint</button>
         <button class='fl-btn' @click='$emit("openSend")'>Send Item to Feature Layer</button>
+        <button class='fl-btn' title='Write markers you moved or renamed back to the layer they came from' @click='$emit("openEdits")'>Send Edits to Feature Layer</button>
         <button v-if='!isAuthed' class='fl-btn' @click='$emit("openAccount")'>Sign In</button>
 
         <!-- Feature Statistics -->
@@ -56,8 +58,9 @@ import { store, isPliConnected } from '../../lib/store.ts';
 import { authState, isAuthenticated } from '../../lib/arcgisAuth.ts';
 import { refreshFeatureCounts } from '../../lib/layerActions.ts';
 import { ingestState } from '../../lib/importIngest.ts';
+import { handoffState } from '../../lib/portalHandoff.ts';
 
-defineEmits<{ openAccount: []; goPli: []; openSend: [] }>();
+defineEmits<{ openAccount: []; goPli: []; openSend: []; openEdits: [] }>();
 
 const expanded = ref(true);
 const loading = ref(false);
