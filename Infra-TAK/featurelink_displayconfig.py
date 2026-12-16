@@ -39,7 +39,7 @@ from flask import (
 # __version__ is the name the policy and check_versions.py look for; MODULE_VERSION is the
 # name the rest of this module and its templates already use. Aliased rather than renamed so
 # there is still exactly one value to update.
-__version__ = '2.12.13'
+__version__ = '2.12.14'
 MODULE_VERSION = __version__
 
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'featurelink_displayconfig_assets')
@@ -50,6 +50,15 @@ CONFIG_DIR = os.environ.get('CONFIG_DIR') or os.path.join(
 DATASETS_DIR = os.path.join(CONFIG_DIR, 'featurelink_displayconfig', 'datasets')
 
 _ID_RE = re.compile(r'[^a-fA-F0-9]')
+
+# Upload limits. A dataset file is a CSV/TSV/JSON/GeoJSON/XLSX export; the configurator sends it
+# inline as base64 in the JSON body, so the request is ~4/3 the file size. These bound what one
+# request can write to disk or hold in memory (same limits as the TAK Portal module).
+MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_FILE_B64_CHARS = (MAX_FILE_BYTES + 2) // 3 * 4 + 4
+MAX_STATE_BYTES = 8 * 1024 * 1024
+MAX_REQUEST_BYTES = MAX_FILE_B64_CHARS + MAX_STATE_BYTES + 64 * 1024
+_B64_RE = re.compile(r'^[A-Za-z0-9+/]*={0,2}$')
 
 
 def _clean_id(dataset_id):
@@ -107,30 +116,56 @@ def load_dataset(dataset_id):
 
 
 def save_dataset(payload):
-    dataset_id = _clean_id(payload.get('id')) or uuid.uuid4().hex
+    requested_id = _clean_id(payload.get('id'))
+    if requested_id:
+        # Ids are assigned by the server. A client-chosen id may only name a dataset that already
+        # exists (an edit); it can never create one at an id of its choosing, which would let it
+        # pre-claim the id an already-shared QR code or link will later resolve to.
+        if load_dataset(requested_id) is None:
+            raise ValueError('unknown dataset id; omit id to create a new dataset')
+        dataset_id = requested_id
+    else:
+        dataset_id = uuid.uuid4().hex
+
+    state = payload.get('state') or {}
+    if not isinstance(state, dict):
+        raise ValueError('state must be an object')
+    if len(json.dumps(state)) > MAX_STATE_BYTES:
+        raise ValueError('state is too large')
+
+    raw = None
+    file_b64 = payload.get('file_content_b64')
+    source_type = 'url' if payload.get('source_type') == 'url' else 'file'
+    if source_type == 'file' and file_b64:
+        if not isinstance(file_b64, str) or len(file_b64) > MAX_FILE_B64_CHARS:
+            raise ValueError('file is too large (limit %d MB)' % (MAX_FILE_BYTES // (1024 * 1024)))
+        compact = re.sub(r'\s+', '', file_b64)
+        if not _B64_RE.match(compact):
+            raise ValueError('invalid file_content_b64')
+        try:
+            raw = base64.b64decode(compact, validate=True)
+        except Exception:
+            raise ValueError('invalid file_content_b64')
+        if len(raw) > MAX_FILE_BYTES:
+            raise ValueError('file is too large (limit %d MB)' % (MAX_FILE_BYTES // (1024 * 1024)))
+
     d = _dataset_dir(dataset_id)
     os.makedirs(d, exist_ok=True)
 
     existing = load_dataset(dataset_id) or {}
     now = datetime.datetime.utcnow().isoformat() + 'Z'
-    source_type = 'url' if payload.get('source_type') == 'url' else 'file'
 
     record = {
-        'name': (payload.get('name') or 'Untitled').strip()[:200],
+        'name': str(payload.get('name') or 'Untitled').strip()[:200],
         'source_type': source_type,
-        'source_url': (payload.get('source_url') or '').strip(),
-        'file_name': (payload.get('file_name') or '').strip(),
-        'state': payload.get('state') or {},
+        'source_url': str(payload.get('source_url') or '').strip()[:2048],
+        'file_name': str(payload.get('file_name') or '').strip()[:255],
+        'state': state,
         'created_at': existing.get('created_at') or now,
         'updated_at': now,
     }
 
-    file_b64 = payload.get('file_content_b64')
-    if source_type == 'file' and file_b64:
-        try:
-            raw = base64.b64decode(file_b64)
-        except Exception:
-            raise ValueError('invalid file_content_b64')
+    if raw is not None:
         with open(_data_path(dataset_id), 'wb') as f:
             f.write(raw)
 
@@ -386,8 +421,12 @@ def register_routes(app, login_required):
     def featurelink_displayconfig_datasets_api():
         if request.method == 'GET':
             return jsonify({'ok': True, 'datasets': list_datasets()})
+        if request.content_length is None or request.content_length > MAX_REQUEST_BYTES:
+            return jsonify({'ok': False, 'error': 'request is too large or has no length'}), 413
         data = request.get_json(silent=True) or {}
-        if not (data.get('name') or '').strip():
+        if not isinstance(data, dict):
+            return jsonify({'ok': False, 'error': 'body must be a JSON object'}), 400
+        if not str(data.get('name') or '').strip():
             return jsonify({'ok': False, 'error': 'name is required'}), 400
         try:
             record = save_dataset(data)
@@ -413,4 +452,12 @@ def register_routes(app, login_required):
         if not os.path.isfile(path):
             abort(404)
         record = load_dataset(dataset_id) or {}
-        return send_file(path, as_attachment=False, download_name=record.get('file_name') or 'dataset')
+        # Always a download, never rendered: the bytes are whatever was uploaded, and serving them
+        # inline under the console's origin with a type guessed from the uploader's file name would
+        # let an uploaded .html or .svg run script there.
+        safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', str(record.get('file_name') or 'dataset'))[:120] or 'dataset'
+        resp = send_file(path, mimetype='application/octet-stream', as_attachment=True,
+                         download_name=safe_name)
+        resp.headers['X-Content-Type-Options'] = 'nosniff'
+        resp.headers['Content-Security-Policy'] = "default-src 'none'; sandbox"
+        return resp
