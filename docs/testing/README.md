@@ -16,6 +16,9 @@ per-component guide; those guides hold the actual steps, the expected results, a
 | [takx.md](takx.md) | 57 | TAKX 5.8 (desktop plugin + Windows installer) |
 | [ci-and-repo.md](ci-and-repo.md) | 643 | CI, version gates, line endings, supply chain |
 
+For one end-to-end pass across every client (config in → layer on map → write-back), use
+[`VERIFY.md`](../../VERIFY.md) at the repository root.
+
 ---
 
 ## Read this before you touch anything
