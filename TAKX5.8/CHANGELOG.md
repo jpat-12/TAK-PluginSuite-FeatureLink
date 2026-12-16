@@ -2,6 +2,15 @@
 
 Versions follow the suite `VERSION` file (see [`../VERSIONING.md`](../VERSIONING.md)).
 
+## 2.12.14
+
+- The ArcGIS token is only sent to the signed-in portal (or arcgis.com hosts for an ArcGIS
+  Online session). A layer or PLI URL on any other host gets the token only after you approve
+  that host by name; approvals are cleared on sign-out.
+- Sign-in now sends and checks an OAuth `state` value; a redirect without it is refused.
+- A pasted config can no longer change the portal while you are signed in.
+- REST responses are capped in size.
+
 ## 2.12.13 — first release
 
 First FeatureLink release for **TAKX 5.8**, confirmed working in TAKX 5.8 on Windows.
