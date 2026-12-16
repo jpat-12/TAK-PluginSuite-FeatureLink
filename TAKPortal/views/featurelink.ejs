@@ -7,8 +7,10 @@
     On the device running ATAK, tap <strong>Open in ATAK</strong> to load a
     config with its styling directly into the FeatureLink plugin — no QR scan
     needed. On WinTAK (or any other device), use <strong>Download</strong> and
-    import the file into the plugin manually. You're already signed in to TAK
-    Portal, so no separate login is needed on the device.
+    import the file into the plugin manually, or scan its <strong>QR</strong> with the
+    plugin's QR import. <strong>Open in CloudTAK</strong> (when your admin has set it up)
+    opens CloudTAK and offers the config to its FeatureLink plugin. You're already signed
+    in to TAK Portal, so no separate login is needed on the device.
   </p>
 
   <div class="card">
@@ -20,6 +22,23 @@
     </div>
   </div>
 </main>
+
+<div class="modalOverlay" id="qrModalOverlay" style="display: none;">
+  <div class="modal" style="width: 340px; max-width: 90vw; text-align: center;">
+    <div class="modalHeader">
+      <h2 id="qrModalName" style="margin: 0; font-size: 14px; word-break: break-word;"></h2>
+      <button class="btn" type="button" id="qrModalClose">Close</button>
+    </div>
+    <div class="modalBody">
+      <div id="qrCanvasWrap" style="display: flex; justify-content: center; margin-bottom: 12px; min-height: 220px; align-items: center;"></div>
+      <div id="qrInfo" class="muted" style="font-size: 11px; word-break: break-word;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Vendored QR library (C-38) and the shared hand-off helpers (T-607 / T-630). -->
+<script src="/featurelink-configs/configurator/vendor/qrcode-1.4.4.min.js"></script>
+<script src="/featurelink-configs/configurator/featurelink-links.js"></script>
 
 <style>
   .fl-cards {
@@ -53,6 +72,40 @@
   // browser. (Appendix D §6: nine lines of adb experiment notes were being served on this page.)
   function buildImportUri(config) {
     return 'featurelink://import?config=' + encodeURIComponent(JSON.stringify(config));
+  }
+
+  // Capabilities: is a CloudTAK address configured (T-607)? Cards are rendered after this settles.
+  let caps = { cloudtakUrl: null };
+  const capsReady = fetch('/api/featurelink/configs/capabilities', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d && d.ok) caps = d; })
+    .catch(() => {});
+
+  const qrOverlay = document.getElementById('qrModalOverlay');
+  function closeQr() { qrOverlay.style.display = 'none'; }
+  document.getElementById('qrModalClose').addEventListener('click', closeQr);
+  qrOverlay.addEventListener('click', (e) => { if (e.target === qrOverlay) closeQr(); });
+
+  /** T-630: QR carrying the config itself, for the plugin's QR import. */
+  function showConfigQr(name, config) {
+    document.getElementById('qrModalName').textContent = name;
+    const wrap = document.getElementById('qrCanvasWrap');
+    const info = document.getElementById('qrInfo');
+    wrap.textContent = '';
+    const qr = window.FeatureLinkLinks.configQrPayload(config);
+    if (!qr.fits) {
+      info.textContent = 'This config is too large for one QR code (' + qr.bytes.toLocaleString() + ' bytes) — use Download instead.';
+    } else if (typeof QRCode === 'undefined') {
+      info.textContent = 'QR library failed to load.';
+    } else {
+      info.textContent = 'Scan with the FeatureLink plugin\'s QR import.';
+      const canvas = document.createElement('canvas');
+      wrap.appendChild(canvas);
+      QRCode.toCanvas(canvas, qr.text, { width: 260, margin: 1, errorCorrectionLevel: 'L' }, (err) => {
+        if (err) info.textContent = 'QR generation failed.';
+      });
+    }
+    qrOverlay.style.display = 'flex';
   }
 
   function span(cls, text) {
@@ -104,6 +157,25 @@
     dl.textContent = 'Download';
     actions.appendChild(dl);
 
+    const qrBtn = document.createElement('button');
+    qrBtn.className = 'btn';
+    qrBtn.type = 'button';
+    qrBtn.textContent = 'QR';
+    qrBtn.disabled = true;
+    actions.appendChild(qrBtn);
+
+    let cloudtakLink = null;
+    if (caps.cloudtakUrl) {
+      cloudtakLink = document.createElement('a');
+      cloudtakLink.className = 'btn openAtakBtn';
+      cloudtakLink.href = '#';
+      cloudtakLink.target = '_blank';
+      cloudtakLink.rel = 'noopener';
+      cloudtakLink.setAttribute('aria-disabled', 'true');
+      cloudtakLink.textContent = 'Open in CloudTAK';
+      actions.appendChild(cloudtakLink);
+    }
+
     div.__prefetch = () =>
       fetch('/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download', { credentials: 'same-origin' })
         .then((r) => r.json())
@@ -111,6 +183,15 @@
           openLink.href = buildImportUri(config);
           openLink.textContent = 'Open in ATAK';
           openLink.removeAttribute('aria-disabled');
+          qrBtn.disabled = false;
+          qrBtn.addEventListener('click', () => showConfigQr(c.name == null ? 'Config' : String(c.name), config));
+          const ctHref = cloudtakLink && window.FeatureLinkLinks.cloudtakImportUrl(caps.cloudtakUrl, config);
+          if (ctHref) {
+            cloudtakLink.href = ctHref;
+            cloudtakLink.removeAttribute('aria-disabled');
+          } else if (cloudtakLink) {
+            cloudtakLink.remove();
+          }
         })
         .catch(() => { openLink.textContent = 'Failed to load'; });
     return div;
@@ -132,7 +213,8 @@
     pump();
   }
 
-  fetch('/api/featurelink/configs', { credentials: 'same-origin' })
+  capsReady
+    .then(() => fetch('/api/featurelink/configs', { credentials: 'same-origin' }))
     .then((r) => r.json())
     .then((d) => {
       loadingEl.style.display = 'none';

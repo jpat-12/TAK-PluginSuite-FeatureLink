@@ -47,7 +47,7 @@
     <div class="modalBody">
       <div id="qrCanvasWrap" style="display: flex; justify-content: center; margin-bottom: 16px; min-height: 220px; align-items: center;"></div>
       <div id="qrLinkText" class="muted" style="font-size: 11px; word-break: break-all; margin-bottom: 12px;"></div>
-      <button class="btn" type="button" onclick="copyQrLink()">Copy link</button>
+      <button class="btn" type="button" id="qrCopyBtn" onclick="copyQrLink()">Copy link</button>
     </div>
   </div>
 </div>
@@ -58,6 +58,8 @@
      page threw "QRCode is not defined" the moment the CDN was unreachable. Pinned to 1.4.4; see
      assets/featurelink-configurator/vendor/VENDOR.md for provenance and hashes. -->
 <script src="/featurelink-configs/configurator/vendor/qrcode-1.4.4.min.js"></script>
+<!-- "Open in CloudTAK" links and config-QR payloads (T-607 / T-630), shared with the configurator. -->
+<script src="/featurelink-configs/configurator/featurelink-links.js"></script>
 <script>
 (function () {
   // C-10: the double-submit CSRF token this page's mutating fetch() calls must echo back. Set as
@@ -82,9 +84,81 @@
     return window.location.origin + '/featurelink-configs/configurator?load=' + encodeURIComponent(id);
   }
 
+  // Capabilities: whether a CloudTAK address is configured (T-607). Older portal modules without
+  // the endpoint simply never show the CloudTAK button.
+  let caps = { cloudtakUrl: null };
+  const capsReady = fetch('/api/featurelink/configs/capabilities', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d && d.ok) caps = d; })
+    .catch(() => {});
+
+  function fetchExportedConfig(id) {
+    return fetch('/api/featurelink/configs/' + encodeURIComponent(id) + '/download', { credentials: 'same-origin' })
+      .then((r) => {
+        if (!r.ok) throw new Error('This config has no exported display styling yet — open it and Save from a FeatureLayer URL.');
+        return r.json();
+      });
+  }
+
+  function drawQr(text) {
+    const wrap = document.getElementById('qrCanvasWrap');
+    wrap.textContent = '';
+    if (typeof QRCode === 'undefined') {
+      wrap.textContent = 'QR library failed to load.';
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    wrap.appendChild(canvas);
+    QRCode.toCanvas(canvas, text, { width: 260, margin: 1, errorCorrectionLevel: 'L' }, function (err) {
+      if (err) wrap.textContent = 'QR generation failed';
+    });
+  }
+
+  /**
+   * T-630: a QR that carries the config itself (the same plugin-ready JSON as Download / Open in
+   * ATAK, and the configurator's "URL + Config" QR mode), so a device can scan it with the
+   * FeatureLink QR import — no portal sign-in on that device needed. The link QR above needs one.
+   */
+  window.showConfigQr = function (id, name) {
+    qrLinkId = null;
+    document.getElementById('qrModalName').textContent = (name || 'Saved Dataset Config') + ' — config QR';
+    document.getElementById('qrCopyBtn').style.display = 'none';
+    const info = document.getElementById('qrLinkText');
+    info.textContent = 'Loading…';
+    document.getElementById('qrCanvasWrap').textContent = '';
+    document.getElementById('qrModalOverlay').style.display = 'flex';
+    fetchExportedConfig(id)
+      .then((config) => {
+        const qr = window.FeatureLinkLinks.configQrPayload(config);
+        if (!qr.fits) {
+          info.textContent = 'This config is ' + qr.bytes.toLocaleString() + ' bytes — too large for one QR code (limit '
+            + window.FeatureLinkLinks.QR_BYTE_LIMIT.toLocaleString() + '). Use Download or the link QR instead.';
+          return;
+        }
+        info.textContent = 'Scan with the FeatureLink plugin\'s QR import. ' + qr.bytes.toLocaleString() + ' bytes.';
+        drawQr(qr.text);
+      })
+      .catch((e) => { info.textContent = e.message || 'Could not load this config.'; });
+  };
+
+  /** T-607: opens CloudTAK and offers this config to its FeatureLink plugin. */
+  window.openInCloudtak = function (id) {
+    // Opened synchronously so a popup blocker treats it as the user's click, then pointed at the
+    // link once the config has loaded.
+    const win = window.open('', '_blank');
+    fetchExportedConfig(id)
+      .then((config) => {
+        const href = window.FeatureLinkLinks.cloudtakImportUrl(caps.cloudtakUrl, config);
+        if (!href) throw new Error('No CloudTAK address is configured, or this config has no FeatureLayer URL.');
+        if (win) { win.opener = null; win.location.href = href; } else window.location.href = href;
+      })
+      .catch((e) => { if (win) win.close(); msgEl.textContent = e.message || 'Could not open in CloudTAK.'; });
+  };
+
   let qrLinkId = null;
   window.showQr = function (id, name) {
     qrLinkId = id;
+    document.getElementById('qrCopyBtn').style.display = '';
     document.getElementById('qrModalName').textContent = name || 'Saved Dataset Config';
     document.getElementById('qrLinkText').textContent = datasetLink(id);
     const wrap = document.getElementById('qrCanvasWrap');
@@ -183,10 +257,13 @@
     actions.appendChild(open);
 
     [
-      { action: 'qr', label: 'QR', cls: 'btn' },
+      { action: 'qr', label: 'Link QR', cls: 'btn', title: 'QR of a link to this config in the configurator (needs a portal sign-in)' },
+      // T-630 / T-607: only meaningful once a plugin-ready config has been exported (URL sources).
+      d.has_export ? { action: 'configqr', label: 'Config QR', cls: 'btn', title: 'QR carrying the config itself, for the FeatureLink QR import' } : null,
+      d.has_export && caps.cloudtakUrl ? { action: 'cloudtak', label: 'Open in CloudTAK', cls: 'btn', title: 'Open CloudTAK and offer this config to its FeatureLink plugin' } : null,
       { action: 'copy', label: 'Copy link', cls: 'btn' },
       { action: 'delete', label: 'Delete', cls: 'btn danger' },
-    ].forEach((spec) => {
+    ].filter(Boolean).forEach((spec) => {
       const b = document.createElement('button');
       b.className = spec.cls;
       b.type = 'button';
@@ -194,6 +271,7 @@
       b.dataset.id = d.id;
       b.dataset.name = d.name == null ? '' : String(d.name);
       b.textContent = spec.label;
+      if (spec.title) b.title = spec.title;
       actions.appendChild(b);
     });
 
@@ -236,6 +314,8 @@
     if (!btn || !bodyEl.contains(btn)) return;
     const id = btn.dataset.id;
     if (btn.dataset.action === 'qr') return showQr(id, btn.dataset.name);
+    if (btn.dataset.action === 'configqr') return showConfigQr(id, btn.dataset.name);
+    if (btn.dataset.action === 'cloudtak') return openInCloudtak(id);
     if (btn.dataset.action === 'copy') return copyLink(id);
     if (btn.dataset.action === 'delete') {
       if (!confirm('Delete this saved dataset config? This cannot be undone.')) return;
@@ -253,6 +333,7 @@
     }
   });
 
-  loadConfigs();
+  // Rows are built once the capabilities are known, so "Open in CloudTAK" appears on first paint.
+  capsReady.then(loadConfigs);
 })();
 </script>

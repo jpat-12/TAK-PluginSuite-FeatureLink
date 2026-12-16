@@ -89,4 +89,57 @@ function canAccessRecord(actor, record) {
 /** Human-readable refusal, reused so the wording (and therefore the oracle it gives) is uniform. */
 const DENIED = "Only the creator (or an admin) can do this.";
 
-module.exports = { PERM_ID, actorOf, requireActor, canAccessRecord, DENIED };
+/**
+ * Who may CHANGE layer display (save/delete a dataset config, upload/generate/delete an icon set).
+ *
+ *   "admins" (default) — only holders of page.featurelink_configs. Everyone else can still open the
+ *                        configurator, preview a layer and download/Open the published configs.
+ *   "owners"           — the earlier behaviour: any logged-in user may create configs and icon
+ *                        sets, and edit or delete the ones they created.
+ *
+ * Read per call from FEATURELINK_DISPLAY_EDITORS so an operator can switch it in the container's
+ * environment without a module update. Anything unrecognised falls back to "admins" (fail closed).
+ */
+const DISPLAY_EDIT_POLICIES = new Set(["admins", "owners"]);
+
+function displayEditPolicy() {
+  const raw = String(process.env.FEATURELINK_DISPLAY_EDITORS || "").trim().toLowerCase();
+  return DISPLAY_EDIT_POLICIES.has(raw) ? raw : "admins";
+}
+
+/** May this actor change layer display at all? Record ownership is checked separately. */
+function canEditDisplay(actor) {
+  if (!actor || !actor.username) return false;
+  if (actor.isAdmin) return true;
+  return displayEditPolicy() === "owners";
+}
+
+const DISPLAY_EDIT_DENIED =
+  "Only FeatureLink admins can change layer display settings. Ask an admin to make this change.";
+
+/**
+ * Resolves the caller and requires display-edit rights. Sends 401 (no identity) or 403 (not an
+ * editor) and returns null when refused.
+ * @returns {{username: string, isAdmin: boolean}|null}
+ */
+function requireDisplayEditor(req, res) {
+  const actor = requireActor(req, res);
+  if (!actor) return null;
+  if (!canEditDisplay(actor)) {
+    res.status(403).json({ ok: false, error: DISPLAY_EDIT_DENIED });
+    return null;
+  }
+  return actor;
+}
+
+module.exports = {
+  PERM_ID,
+  actorOf,
+  requireActor,
+  canAccessRecord,
+  DENIED,
+  displayEditPolicy,
+  canEditDisplay,
+  requireDisplayEditor,
+  DISPLAY_EDIT_DENIED,
+};

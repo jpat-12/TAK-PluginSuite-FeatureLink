@@ -23,15 +23,33 @@ any other download link in the portal), then the plugin either opens it via
 the `featurelink://import` deep link or the user imports the downloaded file
 manually, same as any other exported FeatureLink display config.
 
-**Anyone logged in can also open the Display Configurator itself** and create
-their own dataset configs — creating is not restricted to
-`page.featurelink_configs` holders. Editing or deleting a config, though, is
-restricted to whoever created it (`created_by`, stamped server-side at save
-time) or a true `page.featurelink_configs` admin — enforced in
-`featurelinkDatasetsAdmin.routes.js`'s `canModify()`, not trusted from the
-client. The Administration hub page (`/featurelink-configs` itself, the list
-view) still requires `page.featurelink_configs`; only the configurator tool
-and its dataset API are open-access.
+**Anyone logged in can open the Display Configurator** to preview a layer, but
+**only FeatureLink admins can change layer display** by default: saving or deleting a
+dataset config, and uploading, generating or deleting an icon set, need
+`page.featurelink_configs`. Everyone else sees a "View only" badge and a disabled Save
+button, and the server refuses the change with 403 (`featurelinkAccess.service.js`'s
+`requireDisplayEditor()`). To go back to the earlier model, where any logged-in user may
+create configs and edit or delete the ones they created, set
+`FEATURELINK_DISPLAY_EDITORS=owners` in the TAK Portal container's environment. Under
+either policy, editing or deleting an existing config is still restricted to whoever
+created it (`created_by`, stamped server-side) or an admin. The Administration hub page
+(`/featurelink-configs` itself, the list view) still requires `page.featurelink_configs`.
+
+## Sharing a config: QR and Open in CloudTAK
+
+- **Config QR** (hub rows and the Onboarding cards): a QR code carrying the config itself, the
+  same plugin-ready JSON as Download and the configurator's "URL + Config" QR mode, for the
+  FeatureLink plugin's QR import. Configs over 2,900 bytes are too large for one code; the page
+  says so and points at Download. **Link QR** is the older QR of a link into the configurator,
+  which needs a portal sign-in on the scanning device.
+- **Open in CloudTAK** (hub rows, Onboarding cards, and the configurator's QR panel): opens
+  CloudTAK at `<cloudtak>/#featurelink-import=<base64url config JSON>`. The FeatureLink CloudTAK
+  plugin asks the operator before it adds the layer. The config rides in the URL fragment, so it
+  never reaches a server log. The button only appears once the portal knows where CloudTAK is:
+  set `FEATURELINK_CLOUDTAK_URL=https://<your-cloudtak-host>` in the TAK Portal container's
+  environment, or write `{"cloudtakUrl": "https://<your-cloudtak-host>"}` to
+  `data/featurelink-configs/client-links.json` (inside the `tak_portal_data` volume, so no
+  compose edit is needed). Only `https://` addresses are accepted.
 
 ## Why a module instead of a fork
 
@@ -95,7 +113,10 @@ network call it has to authenticate on its own.
 - **Icon Sets manager** — the configurator's **🎨 Icon Sets** header button lists
   every stored set with its icon count, resolved uid, where it came from
   (auto-generated from an ArcGIS renderer vs. uploaded), and which saved configs
-  reference it. Two supporting endpoints:
+  reference it. An open configurator re-reads the icon-set list when its tab becomes visible
+  and every 30 s, and reloads changed sets' images (each set carries a `revision` the server
+  bumps on every upload or regenerate), so a set changed elsewhere shows up without a page
+  reload. Two supporting endpoints:
   - **`GET …/custom-icons/usage`** — sets plus their referencing datasets. Usage is
     matched on both iconset *name* (the configurator's internal state) and *uid* (the
     resolved `{uid}/{group}/{file}` usericonPath in `exported_config`), because an
@@ -132,13 +153,15 @@ network call it has to authenticate on its own.
   run, `portalAuth.middleware.js` has already verified the request and set
   `req.authentikUser`. Serves each dataset's `exported_config` verbatim.
 - **`views/featurelink-configs.ejs`** — the Administration hub (list saved
-  dataset configs, Open/QR/Copy-link/Delete, "+ Add Data Layer(s)"). That button opens the
-  configurator's Add Data source picker: Web Map (resolves every FeatureLayer it contains —
-  one becomes a normal single-dataset session, several prompt "keep together" (tagged with a
-  shared `group`, still independent datasets) vs. "display separately") or a single
+  dataset configs, Open/Link QR/Config QR/Open in CloudTAK/Copy-link/Delete, "+ Add Data
+  Layer(s)"). That button opens the configurator's Add Data source picker: Web Map (resolves
+  every FeatureLayer it contains — one becomes a normal single-dataset session; several are
+  listed with a checkbox each so you pick which ones to bring over, then "keep together"
+  (tagged with a shared `group`, still independent datasets) vs. "display separately") or a single
   FeatureLayer, with or without setting up its symbology up front.
-- **`views/featurelink.ejs`** — the Onboarding page (list configs; Download +
-  Open in ATAK for any dataset with a live FeatureLayer configured).
+- **`views/featurelink.ejs`** — the Onboarding page (list configs; Download, QR,
+  Open in ATAK and, when configured, Open in CloudTAK for any dataset with a live
+  FeatureLayer configured).
 - Patches (idempotent) to:
   - **`services/permissions.registry.js`** — `page.featurelink_configs`
     permission for the Administration hub page, plus carve-outs so
