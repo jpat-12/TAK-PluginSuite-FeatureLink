@@ -13,7 +13,12 @@
 const fs = require("node:fs");
 
 function mainScript(htmlFile) {
-  const html = fs.readFileSync(htmlFile, "utf-8").replace(/<!--[\s\S]*?-->/g, "");
+  let html = fs.readFileSync(htmlFile, "utf-8");
+  // Strip HTML comments until none are left (one pass can join two halves into a new "<!--").
+  for (let prev = ""; prev !== html; ) {
+    prev = html;
+    html = html.replace(/<!--[\s\S]*?-->/g, "");
+  }
   const bodies = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   // The page logic is the longest inline script.
   return bodies.sort((a, b) => b.length - a.length)[0];
