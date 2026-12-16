@@ -80,7 +80,7 @@ namespace FeatureLink.ViewModels
         private const int MaxCotTypeLength = 64;
 
         /// <summary>Schema version this build writes and is willing to read.</summary>
-        private const int ShareSchemaVersion = 2;
+        private const int ShareSchemaVersion = ShareConfig.SchemaVersion;
 
         /// <summary>Feature count above which the operator is asked to confirm a download.
         ///
@@ -1297,41 +1297,19 @@ namespace FeatureLink.ViewModels
                     return;
                 }
 
-                JObject o = SafeJson.ParseObject(json);
-
-                int version = (int?)ToInt(o["v"]) ?? ShareSchemaVersion;
-                if (version > ShareSchemaVersion)
+                var share = ShareConfig.Parse(json);
+                if (!share.Ok)
                 {
-                    SetStatus($"This FeatureLink share uses schema v{version}, which this build cannot read.");
+                    if (share.UrlRejectReason != null)
+                        Log.Warn($"Rejected a shared layer URL: {share.UrlRejectReason} ({Log.Redact(share.Url)})");
+                    SetStatus(share.Error);
                     return;
                 }
 
-                string url = (string)o["url"];
-                if (string.IsNullOrEmpty(url))
-                {
-                    SetStatus("Received a FeatureLink file with no layer URL.");
-                    return;
-                }
-
-                var check = UrlGuard.ValidateServiceUrl(url);
-                if (!check.Ok)
-                {
-                    Log.Warn($"Rejected a shared layer URL: {check.Reason} ({Log.Redact(url)})");
-                    SetStatus("Rejected a shared layer: " + check.Reason);
-                    return;
-                }
-
-                bool isPrivate = ToBool(o["private"]) ?? false;
-                string name = UrlGuard.SanitizeDisplayName((string)o["layer"]?["name"]);
-                int freqInterval = ToInt(o["freq"]?["iv"]) ?? 0;
-                string freqUnit = (string)o["freq"]?["u"] ?? ArcGisLayer.DefaultRecurrenceUnit;
-
-                var symObj = o["sym"] as JObject;
-                var lblObj = o["lbl"] as JObject;
-                var popupObj = o["popup"] as JObject;
-                var shpObj = o["shp"] as JObject;
-                bool hasDisplayConfig = symObj != null || lblObj != null
-                    || popupObj != null || shpObj != null || o["cm"] != null;
+                string url = share.Url;
+                bool isPrivate = share.IsPrivate;
+                string name = share.Name;
+                bool hasDisplayConfig = share.HasDisplayConfig;
 
                 bool duplicate = await RunOnUiAsync(() =>
                     SharedPrivateLayers.Any(l => string.Equals(l.Url, url, StringComparison.Ordinal))
@@ -1367,13 +1345,13 @@ namespace FeatureLink.ViewModels
 
                 if (!string.IsNullOrEmpty(name)) layer.Name = name;
                 layer.Type = isPrivate ? "private" : "public";
-                layer.RecurrenceUnit = freqUnit;
-                layer.RecurrenceInterval = freqInterval; // clamped by the model (min 30 s)
+                layer.RecurrenceUnit = share.RecurrenceUnit;
+                layer.RecurrenceInterval = share.RecurrenceInterval; // clamped by the model (min 30 s)
                 layer.HasDisplayConfig = hasDisplayConfig;
-                layer.SymJson = symObj?.ToString(Newtonsoft.Json.Formatting.None);
-                layer.LblJson = lblObj?.ToString(Newtonsoft.Json.Formatting.None);
-                layer.PopupJson = popupObj?.ToString(Newtonsoft.Json.Formatting.None);
-                layer.ShpJson = shpObj?.ToString(Newtonsoft.Json.Formatting.None);
+                layer.SymJson = share.SymJson;
+                layer.LblJson = share.LblJson;
+                layer.PopupJson = share.PopupJson;
+                layer.ShpJson = share.ShpJson;
 
                 RunOnUi(() =>
                 {
@@ -1394,31 +1372,6 @@ namespace FeatureLink.ViewModels
                 SetStatus($"Failed to import shared layer: {Describe(ex)}");
             }
             finally { cts?.Dispose(); }
-        }
-
-        /// <summary>Type-tolerant reads of attacker-controlled JSON: <c>"private":"yes"</c> or
-        /// <c>"iv":99999999999999</c> used to throw <c>FormatException</c>/<c>OverflowException</c>
-        /// out of an implicit <c>JToken</c> conversion.</summary>
-        private static bool? ToBool(JToken t)
-        {
-            if (t == null || t.Type == JTokenType.Null) return null;
-            if (t.Type == JTokenType.Boolean) return (bool)t;
-            bool parsed;
-            return bool.TryParse(t.ToString(), out parsed) ? parsed : (bool?)null;
-        }
-
-        private static int? ToInt(JToken t)
-        {
-            if (t == null || t.Type == JTokenType.Null) return null;
-            if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float)
-            {
-                double d = (double)t;
-                if (double.IsNaN(d) || d < int.MinValue || d > int.MaxValue) return null;
-                return (int)d;
-            }
-            int parsed;
-            return int.TryParse(t.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed)
-                ? parsed : (int?)null;
         }
 
         // -------------------------------------------------------------------------

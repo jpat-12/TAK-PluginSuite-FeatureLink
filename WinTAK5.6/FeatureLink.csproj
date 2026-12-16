@@ -161,6 +161,7 @@
     <Compile Include="Services\SafeJson.cs" />
     <Compile Include="Services\TokenBlobFormat.cs" />
     <Compile Include="Services\SettingsStore.cs" />
+    <Compile Include="Services\ShareConfig.cs" />
     <Compile Include="Services\TokenHostPolicy.cs" />
     <Compile Include="Services\UrlGuard.cs" />
     <Compile Include="ViewModels\DataPackageWorkflow.cs" />
