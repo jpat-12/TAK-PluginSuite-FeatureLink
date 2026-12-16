@@ -165,6 +165,32 @@ namespace FeatureLink.Models
         /// <summary>Resolved remarks, from the popup config.</summary>
         public string Remarks { get; set; }
 
+        // ── Where the feature came from, kept so an operator's edit to the marker can be sent
+        //    back to the same row (T-618). Strings only, set once at plot time: the full
+        //    attribute dictionary is still not retained (see above).
+
+        /// <summary>The feature's object id as ArcGIS returned it, or null when the layer did not
+        /// return one. Without it an edit cannot be matched to a row.</summary>
+        public string ObjectId { get; set; }
+
+        /// <summary>"point" | "polyline" | "polygon" | "multipoint". Only a point can be moved by
+        /// sending its marker position back.</summary>
+        public string GeometryKind { get; set; }
+
+        /// <summary>The attribute column the marker's name was read from, or null when it was not
+        /// a single column (a derived "Feature-7", or a label config that joins several).</summary>
+        public string CallsignField { get; set; }
+
+        /// <summary>The attribute column the marker's remarks were read from, or null when they
+        /// were built from several (a popup config).</summary>
+        public string RemarksField { get; set; }
+
+        /// <summary>The name the marker was plotted with: the baseline an edit is measured from.</summary>
+        public string PlottedCallsign { get; set; }
+
+        /// <summary>The remarks the marker was plotted with: the baseline an edit is measured from.</summary>
+        public string PlottedRemarks { get; set; }
+
         /// <summary>Position shown beside the name, in the degrees-and-minutes form the rest of
         /// WinTAK uses for a readout.</summary>
         public string PositionText => string.Format(CultureInfo.InvariantCulture,

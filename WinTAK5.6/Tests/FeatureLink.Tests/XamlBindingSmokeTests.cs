@@ -32,8 +32,19 @@ namespace FeatureLink.Tests
         private readonly ITestOutputHelper _out;
         public XamlBindingSmokeTests(ITestOutputHelper output) { _out = output; }
 
-        private static string ViewModelSource =>
-            File.ReadAllText(RepoLocator.Path0("WinTAK5.6", "ViewModels", "FeatureLinkDockPane.cs"));
+        /// <summary>The dock pane is a partial class; every <c>FeatureLinkDockPane*.cs</c> part
+        /// declares members the XAML binds to.</summary>
+        private static string ViewModelSource
+        {
+            get
+            {
+                string main = RepoLocator.Path0("WinTAK5.6", "ViewModels", "FeatureLinkDockPane.cs");
+                return string.Join("\n", Directory
+                    .GetFiles(Path.GetDirectoryName(main), "FeatureLinkDockPane*.cs")
+                    .OrderBy(p => p, StringComparer.Ordinal)
+                    .Select(File.ReadAllText));
+            }
+        }
 
         /// <summary>The PACKAGE tab sets its DataContext to the dock pane's <c>Package</c>
         /// property, so its bindings resolve against this second view model. It is parsed with the

@@ -514,7 +514,15 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                      <!-- T-618: the arrow beside each row sends that marker's
+                                           edits (moved position, changed name or remarks) back to
+                                           its row in the feature layer, after a confirmation. -->
+                                      <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" HorizontalContentAlignment="Stretch" Cursor="Hand"
                                                 Background="Transparent" BorderThickness="0"
                                                 Padding="4,2" Margin="0,1"
                                                 ToolTip="Centre the map on this feature"
@@ -549,6 +557,15 @@
                                                 </ControlTemplate>
                                             </Button.Template>
                                         </Button>
+                                        <Button Grid.Column="1" Style="{StaticResource IconGlyphButton}"
+                                                VerticalAlignment="Center" Margin="4,0,0,0"
+                                                ToolTip="Send this marker's edits back to the feature layer"
+                                                Command="{Binding DataContext.SendFeatureEditsCommand,
+                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <TextBlock Text="&#8679;" FontSize="12"/>
+                                        </Button>
+                                      </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -970,6 +987,21 @@
                                 <ItemsControl ItemsSource="{Binding PublicLayers}" Margin="0,8,0,0"
                                               ItemTemplate="{StaticResource LayerRowTemplateKey}"
                                               Visibility="{Binding PublicLayersExpanded, Converter={StaticResource BoolToVis}}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- T-618: send an edited marker back to its feature layer. WinTAK offers
+                             plugins no per-item context menu (see README), so the marker is picked
+                             on the map instead; each row of a layer's feature list also has an
+                             arrow that does the same for that feature. -->
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Send edits back" Style="{StaticResource SectionHeaderText}"
+                                           Margin="0,0,0,6"/>
+                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                           Text="Moved a FeatureLink marker or changed its name or remarks? Pick it on the map to send the change to its row in the feature layer. You confirm before anything is sent."/>
+                                <Button Content="Pick an edited marker on the map" Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding PickEditedFeatureCommand}" MinHeight="36"/>
                             </StackPanel>
                         </Border>
 
@@ -1695,7 +1727,7 @@
                         <!-- Paste URL card — functional -->
                         <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="Or paste a Feature Service URL"
+                                <TextBlock Text="Or paste a Feature Service URL or a TAK Portal link"
                                            Style="{StaticResource SectionHeaderText}" Margin="0,0,0,8"/>
                                 <TextBox Style="{StaticResource FlInput}" Margin="0,0,0,8"
                                          Text="{Binding NewPublicLayerUrl, UpdateSourceTrigger=PropertyChanged}"/>

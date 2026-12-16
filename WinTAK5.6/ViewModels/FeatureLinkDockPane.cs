@@ -45,7 +45,7 @@ namespace FeatureLink.ViewModels
     /// </summary>
     [DockPane(ID, "FeatureLink", Content = typeof(FeatureLinkView))]
     [Export(typeof(IDockPane))]
-    public class FeatureLinkDockPane : DockPane, IDisposable
+    public partial class FeatureLinkDockPane : DockPane, IDisposable
     {
         internal const string ID = "FeatureLink_FeatureLinkDockPane";
 
@@ -677,6 +677,7 @@ namespace FeatureLink.ViewModels
             // Subscribe last: a CoT message arriving mid-construction previously reached
             // OnPreviewCotBroadcast before the commands and settings existed.
             StartShareFileWatcher();
+            StartHandoffWatcher();   // T-617: TAK Portal "Open in WinTAK" downloads
             _communicationService.PreviewCotBroadcast += OnPreviewCotBroadcast;
 
             if (IsAuthenticated)
@@ -1137,6 +1138,13 @@ namespace FeatureLink.ViewModels
         private async Task OnAddPublicLayerAsync()
         {
             string url = (NewPublicLayerUrl ?? string.Empty).Trim();
+            // T-617: a TAK Portal "Open in ATAK" link pasted here carries a whole config, not a
+            // service URL; it is imported the same way a received share file is.
+            if (ImportLink.IsImportLink(url))
+            {
+                await ImportFromLinkAsync(url).ConfigureAwait(false);
+                return;
+            }
             var check = UrlGuard.ValidateServiceUrl(url);
             if (!check.Ok)
             {
@@ -2447,6 +2455,9 @@ namespace FeatureLink.ViewModels
                         lf.Label = style.Label;
                         lf.Remarks = style.Remarks;
                     }
+                    // T-618: what is needed to send an edit of this marker back to its row.
+                    FeatureEdits.CaptureSource(lf, f.Attributes, f.GeometryKind,
+                        meta?.ObjectIdField, meta?.DisplayField, f.Remarks);
                     return lf;
                 };
 
@@ -3689,6 +3700,9 @@ namespace FeatureLink.ViewModels
 
             if (_communicationService != null)
                 _communicationService.PreviewCotBroadcast -= OnPreviewCotBroadcast;
+
+            StopHandoffWatcher();
+            StopFeatureEditPicker();
 
             _lifetime.Dispose();
             Log.Info("FeatureLink dock pane disposed.");
