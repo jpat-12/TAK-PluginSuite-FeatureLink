@@ -42,6 +42,7 @@ import com.atakmap.android.featurelink.arcgis.ArcGISLayer;
 import com.atakmap.android.featurelink.arcgis.ArcGISRestClient;
 import com.atakmap.android.featurelink.arcgis.AutoIconset;
 import com.atakmap.android.featurelink.arcgis.AutoSymbology;
+import com.atakmap.android.featurelink.arcgis.LayerFilter;
 import com.atakmap.android.featurelink.plugin.R;
 import com.atakmap.android.ipc.AtakBroadcast;
 import com.atakmap.android.maps.MapGroup;
@@ -1194,7 +1195,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         LayerListAdapter adapter = new LayerListAdapter(
                 pluginContext, layers, this::onLayerAction, this::toggleLayerVisibility,
                 this::onLayerIntervalChanged, this::onLayerShare, this::onLayerDelete,
-                styledLayerUrls, browseSection);
+                this::onLayerFilter, styledLayerUrls, browseSection);
         for (int i = 0; i < layers.size(); i++) {
             container.addView(adapter.getView(i, null, container));
             if (i < layers.size() - 1) {
@@ -1281,6 +1282,65 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             refreshSharedPrivateLayers();
         }
         refreshPrivateLayers();
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer filter (T-600)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Filter button on a layer row: edit the ArcGIS where clause that limits which of the
+     * layer's features are downloaded. Apply validates first and keeps the dialog open on a
+     * mistake; Clear removes the filter. Either re-downloads the layer straight away, so the map
+     * shows the result of the change rather than waiting for the next refresh.
+     */
+    private void onLayerFilter(ArcGISLayer layer) {
+        final Context ctx = getMapView().getContext();
+        final EditText input = new EditText(ctx);
+        input.setMinLines(2);
+        input.setHint("e.g.  STATUS = 'Open' AND PRIORITY >= 2");
+        input.setText(layer.where == null ? "" : layer.where);
+        input.setSelection(input.getText().length());
+
+        final AlertDialog dialog = new AlertDialog.Builder(ctx)
+                .setTitle("Filter \"" + layer.name + "\"")
+                .setMessage("Only features matching this ArcGIS where clause are downloaded. "
+                        + "Use the layer's own field names; put text values in single quotes. "
+                        + "Leave it empty to download every feature.")
+                .setView(input)
+                .setPositiveButton("Apply", null)   // replaced below so a mistake keeps the dialog
+                .setNeutralButton("Clear", (d, w) -> applyLayerFilter(layer, ""))
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String typed = input.getText().toString();
+                    String problem = LayerFilter.validate(typed);
+                    if (problem != null) {
+                        input.setError(problem);
+                        return;
+                    }
+                    dialog.dismiss();
+                    applyLayerFilter(layer, typed);
+                }));
+        dialog.show();
+    }
+
+    /** Stores a validated filter on the layer, saves it, and re-downloads the layer. */
+    private void applyLayerFilter(ArcGISLayer layer, String typed) {
+        String where = LayerFilter.normalize(typed);
+        if (where.equals(LayerFilter.normalize(layer.where))) return;
+        layer.where = where;
+        // The large-layer approval was given for a different feature count. Ask again if the new
+        // filter (or no filter) still leaves a layer that size.
+        layer.largeDownloadAccepted = false;
+        saveLayerOfSection(layer);
+        refreshLayerOfSection(layer);
+        Toast.makeText(pluginContext, where.isEmpty()
+                        ? "Filter cleared: downloading all of " + layer.name
+                        : "Filter applied: downloading matching features of " + layer.name,
+                Toast.LENGTH_SHORT).show();
+        downloadLayer(layer);
     }
 
     /** Public-layer refresh interval/unit spinner changed — save only, this device only. The
@@ -1952,6 +2012,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         // ArcGISLayer off-thread (Appendix A §5).
         final String layerUrl = layer.url;
         final String layerName = layer.name;
+        final String layerWhere = LayerFilter.normalize(layer.where);
         final boolean largeAccepted = layer.largeDownloadAccepted;
         // Only the interactive pool carries operator-initiated single downloads; bgExecutor
         // with no outcome sink is the recurrence refresh.
@@ -1967,7 +2028,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 final String token = needsToken ? authManager.getToken() : null;
 
                 if (!largeAccepted) {
-                    long count = preflightFeatureCount(layerUrl, layerName, token);
+                    long count = preflightFeatureCount(layerUrl, layerName, token, layerWhere);
                     if (count > LARGE_LAYER_PROMPT_THRESHOLD) {
                         holdLargeLayer(layer, layerName, count, pool, outcome, interactive);
                         return;
@@ -2003,7 +2064,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         : null;
 
                 ArcGISRestClient.DownloadResult result =
-                        restClient.downloadLayerFeatures(layerUrl, token, cotMapping);
+                        restClient.downloadLayerFeatures(layerUrl, token, cotMapping, layerWhere);
                 Log.d(TAG, "downloadLayer: " + result.size() + " features from " + layerUrl
                         + (result.truncated ? " (TRUNCATED)" : ""));
 
@@ -2070,7 +2131,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 });
             } catch (Exception e) {
                 Log.e(TAG, "Download failed for " + layerName, e);
-                final String detail = describeFailure(e);
+                // A filter the server cannot evaluate (a misspelt field, a text value compared
+                // without quotes) comes back as ArcGIS's generic "Unable to complete operation",
+                // which says nothing about the filter. Point at it when one is set.
+                final String detail = describeFailure(e) + (layerWhere.isEmpty() ? ""
+                        : "\n\nThis layer has a filter:\n    " + LayerFilter.summary(layerWhere, 120)
+                          + "\nA filter naming a field the layer does not have is a common cause. "
+                          + "Edit or clear it with the layer's filter button.");
                 postToUi(() -> {
                     if (outcome != null) {
                         outcome.onFinished(layerName, false, false, detail);
@@ -2091,9 +2158,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
      * services do not answer {@code returnCountOnly}, and refusing them would break working
      * layers; the download's own truncation path remains the backstop. Background thread only.
      */
-    private long preflightFeatureCount(String layerUrl, String layerName, String token) {
+    private long preflightFeatureCount(String layerUrl, String layerName, String token,
+            String where) {
         try {
-            return restClient.queryFeatureCount(layerUrl, token);
+            return restClient.queryFeatureCount(layerUrl, token, where);
         } catch (Exception e) {
             Log.w(TAG, "Could not pre-check the feature count for " + layerName
                     + "; proceeding with the download", e);
@@ -2142,6 +2210,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         saveLayerOfSection(layer);
                         downloadLayer(layer, pool);
                     })
+                    // T-600: a filter is the real answer to a layer this size, so offer it here.
+                    .setNeutralButton("Filter…", (d, w) -> onLayerFilter(layer))
                     .setNegativeButton("Cancel", (d, w) -> {
                         Log.i(TAG, "Operator declined the " + count + "-feature download of "
                                 + layerName);

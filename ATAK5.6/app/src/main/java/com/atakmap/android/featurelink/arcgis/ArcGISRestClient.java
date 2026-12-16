@@ -345,8 +345,19 @@ public class ArcGISRestClient {
      * indistinguishable from an empty layer.
      */
     public long queryFeatureCount(String serviceUrl, String token) throws Exception {
+        return queryFeatureCount(serviceUrl, token, null);
+    }
+
+    /**
+     * Feature count limited to a layer filter (T-600) — what the large-layer pre-check must
+     * compare, since a filtered layer downloads only its matching features.
+     *
+     * @param where the layer's stored filter, or null/empty for every feature
+     */
+    public long queryFeatureCount(String serviceUrl, String token, String where) throws Exception {
         String layerUrl = ensureLayerIndex(serviceUrl);
-        String params = "where=" + enc("1=1") + "&returnCountOnly=true&f=json";
+        String params = "where=" + enc(LayerFilter.effectiveWhere(where))
+                + "&returnCountOnly=true&f=json";
         JSONObject json = parseChecked(httpGet(layerUrl + "/query?" + params, token));
         return json.optLong("count", 0);
     }
@@ -528,6 +539,19 @@ public class ArcGISRestClient {
      */
     public DownloadResult downloadLayerFeatures(String serviceUrl, String token,
             CotFieldMapping mapping) throws Exception {
+        return downloadLayerFeatures(serviceUrl, token, mapping, null);
+    }
+
+    /**
+     * As {@link #downloadLayerFeatures(String, String, CotFieldMapping)}, sending the layer's
+     * filter (T-600) as the {@code where} clause of every page so the server returns only the
+     * matching features.
+     *
+     * @param where the layer's stored filter, or null/empty for every feature
+     */
+    public DownloadResult downloadLayerFeatures(String serviceUrl, String token,
+            CotFieldMapping mapping, String where) throws Exception {
+        final String whereParam = enc(LayerFilter.effectiveWhere(where));
         List<DownloadedFeature> results = new ArrayList<>();
         String layerUrl = ensureLayerIndex(serviceUrl);
         int pageSize = fetchMaxRecordCount(layerUrl, token);
@@ -538,7 +562,7 @@ public class ArcGISRestClient {
         int pages = 0;
 
         while (true) {
-            String params = "where=" + enc("1=1") + "&outFields=*&outSR=4326&f=json"
+            String params = "where=" + whereParam + "&outFields=*&outSR=4326&f=json"
                     + "&resultOffset=" + offset
                     + "&resultRecordCount=" + pageSize
                     + "&returnExceededLimitFeatures=true";

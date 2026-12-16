@@ -79,6 +79,7 @@ public class ArcGISLayer {
         largeDownloadAccepted = false;
         visible = true;
         browseOrigin = "";
+        where = "";
     }
     /** The service's advertised {@code maxRecordCount} (C-06). 0 = unknown. Surfaced in the UI
      * so an operator can tell a genuinely small layer from a paginated one. */
@@ -90,6 +91,11 @@ public class ArcGISLayer {
      * layers over the large-layer threshold prompt first). Persisted so a scheduled refresh does
      * not ask again; cleared with the on-device copy so a re-added layer asks afresh. */
     public boolean largeDownloadAccepted = false;
+    /** Per-layer attribute filter (T-600): an ArcGIS {@code where} clause sent with every query
+     * for this layer, so only matching features are downloaded. Empty = no filter. Always held
+     * in {@link LayerFilter#normalize} form. Kept on this device only; it is not part of a
+     * shared config. */
+    public String where = "";
 
     public ArcGISLayer(String name, String url, String type) {
         this.name = name;
@@ -167,6 +173,7 @@ public class ArcGISLayer {
         obj.put("itemId",             itemId);
         obj.put("browseOrigin",       browseOrigin);
         obj.put("largeDownloadAccepted", largeDownloadAccepted);
+        obj.put("where",              LayerFilter.normalize(where));
         return obj;
     }
 
@@ -188,6 +195,8 @@ public class ArcGISLayer {
         layer.itemId          = obj.optString("itemId", "");
         layer.browseOrigin    = obj.optString("browseOrigin", "");
         layer.largeDownloadAccepted = obj.optBoolean("largeDownloadAccepted", false);
+        layer.where           = obj.isNull("where") ? ""
+                : LayerFilter.normalize(obj.optString("where", ""));
 
         if (obj.has("recurrenceInterval")) {
             layer.recurrenceInterval = obj.optInt("recurrenceInterval", 0);
