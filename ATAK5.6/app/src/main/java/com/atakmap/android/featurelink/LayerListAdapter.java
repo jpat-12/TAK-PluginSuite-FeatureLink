@@ -12,6 +12,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 
 import com.atakmap.android.featurelink.arcgis.ArcGISLayer;
+import com.atakmap.android.featurelink.arcgis.LayerFilter;
 import com.atakmap.android.featurelink.plugin.R;
 
 import java.util.List;
@@ -50,11 +51,18 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
         void onDelete(ArcGISLayer layer);
     }
 
+    /** Fired by the filter button (T-600) — edit the where clause that limits which of the
+     * layer's features are downloaded. On-device rows only. */
+    public interface OnFilterListener {
+        void onFilter(ArcGISLayer layer);
+    }
+
     private final OnLayerActionListener listener;
     private final OnVisibilityToggleListener visibilityListener;
     private final OnIntervalChangeListener intervalChangeListener;
     private final OnShareListener shareListener;
     private final OnDeleteListener deleteListener;
+    private final OnFilterListener filterListener;
     private final Set<String> styledLayerUrls;
     /**
      * True when this adapter renders a BROWSE section ("My ArcGIS Layers"/"Shared with me"), which
@@ -70,7 +78,8 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
     public LayerListAdapter(Context context, List<ArcGISLayer> layers,
             OnLayerActionListener listener, OnVisibilityToggleListener visibilityListener,
             OnIntervalChangeListener intervalChangeListener, OnShareListener shareListener,
-            OnDeleteListener deleteListener, Set<String> styledLayerUrls, boolean browseSection) {
+            OnDeleteListener deleteListener, OnFilterListener filterListener,
+            Set<String> styledLayerUrls, boolean browseSection) {
         super(context, 0, layers);
         this.browseSection          = browseSection;
         this.listener               = listener;
@@ -78,6 +87,7 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
         this.intervalChangeListener = intervalChangeListener;
         this.shareListener          = shareListener;
         this.deleteListener         = deleteListener;
+        this.filterListener         = filterListener;
         this.styledLayerUrls        = styledLayerUrls;
     }
 
@@ -103,6 +113,8 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
         ImageButton actionBtn       = convertView.findViewById(R.id.layer_action_btn);
         ImageButton shareBtn        = convertView.findViewById(R.id.layer_share_btn);
         ImageButton deleteBtn       = convertView.findViewById(R.id.layer_delete_btn);
+        ImageButton filterBtn       = convertView.findViewById(R.id.layer_filter_btn);
+        TextView    filterBadge     = convertView.findViewById(R.id.layer_filter_badge);
 
         nameText.setText(layer.name);
 
@@ -131,6 +143,18 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
         shareBtn.setOnClickListener(v -> {
             if (shareListener != null) shareListener.onShare(layer);
         });
+
+        // T-600: the filter applies to what this device downloads, so it is offered on on-device
+        // rows only, like share and remove. The badge shows the clause itself so a layer showing
+        // fewer features than expected explains why.
+        boolean filtered = LayerFilter.isActive(layer.where);
+        filterBtn.setVisibility(onDevice ? View.VISIBLE : View.GONE);
+        filterBtn.setAlpha(filtered ? 1.0f : 0.5f);
+        filterBtn.setOnClickListener(v -> {
+            if (filterListener != null) filterListener.onFilter(layer);
+        });
+        filterBadge.setVisibility(filtered ? View.VISIBLE : View.GONE);
+        filterBadge.setText(filtered ? "Filter: " + LayerFilter.summary(layer.where, 40) : "");
 
         eyeIcon.setImageResource(layer.visible ? R.drawable.ic_eye_open : R.drawable.ic_eye_closed);
         eyeIcon.setAlpha(layer.visible ? 1.0f : 0.4f);

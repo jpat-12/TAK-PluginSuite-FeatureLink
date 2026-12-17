@@ -81,6 +81,11 @@ Separately from auto-send, an operator can push a **selected map item** to a fea
 or share a layer configuration. These use the same 24-field schema and transmit whatever the
 selected item contains — which may be another person's marker, not the operator's own.
 
+On WinTAK the operator can also send their **edit of a downloaded feature** (a moved marker,
+a changed name or remarks) back to the row it came from. This overwrites that row in ArcGIS for
+everyone who uses the layer, so it is always confirmed first, and only the moved point and the
+single columns the name and remarks were read from are written.
+
 ### 2.3 What is *not* transmitted
 
 - No contacts list, no message history, no chat.
@@ -162,6 +167,11 @@ when the plugin restarts. It is never uploaded as history.
 **This on-device cap does not limit what has already been sent to the cloud.** See §6.
 
 ---
+
+**WinTAK reads the Downloads folder for FeatureLink handoff files.** To receive a TAK Portal
+"Open in WinTAK" config, the WinTAK plugin watches the operator's Downloads folder for new files
+ending in `.featurelinkshare`. It reads no other file there, and every such file is shown to the
+operator for approval before anything is added.
 
 ## 5. Retention — what actually happens
 

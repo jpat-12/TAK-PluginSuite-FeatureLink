@@ -59,6 +59,24 @@ layout stays recognizable without pretending the feature works:
   PLI layer via the same `AddPliFeatureAsync()` call `handleSendToLayer()` uses on the ATAK side
   (always a plain add, matching ATAK's one-time-snapshot semantics, never tracked for update the
   way this device's own PLI position is).
+- **TAK Portal handoff ("Open in WinTAK") — receiving end built (T-617).** Two routes, both
+  through the same parse/URL-check/consent path as a received share: paste a TAK Portal
+  `featurelink://import?config=…` link into Add Layer's URL box, or let the browser on the
+  WinTAK machine download a `.featurelinkshare` file into the Downloads folder, which the plugin
+  watches (`ViewModels/FeatureLinkDockPane.Handoff.cs`, `Services/ImportLink.cs`) and always
+  asks about before adding. TAK Portal still needs an "Open in WinTAK" button that downloads the
+  config under a `.featurelinkshare` name; until then its **Download** gives a `.json` that
+  Upload Display Prefs imports. The protocol-handler route stays blocked for the reason below.
+- **Send an edited feature back to its layer — built (T-618).** Each row of a layer's feature
+  list has an arrow, and the Layers tab has **Pick an edited marker on the map** (the same
+  click-to-pick mode as the data-package selection, since there is still no per-item context
+  menu). The plugin reads the marker's current position, name and remarks, compares them with
+  what it plotted, and after a confirmation sends an `applyEdits` update keyed by object id:
+  the point position (points only), and the name/remarks only when each came from exactly one
+  column (`Services/FeatureEdits.cs`). The marker members are read by reflection
+  (`Position.Latitude/Longitude`, `Title`/`Name`, `Remarks`) and are **not confirmed against the
+  5.6 SDK**: if WinTAK exposes them under other names the plugin says it could not read the
+  marker and sends nothing.
 - **Deep-link import from TAK Portal** (`OAuthCallbackActivity`, `ImportConfigActivity`,
   `IMPORT_CONFIG` intent) — **investigated and blocked.** Reflected `WinTAK.exe` itself (not
   just the plugin SDK) looking for a single-instance/URI-activation mechanism a registered

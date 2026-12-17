@@ -151,6 +151,8 @@
     <Compile Include="Services\DataPackageWriter.cs" />
     <Compile Include="Services\DialogService.cs" />
     <Compile Include="Services\FeatureSelection.cs" />
+    <Compile Include="Services\FeatureEdits.cs" />
+    <Compile Include="Services\ImportLink.cs" />
     <Compile Include="Services\MapAreaSelector.cs" />
     <Compile Include="Services\MissionPackageRegistrar.cs" />
     <Compile Include="Services\PackageLibrary.cs" />
@@ -165,6 +167,8 @@
     <Compile Include="ViewModels\DataPackageWorkflow.cs" />
     <Compile Include="ViewModels\PackageLibraryViewModel.cs" />
     <Compile Include="ViewModels\FeatureLinkDockPane.cs" />
+    <Compile Include="ViewModels\FeatureLinkDockPane.FeatureEdits.cs" />
+    <Compile Include="ViewModels\FeatureLinkDockPane.Handoff.cs" />
     <Compile Include="Views\Converters.cs" />
     <Compile Include="Views\FeatureLinkView.xaml.cs">
       <DependentUpon>FeatureLinkView.xaml</DependentUpon>

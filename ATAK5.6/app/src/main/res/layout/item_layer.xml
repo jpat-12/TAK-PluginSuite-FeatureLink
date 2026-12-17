@@ -91,6 +91,25 @@
                     android:textStyle="bold"
                     android:textColor="@color/fl_badge_count_text" />
 
+                <!-- Filter bubble (T-600): the layer's where clause, shown only when one is set,
+                     so a layer with fewer features than expected says why. -->
+                <TextView
+                    android:id="@+id/layer_filter_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_pill_count"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="7dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:visibility="gone"
+                    android:textColor="@color/fl_badge_count_text" />
+
             </LinearLayout>
 
         </LinearLayout>
@@ -155,6 +174,17 @@
                 style="@style/FL.Text.Hint" />
 
         </LinearLayout>
+
+        <!-- Filter button (T-600): on-device rows only. Opens the where-clause editor. -->
+        <ImageButton
+            android:id="@+id/layer_filter_btn"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:padding="4dp"
+            android:layout_marginStart="@dimen/fl_space_sm"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_search"
+            android:contentDescription="Filter this layer's features" />
 
         <!-- Action button: ic_download → ic_refresh_circle for private; ic_menu_delete for public -->
         <ImageButton

@@ -705,13 +705,13 @@ namespace FeatureLink.Services
 
         /// <summary>Conventional name columns, in preference order, for layers whose
         /// <c>displayField</c> is missing or points at the object id.</summary>
-        private static readonly string[] ConventionalNameFields =
+        internal static readonly string[] ConventionalNameFields =
         {
             "name", "Name", "NAME", "title", "TITLE", "label", "LABEL",
             "callsign", "CALLSIGN", "description", "DESCRIPTION",
         };
 
-        private static bool LooksLikeObjectId(string field) =>
+        internal static bool LooksLikeObjectId(string field) =>
             field.Equals("OBJECTID", StringComparison.OrdinalIgnoreCase)
             || field.Equals("FID", StringComparison.OrdinalIgnoreCase)
             || field.Equals("OID", StringComparison.OrdinalIgnoreCase)
@@ -1150,6 +1150,45 @@ namespace FeatureLink.Services
             if (err == null) return "no reason supplied";
             return string.Format(CultureInfo.InvariantCulture, "{0} ({1})",
                 (string)err["description"] ?? (string)err["message"] ?? "unknown", (int?)err["code"] ?? 0);
+        }
+
+        /// <summary>
+        /// Sends an operator's edit of one downloaded feature back to its layer (T-618) as an
+        /// <c>applyEdits</c> update. Returns null on success, otherwise the reason ArcGIS gave.
+        /// The payload comes from <see cref="FeatureEdits.BuildUpdates"/>.
+        /// </summary>
+        public async Task<string> SendFeatureUpdateAsync(string serviceUrl, string token, JArray updates,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (updates == null || updates.Count == 0) throw new ArgumentException("nothing to send", nameof(updates));
+            string layerUrl = EnsureLayerIndex(serviceUrl);
+            var form = new Dictionary<string, string>
+            {
+                ["updates"] = updates.ToString(Formatting.None),
+                ["f"] = "json",
+            };
+            var json = await ArcGisHttp.PostFormJsonAsync(_http, layerUrl + "/applyEdits", form, token, cancellationToken)
+                .ConfigureAwait(false);
+            return ReadUpdateResult(json);
+        }
+
+        /// <summary>The object-id column of a layer (cached per layer), needed to key an update.</summary>
+        public Task<string> GetObjectIdFieldNameAsync(string serviceUrl, string token,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return GetObjectIdFieldAsync(EnsureLayerIndex(serviceUrl), token, cancellationToken);
+        }
+
+        /// <summary>Null when the first <c>updateResults</c> entry reports success, otherwise a
+        /// sentence saying why not.</summary>
+        public static string ReadUpdateResult(JObject json)
+        {
+            if (!(json?["updateResults"] is JArray results) || results.Count == 0)
+                return "ArcGIS did not report a result for the update.";
+            var result = results[0] as JObject;
+            if (result == null) return "ArcGIS did not report a result for the update.";
+            if ((bool?)result["success"] ?? false) return null;
+            return "ArcGIS rejected the update: " + DescribeEditError(result);
         }
 
         /// <summary>Per-layer cached objectId field. This used to be an extra HTTP round trip on
