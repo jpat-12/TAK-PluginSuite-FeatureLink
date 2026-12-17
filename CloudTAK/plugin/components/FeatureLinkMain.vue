@@ -31,7 +31,7 @@
         </div>
 
         <div class='fl-body'>
-            <HomeTab v-if='tab === "home"' @open-account='showAccount = true' @go-pli='tab = "pli"' @open-send='showSend = true' />
+            <HomeTab v-if='tab === "home"' @open-account='showAccount = true' @go-pli='tab = "pli"' @open-send='showSend = true' @open-edits='showEdits = true' />
             <LayersTab v-else-if='tab === "layers"' @open-add-layer='showAddLayer = true' />
             <PliTab v-else />
         </div>
@@ -40,6 +40,7 @@
         <AccountView v-if='showAccount' @close='showAccount = false' />
         <AddLayerView v-if='showAddLayer' @close='showAddLayer = false' />
         <SendToLayerPicker v-if='showSend' @close='showSend = false' />
+        <SendEditsView v-if='showEdits' @close='showEdits = false' />
     </div>
 </template>
 
@@ -52,6 +53,7 @@ import PliTab from './tabs/PliTab.vue';
 import AccountView from './AccountView.vue';
 import AddLayerView from './AddLayerView.vue';
 import SendToLayerPicker from './SendToLayerPicker.vue';
+import SendEditsView from './SendEditsView.vue';
 import { authState, isAuthenticated, getUsername } from '../lib/arcgisAuth.ts';
 import { clearAllLayers } from '../lib/layerActions.ts';
 import { checkForSharedConfigsNow } from '../lib/importIngest.ts';
@@ -60,6 +62,7 @@ const tab = ref<'home' | 'layers' | 'pli'>('home');
 const showAccount = ref(false);
 const showAddLayer = ref(false);
 const showSend = ref(false);
+const showEdits = ref(false);
 const showSettingsMenu = ref(false);
 const checkingNow = ref(false);
 

@@ -19,6 +19,8 @@ import { getPluginApi } from './plugin-api.ts';
 import { store } from './store.ts';
 import { resolveColor, resolveIconsetPath, resolveLabel, buildRemarks, resolveShapeStyle } from './displayConfig.ts';
 import type { DisplayConfig, DownloadedFeature, ShapeStyle } from './types.ts';
+import { recordFeatureOrigins, forgetLayerOrigins } from './featureOrigins.ts';
+import type { FeatureOrigin } from './featureOrigins.ts';
 
 let _normalize: ((f: unknown) => Promise<unknown>) | null = null;
 let _mapStore: { worker: { db: {
@@ -134,6 +136,7 @@ export async function syncLayerMarkers(
 ): Promise<void> {
     const previous = store.layerMarkerUids[layerUrl] ?? [];
     const nextUids: string[] = [];
+    const origins: FeatureOrigin[] = [];
 
     for (const f of features) {
         const uid = markerUid(layerUrl, f.uid);
@@ -164,7 +167,20 @@ export async function syncLayerMarkers(
         }
 
         await upsertFeature(uid, f.lat, f.lon, label, f.cotType, color, remarks, iconsetPath);
+
+        // What was placed, and which row it came from — so an operator's edit to this marker can be
+        // detected and written back to the same row (T-608). Only rows with an ObjectID qualify.
+        if (typeof f.objectId === 'number' && f.objectIdField) {
+            origins.push({
+                markerUid: uid, layerUrl, objectId: f.objectId, objectIdField: f.objectIdField,
+                lat: f.lat, lon: f.lon, callsign: label,
+                // The callsign is written back only when the map label IS that attribute; a label
+                // built from another field by the display config must not overwrite the callsign.
+                callsignField: f.callsignField && label === f.callsign ? f.callsignField : undefined,
+            });
+        }
     }
+    recordFeatureOrigins(layerUrl, origins);
 
     // Set, not Array.includes — the nested scan was O(n²): 10,000 features meant 100 million
     // string comparisons on the main thread (§10.1).
@@ -176,6 +192,7 @@ export async function syncLayerMarkers(
 }
 
 export async function removeLayerMarkers(layerUrl: string): Promise<void> {
+    forgetLayerOrigins(layerUrl);
     const uids = store.layerMarkerUids[layerUrl] ?? [];
     for (const uid of uids) await removeMarker(uid);
     delete store.layerMarkerUids[layerUrl];
@@ -388,6 +405,18 @@ export interface CotMarker { uid: string; callsign: string; lat: number; lon: nu
 // public MapLibre queryRenderedFeatures() — viewport-limited to on-screen features; a manual
 // paste-a-UID field covers anything off-screen. Skips this plugin's own markers.
 export function listCotMarkers(): CotMarker[] {
+    return queryRenderedPoints(false);
+}
+
+/**
+ * This plugin's own downloaded markers as they are on the map NOW — after any move or rename the
+ * operator made in CloudTAK. Viewport-limited like listCotMarkers. Used by "send edits back" (T-608).
+ */
+export function listOwnRenderedMarkers(): CotMarker[] {
+    return queryRenderedPoints(true).filter(m => m.uid.startsWith('fl-') && !m.uid.startsWith(PLI_HISTORY_UID_PREFIX));
+}
+
+function queryRenderedPoints(includeOwn: boolean): CotMarker[] {
     const api = getPluginApi();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const map = (api as any)?.map;
@@ -402,7 +431,7 @@ export function listCotMarkers(): CotMarker[] {
         const uid = String(ff?.id ?? ff?.properties?.uid ?? ff?.properties?.id ?? '');
         const callsign = String(ff?.properties?.callsign ?? ff?.properties?.name ?? '');
         const coords: unknown = ff?.geometry?.coordinates;
-        if (!uid || !callsign || uid.startsWith('fl-') || seen.has(uid) || !Array.isArray(coords)) continue;
+        if (!uid || !callsign || (!includeOwn && uid.startsWith('fl-')) || seen.has(uid) || !Array.isArray(coords)) continue;
         const lon: unknown = coords[0], lat: unknown = coords[1];
         if (typeof lon !== 'number' || typeof lat !== 'number' || !Number.isFinite(lon) || !Number.isFinite(lat)) continue;
         seen.add(uid);

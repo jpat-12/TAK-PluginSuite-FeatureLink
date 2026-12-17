@@ -12,6 +12,7 @@ import { isAuthenticated } from './arcgisAuth.ts';
 import { setPliLayerUrl } from './store.ts';
 import { layerQueryUrl } from './arcgisUrl.ts';
 import type { OperationalPayload } from './types.ts';
+import { freqToSeconds } from './types.ts';
 
 export interface ImportResult { ok: boolean; message: string }
 
@@ -96,10 +97,11 @@ export async function applyConfigText(text: string, source: ImportSource = 'manu
                     : 'Could not load that layer — sign in to ArcGIS if it is a private layer.',
             };
         }
-        if (displayConfig.freq) {
-            layer.recurrenceInterval = displayConfig.freq.iv;
-            layer.recurrenceUnit = displayConfig.freq.u;
-        }
+        // The config's interval is only the starting value for a newly added layer (an existing
+        // layer keeps the operator's own choice). Clamped and converted to seconds: a raw
+        // {iv: 1, u: 's'} used to install a one-second refresh loop (T-613).
+        if (displayConfig.freq) layer.recurrenceInterval = freqToSeconds(displayConfig.freq.iv, displayConfig.freq.u);
+        layer.recurrenceUnit = 's';
         // LayerShareHelper.java's Mode-2 share JSON parses through here (parseDisplayConfig's
         // passthrough branch) and carries a "private" flag this DisplayConfig type doesn't
         // declare but the raw JSON still has — route to the matching on-device section rather
