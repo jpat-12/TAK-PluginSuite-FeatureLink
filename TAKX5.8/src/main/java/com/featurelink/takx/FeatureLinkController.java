@@ -4,6 +4,7 @@ import com.featurelink.takx.arcgis.ArcGISAuthManager;
 import com.featurelink.takx.arcgis.UrlUtil;
 import com.featurelink.takx.arcgis.ArcGISLayer;
 import com.featurelink.takx.arcgis.ArcGISRestClient;
+import com.featurelink.takx.arcgis.TokenHostPolicy;
 import com.featurelink.takx.config.DisplayConfig;
 import com.featurelink.takx.config.LayerShareHelper;
 import com.featurelink.takx.config.QrHelper;
@@ -63,6 +64,20 @@ public final class FeatureLinkController {
         ArcGISLayer choose(String prompt, List<ArcGISLayer> candidates);
     }
 
+    /**
+     * Lets the UI ask the operator whether the ArcGIS token may be sent to a host that is not the
+     * portal they signed in to. Blocking; called from the background thread. Returning false (or
+     * having no approver at all) keeps the token off that host.
+     */
+    public interface HostApprover {
+        /**
+         * @param host       the host that would receive the token
+         * @param portalHost the host of the portal the operator is signed in to
+         * @param purpose    short description of what the request is for (layer name, "PLI")
+         */
+        boolean approveTokenHost(String host, String portalHost, String purpose);
+    }
+
     private final SettingsStore store;
     private final ArcGISAuthManager auth;
     private final ArcGISRestClient rest;
@@ -89,12 +104,58 @@ public final class FeatureLinkController {
     private ScheduledFuture<?> recurrenceTask;
     private ScheduledFuture<?> pliTask;
     private volatile String lastPliStatus = "PLI not sent yet";
+    private volatile HostApprover hostApprover;
+    /** Hosts the operator declined this session, so a refresh timer does not re-ask every tick. */
+    private final Set<String> declinedTokenHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public FeatureLinkController(SettingsStore store, ArcGISAuthManager auth, ArcGISRestClient rest, MapBridge map) {
         this.store = store;
         this.auth = auth;
         this.rest = rest;
         this.map = map;
+        // Every token-bearing REST call checks the target host against the signed-in portal and
+        // the operator's approvals; a config cannot point the token anywhere else.
+        rest.setTokenGate(auth::holdsCredentialsFor);
+    }
+
+    /** Installs the UI's token-host prompt. Without one, untrusted hosts never get the token. */
+    public void setHostApprover(HostApprover approver) {
+        this.hostApprover = approver;
+    }
+
+    /**
+     * Before the token is needed for {@code url}: if its host is neither the signed-in portal nor
+     * already approved, ask the operator once (per host, per session) and remember a yes.
+     */
+    private void askForTokenHostIfNeeded(String url, String purpose) {
+        // One atomic read: the portal returned is the session the prompt is about. The prompt
+        // blocks on the operator, so the auth lock is not held across it; approveTokenHost()
+        // re-checks that the same session is still live before recording a yes.
+        String portal = auth.portalNeedingApprovalFor(url);
+        if (portal == null) return;
+        String host = TokenHostPolicy.tokenHostOf(url);
+        if (host == null || declinedTokenHosts.contains(host)) return;
+        HostApprover approver = hostApprover;
+        boolean approved = false;
+        if (approver != null) {
+            try {
+                approved = approver.approveTokenHost(host,
+                        String.valueOf(TokenHostPolicy.hostOf(portal)), purpose);
+            } catch (Exception e) {
+                Log.w(TAG, "Token host prompt failed", e);
+            }
+        }
+        if (approved) {
+            if (auth.approveTokenHost(url, portal)) {
+                Log.i(TAG, "Operator approved sending the ArcGIS token to " + host);
+            } else {
+                Log.i(TAG, "Sign-in changed while the prompt was open; approval for " + host
+                        + " not recorded");
+            }
+        } else {
+            declinedTokenHosts.add(host);
+            status("Your ArcGIS sign-in will not be sent to " + host);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -297,6 +358,7 @@ public final class FeatureLinkController {
     private void downloadLayerNow(ArcGISLayer layer) {
         String token = null;
         if ("private".equals(layer.type)) {
+            askForTokenHostIfNeeded(layer.url, layer.name);
             token = auth.getToken();
             if (token == null) {
                 status("Sign in to ArcGIS to download " + layer.name);
@@ -562,15 +624,21 @@ public final class FeatureLinkController {
             case QrHelper.TYPE_PLI_CONFIG: {
                 // Credentials in a QR are never stored; the portal is pre-filled for sign-in.
                 String portal = o.optString(QrHelper.PORTAL, "");
-                if (!portal.isEmpty()) {
-                    synchronized (store) {
-                        store.auth().portalUrl = portal;
-                    }
-                    store.saveAuth();
+                boolean portalRefused = false;
+                // Never repoint the portal under a live session: the refresh token is sent to
+                // whatever portal is configured, so a config could otherwise collect it. The
+                // check and the write are one atomic call so a sign-in cannot land in between.
+                if (!portal.isEmpty() && !auth.setPortalUrlUnlessSignedInElsewhere(portal)) {
+                    portalRefused = true;
+                    portal = "";
                 }
                 if (QrHelper.TYPE_PLI_CONFIG.equals(type) && !url.isEmpty()) setPliLayerUrlNow(url);
-                status(auth.isAuthenticated() ? "Portal and PLI settings applied"
-                        : "Portal set to " + portal + ". Open Account to sign in.");
+                if (portalRefused) {
+                    status("This config is for a different ArcGIS portal. Sign out first to switch portals.");
+                } else {
+                    status(auth.isAuthenticated() ? "Portal and PLI settings applied"
+                            : "Portal set to " + portal + ". Open Account to sign in.");
+                }
                 fireChanged();
                 break;
             }
@@ -676,6 +744,10 @@ public final class FeatureLinkController {
             store.pli().layerUrl = trimmed;
         }
         store.save();
+        // askForTokenHostIfNeeded() does nothing when signed out (needsHostApproval is false).
+        if (url != null && !url.trim().isEmpty()) {
+            askForTokenHostIfNeeded(url.trim(), "PLI (your position reports)");
+        }
     }
 
     public void setPliAutoSend(boolean enabled) {
@@ -821,8 +893,10 @@ public final class FeatureLinkController {
     private ArcGISLayer fetchLayerInfoWithToken(String url) {
         ArcGISLayer layer = rest.fetchLayerInfo(url);
         if (layer == null && auth.isAuthenticated()) {
-            // Private layers reject anonymous metadata requests; retry with the token.
-            String token = auth.getToken();
+            // Private layers reject anonymous metadata requests; retry with the token — but only
+            // to the signed-in portal or a host the operator approves by name.
+            askForTokenHostIfNeeded(url, "add layer");
+            String token = auth.holdsCredentialsFor(url) ? auth.getToken() : null;
             if (token != null) {
                 try {
                     JSONObject json = rest.fetchJson(ensureLayerUrl(url), token);

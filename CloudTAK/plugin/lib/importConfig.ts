@@ -63,7 +63,28 @@ function parseOperationalPayload(text: string): OperationalPayload | null {
     return null;
 }
 
-export async function applyConfigText(text: string, source: ImportSource = 'manual'): Promise<ImportResult> {
+/**
+ * Asks the operator to confirm a change that redirects their own position reports. Replaceable
+ * for tests; defaults to the browser's confirm dialog. Returning false leaves the PLI layer as is.
+ */
+export type PliConfirm = (url: string) => boolean | Promise<boolean>;
+
+function defaultPliConfirm(url: string): boolean {
+    if (typeof globalThis.confirm !== 'function') return false;
+    return globalThis.confirm(
+        'This config changes your PLI layer — where your own position reports are sent — to:\n\n'
+        + `    ${url}\n\n`
+        + 'Only accept this if you know who issued it.\n\nChange your PLI layer?');
+}
+
+export interface ApplyOptions {
+    /** Confirmation for a PLI repoint. Only consulted for a manual import. */
+    confirmPli?: PliConfirm;
+}
+
+export async function applyConfigText(
+    text: string, source: ImportSource = 'manual', options: ApplyOptions = {},
+): Promise<ImportResult> {
     const trimmed = text.trim();
     if (!trimmed) return { ok: false, message: 'Nothing to import' };
 
@@ -76,13 +97,23 @@ export async function applyConfigText(text: string, source: ImportSource = 'manu
         // Checked BEFORE the config is written: storing styling for a layer we then refuse to add
         // would leave an orphan config that silently reappears if the layer is ever re-added.
         if (blockedByRemoval(url, source)) return { ok: false, message: REMOVED_MESSAGE };
-        store.displayConfigs[url] = displayConfig;
 
         const existing = findLayer(url);
         if (existing) {
+            // A package that arrived in the background must not silently restyle a layer the
+            // operator already has — its icons, labels and popups would change with no prompt.
+            // Re-importing it by hand (Add Layer → Import Config) applies it.
+            if (source === 'auto' && store.displayConfigs[url]) {
+                return {
+                    ok: false,
+                    message: `Not changing the styling of "${existing.name}" automatically — import this config by hand to apply it.`,
+                };
+            }
+            store.displayConfigs[url] = displayConfig;
             void downloadLayerReporting(existing);
             return { ok: true, message: `Styling applied to existing layer: ${existing.name}` };
         }
+        store.displayConfigs[url] = displayConfig;
 
         // A shared config routinely points at a PRIVATE layer — the sender and the recipient are
         // often the same ArcGIS account on two devices. Without a token this returned "Token
@@ -119,6 +150,19 @@ export async function applyConfigText(text: string, source: ImportSource = 'manu
     const payload = parseOperationalPayload(trimmed);
     if (payload) {
         if (payload.type === 'pli_endpoint') {
+            // Repointing PLI changes where the operator's own position is sent. It is never done by
+            // the background poll, and a manual import asks first, naming the destination.
+            if (source === 'auto') {
+                return {
+                    ok: false,
+                    message: `A shared config wants to change your PLI layer to ${payload.url} — `
+                        + 'not applied automatically. Import it by hand to review and accept it.',
+                };
+            }
+            const confirm = options.confirmPli ?? defaultPliConfirm;
+            if (!(await confirm(payload.url))) {
+                return { ok: false, message: 'PLI layer not changed.' };
+            }
             setPliLayerUrl(payload.url);
             return { ok: true, message: `PLI layer set: ${payload.url}` };
         }

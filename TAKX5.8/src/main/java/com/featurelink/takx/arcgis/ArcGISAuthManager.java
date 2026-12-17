@@ -84,7 +84,66 @@ public class ArcGISAuthManager {
         SettingsStore.AuthState auth = store.auth();
         auth.username = null;
         auth.refreshToken = null;
+        auth.approvedTokenHosts.clear();
         store.saveAuth();
+    }
+
+    /**
+     * True when the access token may be attached to a request for {@code url}: the signed-in
+     * portal's host, the arcgis.com family when signed in to ArcGIS Online, or a host the operator
+     * approved by name. See {@link TokenHostPolicy}.
+     */
+    public synchronized boolean holdsCredentialsFor(String url) {
+        return TokenHostPolicy.allows(url, getPortalUrl(), store.auth().approvedTokenHosts);
+    }
+
+    /**
+     * True when {@code url} is an https URL whose host would need the operator's explicit
+     * approval before the token is sent there. False for trusted or already-approved hosts and
+     * for URLs that can never receive a token (http, user-info).
+     */
+    public synchronized boolean needsHostApproval(String url) {
+        return isAuthenticated() && TokenHostPolicy.tokenHostOf(url) != null
+                && !holdsCredentialsFor(url);
+    }
+
+    /**
+     * The signed-in portal URL when {@code url}'s host needs the operator's approval, else null.
+     * One atomic read, so the prompt names the portal the decision was made against.
+     */
+    public synchronized String portalNeedingApprovalFor(String url) {
+        return needsHostApproval(url) ? getPortalUrl() : null;
+    }
+
+    /**
+     * Records the operator's approval to send the token to {@code url}'s host, but only if the
+     * session the prompt was shown for is still the live one: still signed in to
+     * {@code promptedPortal} and the host still unapproved. A sign-out (which clears approvals)
+     * or portal switch while the prompt was open therefore cannot carry the approval over.
+     *
+     * @return true when the approval was recorded
+     */
+    public synchronized boolean approveTokenHost(String url, String promptedPortal) {
+        String host = TokenHostPolicy.tokenHostOf(url);
+        if (host == null || !needsHostApproval(url) || !getPortalUrl().equals(promptedPortal)) {
+            return false;
+        }
+        store.auth().approvedTokenHosts.add(host);
+        store.saveAuth();
+        return true;
+    }
+
+    /**
+     * Sets the portal to {@code portal} unless a session for a different portal is live (its
+     * refresh token must never be sent to another portal). Atomic with sign-in and sign-out.
+     *
+     * @return false when refused because a different portal is signed in
+     */
+    public synchronized boolean setPortalUrlUnlessSignedInElsewhere(String portal) {
+        if (isAuthenticated() && !portal.equals(getPortalUrl())) return false;
+        store.auth().portalUrl = portal;
+        store.saveAuth();
+        return true;
     }
 
     private void apply(OAuthHelper.OAuthTokens tokens) {

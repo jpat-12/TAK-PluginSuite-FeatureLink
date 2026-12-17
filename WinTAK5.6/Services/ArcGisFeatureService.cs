@@ -102,7 +102,13 @@ namespace FeatureLink.Services
         private static HttpClient CreateClient(HttpMessageHandler handler)
         {
             ArcGisHttp.EnsureTlsConfigured();
-            var client = handler == null ? new HttpClient() : new HttpClient(handler);
+            // Redirects are not followed. .NET Framework re-sends custom headers — including
+            // X-Esri-Authorization — to wherever a 3xx points, and that target never passed
+            // UrlGuard (it could be http://, a private address, or another host entirely). ArcGIS
+            // REST endpoints answer directly; a redirect now surfaces as an HTTP 3xx error.
+            var client = handler == null
+                ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+                : new HttpClient(handler);
             client.Timeout = TimeSpan.FromSeconds(30);
             return client;
         }

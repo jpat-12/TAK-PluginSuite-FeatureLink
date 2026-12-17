@@ -97,7 +97,32 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         statusLabel.setFont(statusLabel.getFont().deriveFont(Font.PLAIN, statusLabel.getFont().getSize2D() - 1f));
         add(statusLabel, BorderLayout.SOUTH);
 
+        controller.setHostApprover(this::approveTokenHost);
         refresh();
+    }
+
+    /**
+     * Asks before the operator's ArcGIS sign-in is sent to a host other than the portal they
+     * signed in to. Called from the controller's background thread; No is the default.
+     */
+    private boolean approveTokenHost(String host, String portalHost, String purpose) {
+        java.util.concurrent.atomic.AtomicBoolean ok = new java.util.concurrent.atomic.AtomicBoolean(false);
+        String msg = "\"" + purpose + "\" is hosted on:\n    " + host + "\n\n"
+                + "That is not the ArcGIS portal you signed in to (" + portalHost + ").\n\n"
+                + "Allowing this sends your ArcGIS sign-in token to " + host + " with every request\n"
+                + "for this and any other layer on that host. Only allow it if you trust " + host + ".\n\n"
+                + "Send your ArcGIS sign-in to " + host + "?";
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                Object[] options = {"Send sign-in", "Don't send"};
+                int choice = JOptionPane.showOptionDialog(this, msg, "Send ArcGIS sign-in to another host?",
+                        JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
+                ok.set(choice == 0);
+            });
+        } catch (Exception e) {
+            return false;
+        }
+        return ok.get();
     }
 
     // -------------------------------------------------------------------------

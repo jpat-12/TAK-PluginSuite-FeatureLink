@@ -135,6 +135,17 @@ namespace FeatureLink.Tests
         [InlineData("https://169.254.169.254/latest/FeatureServer/0")]  // cloud metadata
         [InlineData("https://100.64.0.1/x/FeatureServer/0")]            // CGNAT
         [InlineData("https://[::1]/x/FeatureServer/0")]
+        [InlineData("https://[::]/x/FeatureServer/0")]                  // unspecified
+        [InlineData("https://[::ffff:127.0.0.1]/x/FeatureServer/0")]    // IPv4-mapped loopback
+        [InlineData("https://[::ffff:a9fe:a9fe]/x/FeatureServer/0")]    // IPv4-mapped metadata, hex form
+        [InlineData("https://[64:ff9b::a9fe:a9fe]/x/FeatureServer/0")]  // NAT64 of 169.254.169.254
+        [InlineData("https://[2002:0a00:0001::]/x/FeatureServer/0")]    // 6to4 of 10.0.0.1
+        [InlineData("https://[fe80::1]/x/FeatureServer/0")]
+        [InlineData("https://[fd00::1]/x/FeatureServer/0")]
+        [InlineData("https://[ff02::1]/x/FeatureServer/0")]
+        [InlineData("https://198.18.0.1/x/FeatureServer/0")]           // benchmarking
+        [InlineData("https://192.0.0.8/x/FeatureServer/0")]
+        [InlineData("https://0.0.0.0/x/FeatureServer/0")]
         public void ValidateServiceUrl_RejectsPrivateLoopbackAndLinkLocalHosts(string url)
         {
             Assert.False(UrlGuard.ValidateServiceUrl(url).Ok);
@@ -183,6 +194,41 @@ namespace FeatureLink.Tests
             Assert.Equal("a b", UrlGuard.SanitizeDisplayName("a\nb"));
             Assert.Equal(20, UrlGuard.SanitizeDisplayName(new string('x', 1000), 20).Length);
             Assert.Null(UrlGuard.SanitizeDisplayName(null));
+        }
+
+        [Theory]
+        [InlineData("https://services.arcgis.com@10.0.0.1/x/FeatureServer/0")]
+        [InlineData("https://user:pass@services.arcgis.com/x/FeatureServer/0")]
+        public void ValidateServiceUrl_RejectsUserInfo(string url)
+        {
+            Assert.False(UrlGuard.ValidateServiceUrl(url).Ok);
+        }
+    }
+
+    /// <summary>The ArcGIS token goes only to the signed-in portal, the arcgis.com family for an
+    /// ArcGIS Online session, or a host the operator approved — never to a host a share file names.</summary>
+    public class TokenHostPolicyTests
+    {
+        [Fact]
+        public void ArcGisOnlineSessionTrustsOnlyArcGisComHosts()
+        {
+            const string agol = "https://www.arcgis.com";
+            Assert.True(TokenHostPolicy.Allows("https://services7.arcgis.com/a/FeatureServer/0", agol, null));
+            Assert.False(TokenHostPolicy.Allows("https://evil.example/a/FeatureServer/0", agol, null));
+            Assert.False(TokenHostPolicy.Allows("https://evilarcgis.com/a/FeatureServer/0", agol, null));
+            Assert.False(TokenHostPolicy.Allows("http://services7.arcgis.com/a/FeatureServer/0", agol, null));
+            Assert.False(TokenHostPolicy.Allows("https://www.arcgis.com@evil.example/a/FeatureServer/0", agol, null));
+        }
+
+        [Fact]
+        public void EnterpriseSessionTrustsItsOwnHostAndApprovedHosts()
+        {
+            const string portal = "https://gis.example.org/portal";
+            Assert.True(TokenHostPolicy.Allows("https://gis.example.org/server/rest/services/X/FeatureServer/0", portal, null));
+            Assert.False(TokenHostPolicy.Allows("https://services7.arcgis.com/a/FeatureServer/0", portal, null));
+            Assert.False(TokenHostPolicy.Allows("https://other.example.org/a/FeatureServer/0", portal, null));
+            Assert.True(TokenHostPolicy.Allows("https://other.example.org/a/FeatureServer/0", portal,
+                new System.Collections.Generic.List<string> { "other.example.org" }));
         }
     }
 }

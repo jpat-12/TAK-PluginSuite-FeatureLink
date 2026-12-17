@@ -124,6 +124,7 @@
     <Compile Include="Services\ArcGisFeatureService.cs" />
     <Compile Include="Services\IconResolver.cs" />
     <Compile Include="Services\SettingsStore.cs" />
+    <Compile Include="Services\TokenHostPolicy.cs" />
     <Compile Include="ViewModels\FeatureLinkDockPane.cs" />
     <Compile Include="Views\Converters.cs" />
     <Compile Include="Views\FeatureLinkView.xaml.cs">

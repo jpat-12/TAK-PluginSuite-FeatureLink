@@ -41,6 +41,14 @@ namespace FeatureLink.Services
             public string TargetUrl { get; set; }
             public bool IsPrivate { get; set; }
             public bool HasDisplayConfig { get; set; }
+            /// <summary>Host that would receive the operator's ArcGIS sign-in token (private
+            /// layers only); null when no token would be sent.</summary>
+            public string TokenHost { get; set; }
+            /// <summary>Host of the portal the operator is signed in to, for comparison.</summary>
+            public string PortalHost { get; set; }
+            /// <summary>True when <see cref="TokenHost"/> is the signed-in portal (or the
+            /// arcgis.com family for an ArcGIS Online session).</summary>
+            public bool TokenHostIsPortal { get; set; }
         }
 
         /// <summary>
@@ -53,8 +61,9 @@ namespace FeatureLink.Services
         /// the URL is the part that actually carries risk and the part a peer controls.
         /// </summary>
         public static bool ConfirmShareImport(string sourceFileName, string layerName, string targetUrl,
-            bool isPrivate, bool hasDisplayConfig)
+            bool isPrivate, bool hasDisplayConfig, string portalUrl = null)
         {
+            string tokenHost = isPrivate ? TokenHostPolicy.TokenHostOf(targetUrl) : null;
             return ShareImportHandler(new ShareImportRequest
             {
                 SourceFileName = sourceFileName,
@@ -62,7 +71,28 @@ namespace FeatureLink.Services
                 TargetUrl = targetUrl,
                 IsPrivate = isPrivate,
                 HasDisplayConfig = hasDisplayConfig,
+                TokenHost = tokenHost,
+                PortalHost = TokenHostPolicy.HostOf(portalUrl),
+                TokenHostIsPortal = tokenHost != null && TokenHostPolicy.IsTrustedHost(tokenHost, portalUrl),
             });
+        }
+
+        /// <summary>The sharing/sign-in paragraph of the share prompt: says whether the operator's
+        /// ArcGIS token will be sent, and names the host that would receive it.</summary>
+        public static string DescribeTokenUse(ShareImportRequest request)
+        {
+            if (request == null || !request.IsPrivate)
+                return "Sharing: public — your ArcGIS sign-in is not sent.";
+            if (request.TokenHost == null)
+                return "Sharing: private — but this URL is not https, so your ArcGIS sign-in will NOT be sent "
+                    + "and the layer will probably fail to load.";
+            if (request.TokenHostIsPortal)
+                return "Sharing: private — accepting will send your ArcGIS sign-in token to "
+                    + request.TokenHost + " (your signed-in portal) each time this layer syncs.";
+            return "WARNING — Sharing: private. Accepting will send your ArcGIS sign-in token to "
+                + request.TokenHost + " each time this layer syncs. That is NOT the ArcGIS portal you "
+                + "signed in to (" + (request.PortalHost ?? "unknown") + "). Whoever runs "
+                + request.TokenHost + " could use your sign-in to act as you in ArcGIS.";
         }
 
         private static bool DefaultConfirm(string message, string caption)
@@ -84,10 +114,12 @@ namespace FeatureLink.Services
                 + "Layer name:\n    " + (request.LayerName ?? "(none supplied)") + "\n\n"
                 + "Accepting will contact this URL and add its features to your map:\n    "
                 + (request.TargetUrl ?? "(none)") + "\n\n"
-                + "Sharing: " + (request.IsPrivate ? "private (requires your ArcGIS sign-in)" : "public")
+                + DescribeTokenUse(request)
                 + "\nDisplay styling included: " + (request.HasDisplayConfig ? "yes" : "no") + "\n\n"
                 + "Only accept this if you recognise the sender and the URL above.\n\n"
-                + "Add this layer?";
+                + (request.IsPrivate && request.TokenHost != null
+                    ? "Add this layer and send your ArcGIS sign-in to " + request.TokenHost + "?"
+                    : "Add this layer?");
 
             // MessageBoxResult.No is the default button so a distracted Enter/space press declines
             // rather than accepts.

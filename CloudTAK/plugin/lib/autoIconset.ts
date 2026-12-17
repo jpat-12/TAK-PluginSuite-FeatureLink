@@ -279,7 +279,9 @@ function isPlausiblePng(base64: string): boolean {
 // deterministic UID is worse than none, because every other platform resolves {uid}/{group}/{file}
 // against it and gets a 404 (§10.3). Failures are collected and reported rather than aborting
 // mid-set on the first one.
-async function registerIconset(uid: string, group: string, icons: IconToUpload[], token: string): Promise<{ uploaded: number; failed: string[] }> {
+async function registerIconset(
+    uid: string, group: string, icons: IconToUpload[], token: string, replaceExisting = true,
+): Promise<{ uploaded: number; failed: string[] }> {
     // The body must satisfy CloudTAK's TypeBox schema at api/routes/icons.ts's POST /iconset.
     // Every field below was rejected with a bare HTTP 400 in production until it matched:
     //
@@ -314,6 +316,14 @@ async function registerIconset(uid: string, group: string, icons: IconToUpload[]
     // Delete failure is NOT fatal: the set may belong to another operator, or be server-scoped and
     // beyond a plugin's rights. In that case we fall through, let the create fail, confirm the set
     // still exists, and upload into it — a stale-but-present set beats no icons at all.
+    // `replaceExisting` is false when the UID came from an imported config rather than from our
+    // own hash of this layer. Such a UID can name ANY iconset on the server, so an existing set
+    // under it is used as-is: never deleted, never uploaded into.
+    if (!replaceExisting && await iconsetExists(uid, token)) {
+        console.debug('[featurelink] iconset', uid, 'named by an imported config already exists — using it unchanged');
+        return { uploaded: icons.length, failed: [] };
+    }
+
     if (await iconsetExists(uid, token)) {
         const deleted = await apiDelete(`/api/iconset/${encodeURIComponent(uid)}`, token);
         console.debug('[featurelink] iconset', uid, deleted
@@ -478,7 +488,11 @@ export async function generateAutoIconset(
     let singleIconPath: string | null = null;
 
     if (entries.length) {
-        uid = uidOverride ?? await uidFor(canonicalUrl, iconField);
+        const derivedUid = await uidFor(canonicalUrl, iconField);
+        uid = uidOverride ?? derivedUid;
+        // Only a set under the UID this layer itself hashes to may be rebuilt; any other UID came
+        // from an imported config and may belong to someone else.
+        const ownsUid = uid === derivedUid;
         // §5.1: the 60-char cap is applied ONCE, to the base, BEFORE the " Icons" suffix, and never
         // again — re-applying it after the suffix is the confirmed TAK Portal double-truncation bug
         // that breaks {uid}/{group}/{file} string identity for names over 54 chars (C-39).
@@ -516,7 +530,7 @@ export async function generateAutoIconset(
                 // layer too, and presented as "no symbology at all" rather than "no icons". ATAK
                 // degrades here (AutoIconset.java:374); now so do we.
                 try {
-                    const { uploaded, failed } = await registerIconset(uid, group, icons, cloudtakToken);
+                    const { uploaded, failed } = await registerIconset(uid, group, icons, cloudtakToken, ownsUid);
                     iconCount = uploaded;
                     if (failed.length) warnings.push(`${failed.length} of ${icons.length} icons failed to upload: ${failed[0]}`);
                 } catch (e) {

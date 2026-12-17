@@ -79,10 +79,11 @@ namespace FeatureLink.Services
             _portalUrl = NormalizePortal(portalUrl);
 
             var (codeVerifier, codeChallenge) = GeneratePkce();
+            string state = GenerateState();
             int port = FindAvailableLoopbackPort();
             string redirectUri = $"http://localhost:{port}/callback/";
 
-            string authUrl = BuildAuthUrl(_portalUrl, ClientId, codeChallenge, redirectUri);
+            string authUrl = BuildAuthUrl(_portalUrl, ClientId, codeChallenge, redirectUri, state);
 
             using (var listener = new HttpListener())
             {
@@ -91,19 +92,38 @@ namespace FeatureLink.Services
 
                 Process.Start(new ProcessStartInfo(authUrl) { UseShellExecute = true });
 
-                var contextTask = listener.GetContextAsync();
-                var completed = await Task.WhenAny(contextTask, Task.Delay(SignInTimeout, cancellationToken))
-                    .ConfigureAwait(false);
-                if (completed != contextTask)
-                    throw new TimeoutException("Sign-in timed out waiting for the browser redirect.");
+                var deadline = Task.Delay(SignInTimeout, cancellationToken);
+                string code = null, error = null, errorDescription = null;
+                while (true)
+                {
+                    var contextTask = listener.GetContextAsync();
+                    var completed = await Task.WhenAny(contextTask, deadline).ConfigureAwait(false);
+                    if (completed != contextTask)
+                    {
+                        listener.Stop();
+                        cancellationToken.ThrowIfCancellationRequested();
+                        throw new TimeoutException("Sign-in timed out waiting for the browser redirect.");
+                    }
 
-                var context = await contextTask.ConfigureAwait(false);
-                var query = context.Request.QueryString;
-                string code = query["code"];
-                string error = query["error"];
-                string errorDescription = query["error_description"];
+                    var context = await contextTask.ConfigureAwait(false);
+                    var query = context.Request.QueryString;
 
-                WriteCallbackResponse(context.Response, error == null);
+                    // Any local process or web page can reach this port. Only the redirect that
+                    // carries the state this sign-in generated may finish it; anything else is
+                    // answered 400 and the listener keeps waiting for the real one.
+                    if (!FixedTimeEquals(state, query["state"]))
+                    {
+                        context.Response.StatusCode = 400;
+                        WriteCallbackResponse(context.Response, false);
+                        continue;
+                    }
+
+                    code = query["code"];
+                    error = query["error"];
+                    errorDescription = query["error_description"];
+                    WriteCallbackResponse(context.Response, error == null);
+                    break;
+                }
                 listener.Stop();
 
                 if (error != null)
@@ -188,7 +208,28 @@ namespace FeatureLink.Services
         private static string Base64UrlEncode(byte[] bytes) =>
             Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-        private static string BuildAuthUrl(string portalUrl, string clientId, string codeChallenge, string redirectUri)
+        /// <summary>A fresh OAuth <c>state</c> value: 32 random bytes, base64url.</summary>
+        private static string GenerateState()
+        {
+            var bytes = new byte[32];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(bytes);
+            return Base64UrlEncode(bytes);
+        }
+
+        /// <summary>Constant-time string comparison; false when either side is null or empty.</summary>
+        private static bool FixedTimeEquals(string expected, string actual)
+        {
+            if (string.IsNullOrEmpty(expected) || actual == null) return false;
+            byte[] a = Encoding.UTF8.GetBytes(expected);
+            byte[] b = Encoding.UTF8.GetBytes(actual);
+            int diff = a.Length ^ b.Length;
+            for (int i = 0; i < a.Length && i < b.Length; i++) diff |= a[i] ^ b[i];
+            return diff == 0;
+        }
+
+        private static string BuildAuthUrl(string portalUrl, string clientId, string codeChallenge,
+            string redirectUri, string state)
         {
             return NormalizePortal(portalUrl)
                 + "/sharing/rest/oauth2/authorize"
@@ -196,7 +237,8 @@ namespace FeatureLink.Services
                 + "&response_type=code"
                 + "&redirect_uri=" + Uri.EscapeDataString(redirectUri)
                 + "&code_challenge=" + Uri.EscapeDataString(codeChallenge)
-                + "&code_challenge_method=S256";
+                + "&code_challenge_method=S256"
+                + "&state=" + Uri.EscapeDataString(state);
         }
 
         private static async Task<OAuthTokens> ExchangeCodeAsync(string portalUrl, string clientId,

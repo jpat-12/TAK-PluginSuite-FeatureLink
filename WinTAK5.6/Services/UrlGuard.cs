@@ -52,6 +52,16 @@ namespace FeatureLink.Services
             if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
                 return Result.Deny($"Only https:// URLs are accepted (got \"{uri.Scheme}\").");
 
+            // "https://services.arcgis.com@10.0.0.1/..." reads as an ArcGIS host but connects to
+            // the part after the '@'. No ArcGIS URL carries user-info, so refuse it outright.
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+                return Result.Deny("URLs with a user name or password before the host are not accepted.");
+
+            if (string.IsNullOrEmpty(uri.DnsSafeHost)
+                || uri.HostNameType == UriHostNameType.Basic
+                || uri.HostNameType == UriHostNameType.Unknown)
+                return Result.Deny("The URL has no usable host name.");
+
             if (uri.IsDefaultPort == false && uri.Port != 443 && !IsPlausiblePort(uri.Port))
                 return Result.Deny($"Port {uri.Port} is not accepted.");
 
@@ -79,13 +89,16 @@ namespace FeatureLink.Services
         {
             IPAddress[] addresses;
             IPAddress literal;
-            if (IPAddress.TryParse(uri.Host, out literal))
+            // DnsSafeHost, not Host: for an IPv6 literal Host keeps the brackets ("[::1]"), and
+            // the literal must be recognised as an address rather than sent to DNS.
+            string host = uri.DnsSafeHost;
+            if (IPAddress.TryParse(host, out literal))
             {
                 addresses = new[] { literal };
             }
             else
             {
-                try { addresses = Dns.GetHostAddresses(uri.Host); }
+                try { addresses = Dns.GetHostAddresses(host); }
                 catch { return false; }
             }
 
@@ -107,16 +120,35 @@ namespace FeatureLink.Services
                 if (b[0] == 192 && b[1] == 168) return true;                   // 192.168/16
                 if (b[0] == 169 && b[1] == 254) return true;                   // link-local + metadata
                 if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true;     // CGNAT 100.64/10
+                if (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2)) return true; // 192.0.0/24, TEST-NET-1
+                if (b[0] == 198 && (b[1] == 18 || b[1] == 19)) return true;    // 198.18/15 benchmarking
+                if (b[0] == 198 && b[1] == 51 && b[2] == 100) return true;     // TEST-NET-2
+                if (b[0] == 203 && b[1] == 0 && b[2] == 113) return true;      // TEST-NET-3
                 if (b[0] == 0 || b[0] >= 224) return true;                     // this-network, multicast, reserved
             }
             else if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
             {
-                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal) return true;
+                if (ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.IPv6None)) return true; // ::
+                if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast) return true;
                 var b = ip.GetAddressBytes();
                 if ((b[0] & 0xFE) == 0xFC) return true;                        // fc00::/7 unique-local
                 if (ip.IsIPv4MappedToIPv6) return IsPrivate(ip.MapToIPv4());
+                // IPv6 forms that carry an IPv4 address the network will route to: NAT64
+                // 64:ff9b::/96, 6to4 2002::/16 and the deprecated IPv4-compatible ::a.b.c.d.
+                if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && AllZero(b, 4, 8))
+                    return IsPrivate(new IPAddress(new[] { b[12], b[13], b[14], b[15] }));
+                if (b[0] == 0x20 && b[1] == 0x02)
+                    return IsPrivate(new IPAddress(new[] { b[2], b[3], b[4], b[5] }));
+                if (AllZero(b, 0, 12))
+                    return IsPrivate(new IPAddress(new[] { b[12], b[13], b[14], b[15] }));
             }
             return false;
+        }
+
+        private static bool AllZero(byte[] b, int start, int count)
+        {
+            for (int i = start; i < start + count; i++) if (b[i] != 0) return false;
+            return true;
         }
 
         /// <summary>Validates an iconset path before it is emitted as a <c>usericon</c> CoT

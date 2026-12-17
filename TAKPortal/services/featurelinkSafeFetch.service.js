@@ -102,17 +102,47 @@ function isBlockedAddress(ip) {
     return false;
   }
   if (v === 6) {
-    const lower = ip.toLowerCase().split("%")[0];
-    if (lower === "::" || lower === "::1") return true;
-    if (lower.startsWith("fe80") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb")) return true; // link-local
-    if (/^f[cd]/.test(lower)) return true; // unique local
-    if (lower.startsWith("ff")) return true; // multicast
-    // IPv4-mapped/compatible — re-check the embedded v4 address.
-    const m = lower.match(/(?:^::ffff:|^::)((?:\d{1,3}\.){3}\d{1,3})$/);
-    if (m) return isBlockedAddress(m[1]);
+    const h = expandIPv6(ip.toLowerCase().split("%")[0]);
+    if (!h) return true; // unparseable — refuse rather than guess
+    const allZero = (from, to) => h.slice(from, to).every((x) => x === 0);
+    const v4 = (hi, lo) => `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+    if (allZero(0, 8)) return true; // :: unspecified
+    if (allZero(0, 7) && h[7] === 1) return true; // ::1 loopback
+    if ((h[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((h[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local (deprecated)
+    if ((h[0] & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
+    if ((h[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    if (h[0] === 0x2001 && h[1] === 0x0db8) return true; // documentation
+    // Forms that embed an IPv4 address the network will actually route to — re-check that address.
+    // Node prints IPv4-mapped literals in hex ("::ffff:7f00:1"), so the dotted form alone is not enough.
+    if (allZero(0, 5) && h[5] === 0xffff) return isBlockedAddress(v4(h[6], h[7])); // ::ffff:0:0/96 mapped
+    if (allZero(0, 6)) return isBlockedAddress(v4(h[6], h[7])); // ::a.b.c.d compatible
+    if (h[0] === 0x0064 && h[1] === 0xff9b && allZero(2, 6)) return isBlockedAddress(v4(h[6], h[7])); // NAT64
+    if (h[0] === 0x2002) return isBlockedAddress(v4(h[1], h[2])); // 6to4
     return false;
   }
   return true; // not an IP at all
+}
+
+/** Expands an IPv6 literal (incl. "::" and a trailing dotted IPv4) to 8 hextets, or null. */
+function expandIPv6(addr) {
+  let a = String(addr || "");
+  const dotted = a.match(/^(.*:)((?:\d{1,3}\.){3}\d{1,3})$/);
+  if (dotted) {
+    const p = dotted[2].split(".").map(Number);
+    if (p.some((n) => n > 255)) return null;
+    a = `${dotted[1]}${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const halves = a.split("::");
+  if (halves.length > 2) return null;
+  const parse = (part) => (part ? part.split(":") : []);
+  const head = parse(halves[0]);
+  const tail = halves.length === 2 ? parse(halves[1]) : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 1 ? head.length !== 8 : fill < 1) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill("0"), ...tail];
+  const out = groups.map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return out.length === 8 && out.every((n) => Number.isInteger(n)) ? out : null;
 }
 
 /**
@@ -173,10 +203,18 @@ async function resolveAndVet(rawUrl, patterns) {
 
 /** One request to a pinned address, returning status/headers/body without following redirects. */
 function requestOnce({ url, address, timeoutMs, maxBytes, headers }) {
-  return new Promise((resolve, reject) => {
+  return new Promise((_resolve, _reject) => {
+    // `timeout` on the request is only an IDLE timer: a host that drips one byte every few seconds
+    // never trips it. This bounds the whole exchange, as the module header promises.
+    let req;
+    const hard = setTimeout(() => {
+      if (req) req.destroy(new BlockedRequestError("Blocked: the ArcGIS host did not respond in time."));
+    }, timeoutMs);
+    const resolve = (v) => { clearTimeout(hard); _resolve(v); };
+    const reject = (e) => { clearTimeout(hard); _reject(e); };
     const isHttps = url.protocol === "https:";
     const lib = isHttps ? https : http;
-    const req = lib.request(
+    req = lib.request(
       {
         // Connect to the vetted IP; carry the real hostname for Host and TLS SNI so certificate
         // validation still happens against the name, not the address.
@@ -252,14 +290,24 @@ async function safeFetchArcgisJson(
   }
 
   let target = rawUrl;
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const originOf = (u) => {
+    try { return new URL(u).origin; } catch (_) { return null; }
+  };
+  const tokenOrigin = originOf(rawUrl);
+  const deadline = Date.now() + timeoutMs;
 
   for (let hop = 0; hop <= REDIRECT_LIMIT; hop++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new BlockedRequestError("Blocked: the ArcGIS host did not respond in time.");
     const vetted = await resolver(target, patterns); // re-validated on EVERY hop
+    // The token is only ever sent to the origin it was given for. A redirect to another host, to
+    // another port, or from https down to http gets no Authorization header — even an allowlisted
+    // host must not be able to bounce the operator's token somewhere else.
+    const headers = token && originOf(target) === tokenOrigin ? { Authorization: `Bearer ${token}` } : {};
     const res = await requestOnce({
       url: vetted.url,
       address: vetted.address,
-      timeoutMs,
+      timeoutMs: remaining,
       maxBytes,
       headers,
     });
@@ -303,6 +351,7 @@ module.exports = {
   BlockedRequestError,
   // exported for tests
   isBlockedAddress,
+  expandIPv6,
   hostAllowed,
   allowedHostPatterns,
   resolveAndVet,

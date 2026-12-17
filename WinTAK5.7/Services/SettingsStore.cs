@@ -50,6 +50,10 @@ namespace FeatureLink.Services
             /// out of the next sign-in's auto-populated list, mirroring
             /// PREF_EXCLUDED_PRIVATE_URLS.</summary>
             public List<string> ExcludedPrivateLayerUrls { get; set; } = new List<string>();
+
+            /// <summary>Hosts outside the signed-in portal that the operator explicitly approved,
+            /// by name, to receive the ArcGIS token (see TokenHostPolicy).</summary>
+            public List<string> ApprovedTokenHosts { get; set; } = new List<string>();
         }
 
         public static FeatureLinkSettings Load()
@@ -86,6 +90,12 @@ namespace FeatureLink.Services
                 if (excludedEl != null)
                     settings.ExcludedPrivateLayerUrls = excludedEl.Elements("Url")
                         .Select(e => e.Value).ToList();
+
+                var approvedEl = root.Element("ApprovedTokenHosts");
+                if (approvedEl != null)
+                    settings.ApprovedTokenHosts = approvedEl.Elements("Host")
+                        .Select(e => (e.Value ?? string.Empty).Trim().ToLowerInvariant())
+                        .Where(h => h.Length > 0).Take(100).ToList();
             }
             catch
             {
@@ -106,7 +116,9 @@ namespace FeatureLink.Services
                 new XElement("SharedPrivateLayers", settings.SharedPrivateLayers.Select(l => l.ToXElement())),
                 settings.Pli.ToXElement(),
                 new XElement("ExcludedPrivateLayerUrls",
-                    settings.ExcludedPrivateLayerUrls.Select(u => new XElement("Url", u))));
+                    settings.ExcludedPrivateLayerUrls.Select(u => new XElement("Url", u))),
+                new XElement("ApprovedTokenHosts",
+                    (settings.ApprovedTokenHosts ?? new List<string>()).Select(h => new XElement("Host", h))));
 
             var doc = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
 

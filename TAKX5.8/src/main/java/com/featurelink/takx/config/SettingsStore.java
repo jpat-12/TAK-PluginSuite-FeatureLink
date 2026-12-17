@@ -43,6 +43,9 @@ public final class SettingsStore {
         public String clientId;
         public String username;
         public String refreshToken;
+        /** Hosts outside the signed-in portal that the operator explicitly allowed to receive
+         *  the ArcGIS token (lower-case). Cleared on sign-out. */
+        public final Set<String> approvedTokenHosts = new LinkedHashSet<>();
     }
 
     /** Mutable PLI fields; call {@link #save()} after changing them. */
@@ -103,6 +106,14 @@ public final class SettingsStore {
                 auth.clientId = optNullable(a, "clientId");
                 auth.username = optNullable(a, "username");
                 auth.refreshToken = optNullable(a, "refreshToken");
+                auth.approvedTokenHosts.clear();
+                JSONArray hosts = a.optJSONArray("approvedTokenHosts");
+                if (hosts != null) {
+                    for (int i = 0; i < hosts.length() && i < 100; i++) {
+                        String h = hosts.optString(i, "").trim().toLowerCase(java.util.Locale.ROOT);
+                        if (!h.isEmpty()) auth.approvedTokenHosts.add(h);
+                    }
+                }
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to load settings from " + dir, e);
@@ -135,7 +146,8 @@ public final class SettingsStore {
                     .put("portalUrl", nullable(auth.portalUrl))
                     .put("clientId", nullable(auth.clientId))
                     .put("username", nullable(auth.username))
-                    .put("refreshToken", nullable(auth.refreshToken));
+                    .put("refreshToken", nullable(auth.refreshToken))
+                    .put("approvedTokenHosts", new JSONArray(auth.approvedTokenHosts));
             writeAtomically(dir.resolve("auth.json"), a.toString(2), true);
         } catch (Exception e) {
             Log.e(TAG, "Failed to save sign-in state", e);
