@@ -32,6 +32,15 @@ const rateLimits = require("../services/featurelinkRateLimit.service");
 
 router.use(noStore);
 
+/**
+ * T-632: uploading, generating and deleting icon sets changes how layers display on every client,
+ * so it needs display-edit rights (admins only by default; see featurelinkAccess.service.js).
+ * Runs before multer so a refused upload never writes a byte to disk.
+ */
+function requireDisplayEditor(req, res, next) {
+  if (access.requireDisplayEditor(req, res)) next();
+}
+
 const UPLOAD_DIR = path.join(__dirname, "..", "data", "uploads");
 
 // Appendix D §2.3: the old limits were 25 MB x 200 files = 5 GB of disk per request, with no
@@ -132,6 +141,7 @@ function stripSetForNonAdmin(s) {
 router.post(
   "/",
   requireCsrf, // before multer: refuse the request before accepting any bytes
+  requireDisplayEditor,
   rateLimits.rateLimit("icons-upload", 10, 60_000),
   uploadIcons,
   async (req, res) => {
@@ -181,7 +191,7 @@ router.post(
  * size-capped inside featurelinkSafeFetch.service.js, and this route additionally caps how many
  * such fetches one user may have in flight and how often they may start one.
  */
-router.post("/from-arcgis", requireCsrf, rateLimits.rateLimit("from-arcgis", 12, 60_000), async (req, res) => {
+router.post("/from-arcgis", requireCsrf, requireDisplayEditor, rateLimits.rateLimit("from-arcgis", 12, 60_000), async (req, res) => {
   const actor = access.requireActor(req, res);
   if (!actor) return;
 
@@ -301,7 +311,7 @@ router.get("/usage", rateLimits.rateLimit("icons-usage", 20, 60_000), (req, res)
  * datasets still reference. Without it, an in-use set returns 409 plus the referencing dataset
  * list.
  */
-router.delete("/:name", requireCsrf, (req, res) => {
+router.delete("/:name", requireCsrf, requireDisplayEditor, (req, res) => {
   const actor = access.requireActor(req, res);
   if (!actor) return;
   try {

@@ -5,9 +5,11 @@
  * same payload shapes).
  *
  * Open to any logged-in TAK Portal user (not gated by requirePermission in
- * server.js) — anyone can create a config, but reading, editing and deleting an
- * existing one is restricted to whoever created it, unless the requester holds
- * the full page.featurelink_configs permission (true admins can manage anyone's).
+ * server.js) for reading. Saving and deleting change layer display, so they require
+ * display-edit rights (featurelinkAccess.service.js: admins only by default,
+ * FEATURELINK_DISPLAY_EDITORS=owners restores "anyone may create"). On top of that,
+ * reading, editing and deleting an existing record is restricted to whoever created it,
+ * unless the requester holds page.featurelink_configs (true admins can manage anyone's).
  * The Administration hub page (/featurelink-configs, listing/QR/delete for
  * every saved config) stays permission-gated separately in server.js.
  *
@@ -59,7 +61,8 @@ router.get("/", (req, res) => {
  *   file_name, state, exported_config?, file_content_b64? }
  */
 router.post("/", requireCsrf, (req, res) => {
-  const actor = access.requireActor(req, res);
+  // T-632: changing layer display is an admin action unless FEATURELINK_DISPLAY_EDITORS=owners.
+  const actor = access.requireDisplayEditor(req, res);
   if (!actor) return;
   try {
     const data = req.body || {};
@@ -125,7 +128,7 @@ router.get("/:id", (req, res) => {
 });
 
 router.delete("/:id", requireCsrf, (req, res) => {
-  const actor = access.requireActor(req, res);
+  const actor = access.requireDisplayEditor(req, res);
   if (!actor) return;
   try {
     const record = datasetsSvc.loadDataset(req.params.id);

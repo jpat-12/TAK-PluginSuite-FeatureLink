@@ -519,6 +519,9 @@ async function addCustomIcons(setName, files, actor) {
     return { success: false, error: `No image files found — supported types are PNG/JPG/GIF/BMP/WEBP/SVG.${seen}` };
   }
 
+  // T-609: open configurators compare this to notice a changed set and reload its images.
+  entry.updated_at = new Date().toISOString();
+  entry.revision = (Number(entry.revision) || 0) + 1;
   writeManifest(sets);
   return { success: true, set: entry };
 }
@@ -603,6 +606,10 @@ function registerArcgisSet({ name, uid, group, icons, sourceUrl, field, specVers
     // An admin regenerating someone else's set must not silently take ownership of it.
     created_by: (existing && existing.created_by) || (effectiveActor && effectiveActor.username) || null,
     created_at: (existing && existing.created_at) || new Date().toISOString(),
+    // T-609: a regenerate rewrites the bytes under the same file names, so open configurators
+    // need this to tell the set changed and reload its images.
+    updated_at: new Date().toISOString(),
+    revision: ((existing && Number(existing.revision)) || 0) + 1,
   };
 
   const takenLocal = new Set();

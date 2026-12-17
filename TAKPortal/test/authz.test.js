@@ -11,6 +11,11 @@ const test = require("node:test");
 const assert = require("node:assert");
 
 const H = require("./helpers/portalHarness");
+
+// This suite exercises the per-record OWNERSHIP model, so it runs with the policy that lets
+// ordinary users create configs at all. The default (admins only, T-632) is covered by
+// displayEditPolicy.test.js.
+process.env.FEATURELINK_DISPLAY_EDITORS = "owners";
 const DS = "/api/featurelink/admin/datasets";
 
 let srv;
