@@ -62,11 +62,17 @@ _B64_RE = re.compile(r'^[A-Za-z0-9+/]*={0,2}$')
 
 
 def _clean_id(dataset_id):
-    return _ID_RE.sub('', dataset_id or '')
+    return _ID_RE.sub('', str(dataset_id or ''))[:64]
 
 
 def _dataset_dir(dataset_id):
-    return os.path.join(DATASETS_DIR, dataset_id)
+    # Ids are hex only (_clean_id), so this always lands one level under DATASETS_DIR; the
+    # resolved-path check makes that explicit rather than relying on the id's shape alone.
+    base = os.path.realpath(DATASETS_DIR)
+    path = os.path.realpath(os.path.join(base, dataset_id))
+    if not dataset_id or not path.startswith(base + os.sep):
+        raise ValueError('invalid dataset id')
+    return path
 
 
 def _record_path(dataset_id):
@@ -448,7 +454,10 @@ def register_routes(app, login_required):
     @app.route('/api/featurelink/datasets/<dataset_id>/file')
     @login_required
     def featurelink_displayconfig_dataset_file(dataset_id):
-        path = _data_path(_clean_id(dataset_id))
+        dataset_id = _clean_id(dataset_id)
+        if not dataset_id:
+            abort(404)
+        path = _data_path(dataset_id)
         if not os.path.isfile(path):
             abort(404)
         record = load_dataset(dataset_id) or {}
