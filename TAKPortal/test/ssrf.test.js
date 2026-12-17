@@ -179,7 +179,6 @@ function stub(handler) {
   });
 }
 
-const PATS = ["*.arcgis.com"];
 const URL_OK = "http://services1.arcgis.com/org/FeatureServer/0?f=json";
 // A made-up bearer value for the token tests (named so secret scanners do not flag the fixture).
 const BEARER_VALUE = "SECRET-TOKEN";
