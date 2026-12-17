@@ -28,12 +28,29 @@ namespace FeatureLink.Models
         public static PliSettings FromXElement(XElement el)
         {
             if (el == null) return new PliSettings();
+            // Tolerant reads, as in ArcGisLayer.FromXElement: an explicit (long?)/(bool?) cast
+            // throws on a hand-edited or truncated value, and SettingsStore.Load() then discards
+            // every layer along with the PLI block.
+            string url = el.Element("PliLayerUrl")?.Value;
             return new PliSettings
             {
-                PliLayerUrl = (string)el.Element("PliLayerUrl"),
-                PliObjectId = (long?)el.Element("PliObjectId") ?? -1,
-                AutoSendEnabled = (bool?)el.Element("AutoSendEnabled") ?? false,
+                PliLayerUrl = string.IsNullOrEmpty(url) ? null : url,
+                PliObjectId = ParseLong(el.Element("PliObjectId")?.Value, -1),
+                AutoSendEnabled = ParseBool(el.Element("AutoSendEnabled")?.Value, false),
             };
+        }
+
+        private static long ParseLong(string raw, long fallback)
+        {
+            long v;
+            return raw != null && long.TryParse(raw.Trim(), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        private static bool ParseBool(string raw, bool fallback)
+        {
+            bool v;
+            return raw != null && bool.TryParse(raw.Trim(), out v) ? v : fallback;
         }
     }
 }

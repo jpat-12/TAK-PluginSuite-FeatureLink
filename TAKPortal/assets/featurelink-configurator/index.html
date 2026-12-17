@@ -861,6 +861,11 @@
     .picker-layer-list { list-style: none; margin: 12px 0; max-height: 180px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); }
     .picker-layer-list li { padding: 7px 10px; font-size: 12px; border-bottom: 1px solid var(--border); }
     .picker-layer-list li:last-child { border-bottom: none; }
+    .picker-layer-list label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .picker-layer-list input[type=checkbox] { width: auto; margin: 0; }
+    .picker-layer-tools { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+    .picker-layer-tools button { background: none; border: 1px solid var(--border); color: var(--text); border-radius: var(--radius); padding: 2px 8px; font-size: 11px; cursor: pointer; }
+    .readonly-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; border: 1px solid #ffb74d; color: #ffb74d; display: none; }
     header button.add-data-btn {
       background: var(--surface2); border: 1px solid var(--border); color: var(--text);
       padding: 6px 12px; border-radius: var(--radius); font-size: 12px; font-weight: 600; cursor: pointer;
@@ -915,6 +920,7 @@
   <h1>FeatureLayer Display Configurator</h1>
   <span class="badge">FeatureLink</span>
   <span class="saved-badge" id="saved-name-badge" title="Currently editing this saved config"></span>
+  <span class="readonly-badge" id="readonly-badge" title="Only FeatureLink admins can save or delete display settings. You can still preview layers and download or open published configs.">View only</span>
   <span class="spacer"></span>
   <button class="add-data-btn" type="button" onclick="openSourcePicker()">+ Add Data</button>
   <button class="add-data-btn" type="button" onclick="openIconsetManager()">&#127912; Icon Sets</button>
@@ -1031,6 +1037,8 @@
       <button onclick="generateQR()">⟳ Regenerate QR</button>
       <button class="secondary" onclick="downloadQR()">⬇ Save QR Image</button>
       <button class="secondary" onclick="toggleImportPanel()">⬆ Import Config</button>
+      <button class="secondary" id="open-cloudtak-btn" style="display:none" onclick="openInCloudtak()"
+              title="Open CloudTAK and offer this layer's display config to its FeatureLink plugin">&#8599; Open in CloudTAK</button>
     </div>
     <!-- Import panel -->
     <div id="import-panel" style="display:none;margin-top:14px">
@@ -1126,7 +1134,13 @@
     <div id="picker-step-webmap-multi" style="display:none">
       <button type="button" class="picker-back" onclick="pickerShowWebMap()">&larr; Back</button>
       <h2 id="picker-webmap-multi-title">Multiple FeatureLayers found</h2>
-      <div class="picker-sub">Each layer becomes its own dataset with a plain default marker — open any of them afterward to customize its symbology.</div>
+      <div class="picker-sub">Tick the layers to bring over. Each one becomes its own dataset with a plain default marker — open any of them afterward to customize its symbology.</div>
+      <div class="picker-layer-tools">
+        <span id="picker-webmap-selected-count"></span>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" onclick="pickerSetAllLayers(true)">Select all</button>
+        <button type="button" onclick="pickerSetAllLayers(false)">Select none</button>
+      </div>
       <ul class="picker-layer-list" id="picker-webmap-layer-list"></ul>
       <div class="cfg-label" style="margin-bottom:6px">Group name</div>
       <input type="text" id="picker-webmap-group-name" />
@@ -1148,14 +1162,19 @@
   </div>
 </div>
 
-<!-- SheetJS for Excel support -->
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<!-- SheetJS for Excel support. Vendored locally (C-38): these two libraries used to load from
+     public CDNs with no Subresource Integrity inside an authenticated admin page. That is both a
+     supply-chain hole and, for a DDIL/air-gapped TAK deployment, a functional break — Excel
+     import and every QR code stopped working with no fallback. See vendor/VENDOR.md. -->
+<script src="/featurelink-configs/configurator/vendor/xlsx-0.20.3.full.min.js"></script>
 <!-- QR code generation. Pinned to 1.4.4: qrcode@1.5.x removed the standalone
      browser bundle from build/qrcode.min.js (it's now an unbundled CommonJS
      shim requiring a bundler — throws "QRCode is not defined" when loaded
      directly via <script>). 1.4.4's build/ is a real self-contained UMD
      bundle; same toCanvas() API this page uses. -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
+<script src="/featurelink-configs/configurator/vendor/qrcode-1.4.4.min.js"></script>
+<!-- "Open in CloudTAK" link + config-QR helpers shared with the portal pages (T-607 / T-630). -->
+<script src="/featurelink-configs/configurator/featurelink-links.js"></script>
 
 <script>
 // ══════════════════════════════════════════
@@ -1163,10 +1182,45 @@
 // ══════════════════════════════════════════
 // Absolute, not relative — this page can be reached with or without a
 // trailing slash (/featurelink/featurelink-display-config), and a relative
+// ══════════════════════════════════════════
+//  C-05 — output encoding helpers
+// ══════════════════════════════════════════
+// Every value rendered by this page can come from an uploaded file, from a remote ArcGIS service,
+// or from ANOTHER USER's saved dataset loaded through ?load=<id> — which is exactly the link the
+// "Saved Dataset Link" QR mode exists to share. Values were interpolated raw into innerHTML and
+// into title="..." attributes, and column/field names were interpolated into
+// onclick="sortBy('...')" / onclick="selectField('...')", so a column named
+//     a');alert(1);('
+// executed on click, from a crafted CSV/GeoJSON/FeatureServer. Escape on the way out, and use
+// data-* attributes with delegated listeners instead of inline handlers.
+function flEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+/** One delegated click listener per container, attached at most once. */
+function flBind(el, selector, handler) {
+  if (!el || el.__flBound) return;
+  el.__flBound = true;
+  el.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest(selector) : null;
+    if (t && el.contains(t)) handler(t, ev);
+  });
+}
+
 // "icons/..." path resolves differently in each case. Anchoring to an
 // absolute path sidesteps that entirely.
 const ICONS_BASE = '/featurelink-configs/configurator/icons/';
 const CUSTOM_ICONS_BASE = '/api/featurelink/admin/custom-icons/';
+
+// C-10: every state-changing call below must carry the double-submit CSRF token. The cookie is
+// issued by featurelinkCsrf.service.js when this page is served (SameSite=Lax, deliberately
+// readable by script so it can be echoed here); a cross-site page cannot read it, so it cannot
+// forge the header. The server also asserts Origin/Referer independently.
+function flCsrfHeaders(extra) {
+  const m = document.cookie.match(/(?:^|;\s*)fl_csrf=([^;]*)/);
+  return Object.assign({ 'X-FeatureLink-CSRF': m ? decodeURIComponent(m[1]) : '' }, extra || {});
+}
 
 let state = {
   fileName: null,
@@ -1298,7 +1352,10 @@ function resolveUsericonPath(iconsetName, iconFile) {
 function iconUrl(iconsetName, iconFile) {
   const is = iconManifest && iconManifest.iconsets.find(x => x.name === iconsetName);
   const base = is && is.custom ? CUSTOM_ICONS_BASE : ICONS_BASE;
-  return `${base}${encodeURIComponent(iconsetName)}/${encodeURIComponent(iconFile)}`;
+  // T-609: a regenerated or re-uploaded custom set keeps its file names, so the browser would keep
+  // showing the old images. The set's revision in the query string makes a changed set a new URL.
+  const version = is && is.custom && is.version ? `?v=${encodeURIComponent(is.version)}` : '';
+  return `${base}${encodeURIComponent(iconsetName)}/${encodeURIComponent(iconFile)}${version}`;
 }
 
 // ══════════════════════════════════════════
@@ -1476,7 +1533,9 @@ async function applyAutoSymbology(info, layerUrl, isWebMapOverride) {
     || isPms(renderer.defaultSymbol);
 
   let iconData = null;
-  if (needsIcons) {
+  // Generating an icon set changes display for every client, so it is an editor action (T-632);
+  // a view-only user previews the layer with plain shapes instead of a refused request.
+  if (needsIcons && flCanEditDisplay()) {
     try {
       // Sends the exact renderer JSON already resolved above (service default, or a Web Map's
       // per-layer override — see loadFromUrl()) rather than letting the server re-fetch its own
@@ -1485,7 +1544,8 @@ async function applyAutoSymbology(info, layerUrl, isWebMapOverride) {
       // while this function builds value/field mappings from the right one — silently mismatched.
       const resp = await fetch('/api/featurelink/admin/custom-icons/from-arcgis', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: flCsrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ url: layerUrl, renderer }),
       });
       const data = await resp.json();
@@ -1719,7 +1779,8 @@ function processRows(rows, fileName) {
   renderTable();
   renderAllTabs();
   document.getElementById('export-btn').disabled = false;
-  document.getElementById('save-btn').disabled = false;
+  document.getElementById('save-btn').disabled = !flCanEditDisplay();
+  applyCapabilities();
   showToast(`Loaded ${rows.length.toLocaleString()} rows · ${state.fields.length} fields`);
 
   // Apply a pending config — either a QR/import payload (v:1/2 or _version), or
@@ -1769,9 +1830,10 @@ function inferFields(rows) {
 function renderFileChip(name, count) {
   const chip = document.getElementById('file-chip');
   chip.style.display = 'flex';
-  chip.innerHTML = `<span class="fc-name" title="${name}">📄 ${name}</span>
-    <span class="fc-rows">${count.toLocaleString()} rows</span>
-    <button title="Remove file" onclick="clearFile()">✕</button>`;
+  chip.innerHTML = `<span class="fc-name" title="${flEsc(name)}">📄 ${flEsc(name)}</span>
+    <span class="fc-rows">${Number(count || 0).toLocaleString()} rows</span>
+    <button title="Remove file" data-fl-clear="1">✕</button>`;
+  flBind(chip, '[data-fl-clear]', function () { clearFile(); });
   document.getElementById('drop-zone').style.display = 'none';
   document.getElementById('url-zone').style.display = 'none';
   document.getElementById('fields-label').style.display = 'block';
@@ -1806,17 +1868,20 @@ function clearFile() {
 function renderFieldList() {
   const el = document.getElementById('field-list');
   el.innerHTML = state.fields.map(f => `
-    <div class="field-item" id="fi-${f.name}" onclick="selectField('${f.name}')">
-      <div class="fi-type ${f.type}">${f.type.toUpperCase()}</div>
-      <div class="fi-name" title="${f.name}">${f.name}</div>
-      <div class="fi-sample" title="${f.samples.join(', ')}">${f.samples[0] ?? ''}</div>
+    <div class="field-item" data-field="${flEsc(f.name)}">
+      <div class="fi-type ${flEsc(f.type)}">${flEsc(String(f.type || '').toUpperCase())}</div>
+      <div class="fi-name" title="${flEsc(f.name)}">${flEsc(f.name)}</div>
+      <div class="fi-sample" title="${flEsc(f.samples.join(', '))}">${flEsc(f.samples[0] ?? '')}</div>
     </div>`).join('');
+  flBind(el, '.field-item', function (t) { selectField(t.dataset.field); });
 }
 
 function selectField(name) {
   state.selectedField = name;
-  document.querySelectorAll('.field-item').forEach(el => el.classList.remove('selected'));
-  document.getElementById('fi-' + name)?.classList.add('selected');
+  // Was getElementById('fi-' + name): a field named "x" produced id="fi-x", so a field name
+  // containing markup both broke the lookup and was an injection point.
+  document.querySelectorAll('.field-item').forEach(el =>
+    el.classList.toggle('selected', el.dataset.field === name));
 }
 
 // ══════════════════════════════════════════
@@ -1855,21 +1920,23 @@ function paintTable(data) {
   const thead = cols.map(c => {
     const sorted = state.sortCol === c;
     const icon = sorted ? (state.sortAsc ? '▲' : '▼') : '⇅';
-    return `<th class="${sorted?'sorted':''}" onclick="sortBy('${c}')">
-      ${c} <span class="sort-icon">${icon}</span>
+    return `<th class="${sorted?'sorted':''}" data-col="${flEsc(c)}">
+      ${flEsc(c)} <span class="sort-icon">${icon}</span>
     </th>`;
   }).join('');
 
   const tbody = displayed.map(row => `<tr>${cols.map(c => {
     const v = row[c];
     const isNull = v === null || v === undefined || v === '';
-    return `<td class="${isNull?'null-val':''}" title="${isNull?'':v}">${isNull ? 'null' : v}</td>`;
+    return `<td class="${isNull?'null-val':''}" title="${isNull?'':flEsc(v)}">${isNull ? 'null' : flEsc(v)}</td>`;
   }).join('')}</tr>`).join('');
 
   const note = data.length > MAX ? `<div style="padding:8px 12px;font-size:11px;color:var(--text-muted)">Showing first ${MAX} of ${data.length.toLocaleString()} rows</div>` : '';
 
-  document.getElementById('table-wrap').innerHTML =
+  const wrapEl = document.getElementById('table-wrap');
+  wrapEl.innerHTML =
     `<table class="data-table"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>${note}`;
+  flBind(wrapEl, 'th[data-col]', function (t) { sortBy(t.dataset.col); });
 }
 
 function sortBy(col) {
@@ -2047,7 +2114,7 @@ function renderSymbologyTab() {
     const uvHtml = s.uniqueValues.slice(0, 50).map((uv, i) => `
       <div class="uv-item">
         <input type="color" value="${uv.color}" oninput="setUVColor(${i}, this.value)" />
-        <span class="uv-val" title="${uv.value}">${uv.value || '(blank)'}</span>
+        <span class="uv-val" title="${flEsc(uv.value)}">${flEsc(uv.value) || '(blank)'}</span>
         <span class="uv-count">${uv.count}</span>
       </div>`).join('');
     const truncNote = s.uniqueValues.length > 50 ? `<div style="font-size:11px;color:var(--text-muted);margin-top:6px">Showing 50 of ${s.uniqueValues.length} unique values</div>` : '';
@@ -2369,9 +2436,78 @@ async function refreshCustomIconsets() {
         name: s.name, icons: s.icons, custom: true, created_by: s.created_by,
         uid: s.uid || null, defaultGroup: s.defaultGroup || null,
         groups: s.groups || null, atakNames: s.atakNames || null,
+        version: customIconsetVersion(s),
       }));
     iconManifest.iconsets = iconManifest.iconsets.filter(is => !is.custom).concat(customSets);
+    customIconsetSignature = customIconsetsSignature(customSets);
   } catch (e) { console.warn('Custom icon sets unavailable:', e); }
+}
+
+// ── T-609: hot-load icon set changes ─────────────────────────────────────────
+// Another admin (or this admin in another tab, or the auto-symbology path) can upload, regenerate
+// or delete a custom icon set while this configurator is open. Without this the picker, the
+// symbol previews and the QR/export paths kept the stale list and stale images until a full reload.
+// The list is re-read when the tab becomes visible again and every ICONSET_WATCH_MS while visible;
+// only a real change (set added/removed, or a set's revision moved) re-renders anything.
+const ICONSET_WATCH_MS = 30000;
+let customIconsetSignature = '';
+let iconsetWatchTimer = null;
+let iconsetRenderPending = false;
+
+/** A set's change marker: the server bumps `revision` and `updated_at` on every upload/regenerate. */
+function customIconsetVersion(s) {
+  const rev = s && s.revision != null ? String(s.revision) : '';
+  const at = s && s.updated_at ? String(s.updated_at) : '';
+  return rev || at ? `${rev}-${at}` : '';
+}
+
+/** Order-independent fingerprint of the custom sets: names, icon counts and versions. */
+function customIconsetsSignature(sets) {
+  return (sets || [])
+    .map(s => `${s.name}|${(s.icons || []).length}|${s.version || customIconsetVersion(s)}`)
+    .sort()
+    .join('\n');
+}
+
+/** True while the user is typing somewhere a re-render would wipe (inputs live inside the tabs). */
+function userIsEditing() {
+  const el = document.activeElement;
+  return !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'button';
+}
+
+async function checkCustomIconsetsChanged() {
+  if (!iconManifest || document.hidden) return false;
+  const before = customIconsetSignature;
+  await refreshCustomIconsets();
+  if (customIconsetSignature === before) return false;
+  // A set the current single-icon selection pointed at may be gone.
+  const sel = state.cfg.symbology.icon;
+  if (sel.iconset && !iconManifest.iconsets.some(is => is.name === sel.iconset)) {
+    sel.iconset = ''; sel.icon = '';
+  }
+  if (userIsEditing()) {
+    iconsetRenderPending = true; // re-render once focus leaves the field
+  } else {
+    renderCurrentStage();
+  }
+  if (document.getElementById('iconset-mgr-overlay').classList.contains('open')) loadIconsetManager();
+  scheduleQRRefresh();
+  showToast('Icon sets changed — icons reloaded');
+  return true;
+}
+
+function startIconsetWatch() {
+  if (iconsetWatchTimer) return;
+  iconsetWatchTimer = setInterval(() => { void checkCustomIconsetsChanged(); }, ICONSET_WATCH_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void checkCustomIconsetsChanged();
+  });
+  document.addEventListener('focusout', () => {
+    if (!iconsetRenderPending) return;
+    setTimeout(() => {
+      if (iconsetRenderPending && !userIsEditing()) { iconsetRenderPending = false; renderCurrentStage(); }
+    }, 0);
+  });
 }
 
 async function uploadCustomIconSet() {
@@ -2387,7 +2523,9 @@ async function uploadCustomIconSet() {
   for (const f of files) fd.append('icons', f);
 
   try {
-    const r = await fetch(CUSTOM_ICONS_BASE, { method: 'POST', body: fd });
+    const r = await fetch(CUSTOM_ICONS_BASE, {
+      method: 'POST', credentials: 'same-origin', headers: flCsrfHeaders(), body: fd,
+    });
     const data = await r.json();
     if (!data.ok) { alert('Upload failed: ' + (data.error || 'unknown error')); return; }
     if (nameInput) nameInput.value = '';
@@ -2400,7 +2538,9 @@ async function uploadCustomIconSet() {
 async function deleteCustomIconSetUI(name) {
   if (!confirm(`Delete custom icon set "${name}"? This removes its uploaded images.`)) return;
   try {
-    const r = await fetch(CUSTOM_ICONS_BASE + encodeURIComponent(name), { method: 'DELETE' });
+    const r = await fetch(CUSTOM_ICONS_BASE + encodeURIComponent(name), {
+      method: 'DELETE', credentials: 'same-origin', headers: flCsrfHeaders(),
+    });
     const data = await r.json();
     if (!data.ok) { alert('Delete failed: ' + (data.error || 'unknown error')); return; }
     if (state.cfg.symbology.icon.iconset === name) {
@@ -3042,7 +3182,9 @@ function generateLinkQR() {
     errorCorrectionLevel: 'M',
     color: { dark: '#000000', light: '#ffffff' },
   }, err => {
-    if (err) wrap.innerHTML = `<div style="color:#e57373;font-size:12px">${err.message}</div>`;
+    if (err) { wrap.textContent = ''; const d = document.createElement('div');
+      d.style.cssText = 'color:#e57373;font-size:12px'; d.textContent = err.message || 'QR generation failed';
+      wrap.appendChild(d); }
   });
 }
 
@@ -3288,7 +3430,8 @@ async function saveDatasetCore(name, group) {
 
   const resp = await fetch('/api/featurelink/admin/datasets', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    headers: flCsrfHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
   if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || 'save failed');
@@ -3730,7 +3873,10 @@ function generateQR() {
     color: { dark: '#000000', light: '#ffffff' },
   }, err => {
     if (err) {
-      wrap.innerHTML = `<div class="qr-placeholder" style="color:#e57373">QR generation failed:<br>${err.message}</div>`;
+      wrap.textContent = ''; const qrErr = document.createElement('div');
+      qrErr.className = 'qr-placeholder'; qrErr.style.color = '#e57373';
+      qrErr.textContent = 'QR generation failed: ' + (err.message || '');
+      wrap.appendChild(qrErr);
     }
   });
 }
@@ -3824,11 +3970,22 @@ function renderIconsetManager(sets) {
           ${usageLine}
         </div>
         <div class="isr-actions">
-          <button type="button" onclick="downloadIconset(${JSON.stringify(s.name)})">Download</button>
-          <button type="button" class="danger" onclick="deleteIconsetFromManager(${JSON.stringify(s.name)})">Delete</button>
+          <!-- C-05: these two used inline onclick handlers carrying the JSON-stringified set
+               name. JSON stringification escapes for JavaScript, not HTML, so the quotes it emits
+               closed the onclick attribute. It only ever failed to be a live XSS because a
+               server-side sanitizer three files away happened to strip quote characters from set
+               names — an incidental defence one regex change from collapsing. data-* attributes
+               plus a delegated listener instead. -->
+          <button type="button" data-iconset-action="download" data-name="${esc(s.name)}">Download</button>
+          <button type="button" class="danger" data-iconset-action="delete" data-name="${esc(s.name)}">Delete</button>
         </div>
       </div>`;
   }).join('');
+
+  flBind(listEl, 'button[data-iconset-action]', function (t) {
+    if (t.dataset.iconsetAction === 'download') downloadIconset(t.dataset.name);
+    else deleteIconsetFromManager(t.dataset.name);
+  });
 }
 
 function downloadIconset(name) {
@@ -3843,7 +4000,9 @@ async function deleteIconsetFromManager(name) {
 
   const statusEl = document.getElementById('iconset-mgr-status');
   try {
-    let r = await fetch(CUSTOM_ICONS_BASE + encodeURIComponent(name), { method: 'DELETE' });
+    let r = await fetch(CUSTOM_ICONS_BASE + encodeURIComponent(name), {
+      method: 'DELETE', credentials: 'same-origin', headers: flCsrfHeaders(),
+    });
     let data = await r.json();
 
     // 409 == still referenced by saved configs. Re-confirm naming them, then force.
@@ -3854,7 +4013,9 @@ async function deleteIconsetFromManager(name) {
         + `Deleting it means those configs' markers fall back to plain default styling on any `
         + `device that hasn't already installed this icon set.\n\nDelete anyway?`);
       if (!proceed) return;
-      r = await fetch(CUSTOM_ICONS_BASE + encodeURIComponent(name) + '?force=1', { method: 'DELETE' });
+      r = await fetch(CUSTOM_ICONS_BASE + encodeURIComponent(name) + '?force=1', {
+        method: 'DELETE', credentials: 'same-origin', headers: flCsrfHeaders(),
+      });
       data = await r.json();
     }
 
@@ -4014,8 +4175,7 @@ async function pickerResolveWebMap() {
       pickerShowStep('picker-step-webmap-single');
     } else {
       document.getElementById('picker-webmap-multi-title').textContent = `${layers.length} FeatureLayers found`;
-      document.getElementById('picker-webmap-layer-list').innerHTML =
-        layers.map(l => `<li>${l.title}</li>`).join('');
+      renderPickerLayerList(layers);
       // The Web Map's /data endpoint doesn't carry its item title (that's separate item
       // metadata) — default to a generic name and let the user rename it here.
       document.getElementById('picker-webmap-group-name').value = 'Web Map';
@@ -4028,6 +4188,56 @@ async function pickerResolveWebMap() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// ── T-627: choose which Web Map layers to bring over ───────────────────────────
+// Every layer used to be imported. Each row is now a checkbox (all ticked by default) and only the
+// ticked ones are imported. Built with DOM nodes: layer titles come from a third-party Web Map and
+// used to go straight into innerHTML.
+function renderPickerLayerList(layers) {
+  const list = document.getElementById('picker-webmap-layer-list');
+  list.textContent = '';
+  layers.forEach((l, i) => {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.dataset.idx = String(i);
+    cb.addEventListener('change', updatePickerSelectedCount);
+    const title = document.createElement('span');
+    title.textContent = l.title;
+    title.title = l.url;
+    label.appendChild(cb);
+    label.appendChild(title);
+    li.appendChild(label);
+    list.appendChild(li);
+  });
+  updatePickerSelectedCount();
+}
+
+function pickerCheckedIndexes() {
+  return [...document.querySelectorAll('#picker-webmap-layer-list input[type=checkbox]')]
+    .filter(cb => cb.checked)
+    .map(cb => Number(cb.dataset.idx));
+}
+
+/** The resolved layers at the given indexes, in Web Map order, ignoring anything out of range. */
+function pickerSelectedLayers(layers, indexes) {
+  const wanted = new Set((indexes || []).filter(i => Number.isInteger(i)));
+  return (layers || []).filter((_, i) => wanted.has(i));
+}
+
+function pickerSetAllLayers(on) {
+  document.querySelectorAll('#picker-webmap-layer-list input[type=checkbox]').forEach(cb => { cb.checked = on; });
+  updatePickerSelectedCount();
+}
+
+function updatePickerSelectedCount() {
+  const total = (pickerResolvedLayers || []).length;
+  const n = pickerCheckedIndexes().length;
+  document.getElementById('picker-webmap-selected-count').textContent = `${n} of ${total} selected`;
+  document.getElementById('picker-webmap-multi-status').textContent = '';
 }
 
 /** Web Map resolved to exactly one FeatureLayer — behaves identically to pasting that
@@ -4044,7 +4254,13 @@ function pickerBeginResolvedLayer(symbologyMode) {
  * saveDatasetCore() sequentially rather than duplicating their logic, then resets via
  * clearFile() between layers so each import starts clean. */
 async function pickerBulkImport(together) {
-  const layers = pickerResolvedLayers || [];
+  const layers = pickerSelectedLayers(pickerResolvedLayers || [], pickerCheckedIndexes());
+  if (!layers.length) {
+    const st = document.getElementById('picker-webmap-multi-status');
+    st.className = 'picker-status error';
+    st.textContent = 'Tick at least one layer to bring over.';
+    return;
+  }
   const groupName = together ? (document.getElementById('picker-webmap-group-name').value.trim() || 'Web Map') : '';
   closeSourcePicker();
 
@@ -4075,15 +4291,65 @@ async function pickerBulkImport(together) {
   pickerResolvedLayers = null;
 
   if (failed.length) {
-    showToast(`Imported ${ok}/${layers.length} layers — ${failed.length} failed (see console)`);
+    showToast(`Imported ${ok}/${layers.length} selected layers — ${failed.length} failed (see console)`);
     console.warn('FeatureLink bulk import failures:\n' + failed.join('\n'));
   } else {
     showToast(`Imported ${ok} layer${ok === 1 ? '' : 's'}${groupName ? ` into "${groupName}"` : ''}. Find them under Saved Configs.`);
   }
 }
 
+// ══════════════════════════════════════════
+//  Capabilities: who may save (T-632), where CloudTAK is (T-607)
+// ══════════════════════════════════════════
+// The server is the real guard (save/delete/icon changes return 403 for non-editors); this only
+// keeps the page from offering actions that will be refused. Until the answer arrives — or if an
+// older portal module has no capabilities endpoint — the page behaves as before.
+let flCaps = { canEditDisplay: true, cloudtakUrl: null };
+
+function flCanEditDisplay() { return flCaps.canEditDisplay !== false; }
+
+async function loadCapabilities() {
+  try {
+    const r = await fetch('/api/featurelink/configs/capabilities', { credentials: 'same-origin' });
+    if (r.ok) {
+      const d = await r.json();
+      if (d && d.ok) {
+        flCaps = {
+          canEditDisplay: d.canEditDisplay !== false,
+          cloudtakUrl: typeof d.cloudtakUrl === 'string' && d.cloudtakUrl ? d.cloudtakUrl : null,
+        };
+      }
+    }
+  } catch (_) { /* keep defaults */ }
+  applyCapabilities();
+}
+
+function applyCapabilities() {
+  const canEdit = flCanEditDisplay();
+  const saveBtn = document.getElementById('save-btn');
+  if (!canEdit) {
+    saveBtn.disabled = true;
+    saveBtn.title = 'Only FeatureLink admins can save display settings';
+  }
+  document.getElementById('readonly-badge').style.display = canEdit ? 'none' : 'inline-flex';
+  const ctBtn = document.getElementById('open-cloudtak-btn');
+  if (ctBtn) ctBtn.style.display = flCaps.cloudtakUrl && state.featureLayerUrl ? '' : 'none';
+}
+
+/** T-607: opens CloudTAK with this layer's plugin-ready config (same payload Save stores). */
+function openInCloudtak() {
+  if (!state.featureLayerUrl) { showToast('Load a FeatureLayer URL first — CloudTAK needs a live layer'); return; }
+  const href = window.FeatureLinkLinks && flCaps.cloudtakUrl
+    ? window.FeatureLinkLinks.cloudtakImportUrl(flCaps.cloudtakUrl, buildUrlConfigExport())
+    : null;
+  if (!href) { showToast('No CloudTAK address is configured for this portal'); return; }
+  window.open(href, '_blank', 'noopener');
+}
+
 // Init empty tabs
 renderAllTabs();
+loadCapabilities();
+startIconsetWatch();
 
 // If opened as /featurelink-configs/configurator?load=<id> (from the hub page, a
 // copied link, or a scanned "Saved Dataset Link" QR), load that dataset + its

@@ -1,0 +1,10 @@
+plugins {
+    id 'java-library'
+}
+
+// Compile-only stubs of the TAKX 5.8.0 plugin API, written from the 5.8.0 javadoc. Never
+// shipped: the plugin jar is always deployed against the real TAKX runtime.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}

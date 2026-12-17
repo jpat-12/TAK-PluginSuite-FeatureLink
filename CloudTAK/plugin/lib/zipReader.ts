@@ -7,6 +7,14 @@
 const EOCD_SIG = 0x06054b50;
 const CD_SIG = 0x02014b50;
 
+/**
+ * Limits for packages this plugin reads. A FeatureLink share is a few hundred bytes of JSON in a
+ * package with a handful of entries; the caps leave plenty of room for that while stopping a
+ * hostile package (it arrives from any TAK user) from exhausting the browser tab.
+ */
+export const MAX_ZIP_ENTRIES = 1000;
+export const MAX_ENTRY_TEXT_BYTES = 1024 * 1024;
+
 interface ZipEntry {
     name: string;
     localHeaderOffset: number;
@@ -29,10 +37,14 @@ function listEntries(buf: ArrayBuffer): ZipEntry[] {
     const eocd = findEocd(view);
     const totalEntries = view.getUint16(eocd + 10, true);
     const cdOffset = view.getUint32(eocd + 16, true);
+    if (totalEntries > MAX_ZIP_ENTRIES) {
+        throw new Error(`ZIP has ${totalEntries} entries — more than the ${MAX_ZIP_ENTRIES} allowed`);
+    }
 
     const entries: ZipEntry[] = [];
     let p = cdOffset;
     for (let i = 0; i < totalEntries; i++) {
+        if (p + 46 > buf.byteLength) break; // truncated central directory
         if (view.getUint32(p, true) !== CD_SIG) break; // corrupt/unexpected — stop rather than misread
         const method = view.getUint16(p + 10, true);
         const compressedSize = view.getUint32(p + 20, true);
@@ -40,6 +52,7 @@ function listEntries(buf: ArrayBuffer): ZipEntry[] {
         const extraLen = view.getUint16(p + 30, true);
         const commentLen = view.getUint16(p + 32, true);
         const localHeaderOffset = view.getUint32(p + 42, true);
+        if (p + 46 + nameLen > buf.byteLength) break;
         const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nameLen));
 
         entries.push({ name, localHeaderOffset, compressedSize, method });
@@ -55,14 +68,47 @@ async function readEntryText(buf: ArrayBuffer, entry: ZipEntry): Promise<string>
     const localNameLen = view.getUint16(entry.localHeaderOffset + 26, true);
     const localExtraLen = view.getUint16(entry.localHeaderOffset + 28, true);
     const dataStart = entry.localHeaderOffset + 30 + localNameLen + localExtraLen;
+    if (dataStart + entry.compressedSize > buf.byteLength) throw new Error('ZIP entry runs past the end of the file');
     const compressed = new Uint8Array(buf, dataStart, entry.compressedSize);
 
-    if (entry.method === 0) return new TextDecoder().decode(compressed); // stored, no compression
+    if (entry.method === 0) {
+        if (compressed.byteLength > MAX_ENTRY_TEXT_BYTES) throw new Error('ZIP entry is too large');
+        return new TextDecoder().decode(compressed); // stored, no compression
+    }
     if (entry.method === 8) {
         const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return await new Response(stream).text();
+        return await readCapped(stream, MAX_ENTRY_TEXT_BYTES);
     }
     throw new Error(`Unsupported ZIP compression method: ${entry.method}`);
+}
+
+/**
+ * Reads a decompressing stream, stopping as soon as the OUTPUT passes `max` bytes. The sizes in a
+ * ZIP header are whatever the sender wrote, so they are not trusted: a few KB of deflate can expand
+ * to gigabytes, and `Response.text()` would buffer all of it.
+ */
+async function readCapped(stream: ReadableStream<Uint8Array>, max: number): Promise<string> {
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > max) {
+                await reader.cancel().catch(() => undefined);
+                throw new Error(`ZIP entry expands past the ${max}-byte limit`);
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
+    return new TextDecoder().decode(out);
 }
 
 // Returns the text content of the first entry whose name ends with `suffix`, or null if none
@@ -77,4 +123,16 @@ export async function findZipEntryText(zipBuf: ArrayBuffer, suffix: string): Pro
     const match = entries.find(e => e.name.endsWith(suffix));
     if (!match) return null;
     return readEntryText(zipBuf, match);
+}
+
+/**
+ * Entry names in a ZIP, for reporting what a package actually contained when the entry we wanted
+ * was not in it. Never throws — a buffer that is not a ZIP yields an empty list.
+ */
+export function listZipEntryNames(zipBuf: ArrayBuffer): string[] {
+    try {
+        return listEntries(zipBuf).map(e => e.name);
+    } catch {
+        return [];
+    }
 }

@@ -1,0 +1,5 @@
+rootProject.name = 'plugin.featurelink'
+
+// Compile-only stand-ins for the TAKX 5.8.0 API, used only when no TAKX installation is
+// found (CI, or a machine without TAKX). See README.md "Building".
+include 'takx-api-stubs'

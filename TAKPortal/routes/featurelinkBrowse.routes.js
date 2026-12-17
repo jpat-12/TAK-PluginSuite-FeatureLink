@@ -17,6 +17,38 @@ const router = require("express").Router();
 
 const datasetsSvc = require("../services/featurelinkDatasets.service");
 const { toSafeApiError } = require("../services/apiErrorPayload.service");
+const access = require("../services/featurelinkAccess.service");
+const clientLinks = require("../services/featurelinkClientLinks.service");
+const { noStore } = require("../services/featurelinkHttp.service");
+
+router.use(noStore);
+
+/**
+ * Appendix D §2.1: the header comment asserted `req.authentikUser` "is already guaranteed set",
+ * but no handler in this file ever read or asserted it — a future mount-order change would have
+ * served every saved config anonymously. Asserted for real now.
+ */
+router.use((req, res, next) => {
+  if (!access.requireActor(req, res)) return;
+  next();
+});
+
+/**
+ * GET /api/featurelink/configs/capabilities
+ * What the calling user may do here, and which other clients the portal can hand a config to.
+ * The pages use it to hide Save/Delete for users who cannot change layer display (T-632) and to
+ * show "Open in CloudTAK" only when a CloudTAK address is configured (T-607). The server-side
+ * checks in the admin routes stay the real guard; this only drives the UI.
+ */
+router.get("/configs/capabilities", (req, res) => {
+  const actor = access.actorOf(req, res);
+  res.json({
+    ok: true,
+    canEditDisplay: access.canEditDisplay(actor),
+    displayEditors: access.displayEditPolicy(),
+    cloudtakUrl: clientLinks.cloudtakUrl(),
+  });
+});
 
 /** GET /api/featurelink/configs */
 router.get("/configs", (req, res) => {

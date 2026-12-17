@@ -24,6 +24,8 @@ import { startRecurrenceScheduler, watchPliAutoSend } from './lib/scheduler.ts';
 import { startImportIngestScheduler } from './lib/importIngest.ts';
 import { isAuthenticated } from './lib/arcgisAuth.ts';
 import { fetchUserLayers } from './lib/layerActions.ts';
+import { captureHandoff, offerPendingHandoff } from './lib/portalHandoff.ts';
+import { applyConfigText } from './lib/importConfig.ts';
 
 const MENU_KEY   = 'plugin-featurelink';
 const ROUTE_NAME = 'home-menu-featurelink';
@@ -39,6 +41,9 @@ export default class FeatureLinkPlugin implements PluginInstance {
         void app;
 
         initPluginApi(api);
+        // A TAK Portal "Open in CloudTAK" link (T-607): take the config out of the address bar
+        // now; it is offered to the operator once the map is ready (enable()).
+        captureHandoff();
         await initCot();
 
         // Register the panel route once.
@@ -68,6 +73,9 @@ export default class FeatureLinkPlugin implements PluginInstance {
             description: 'Sign in to ArcGIS, browse/download feature layers, stream PLI, and send map items to a layer',
             icon:        markRaw(PluginIcon) as unknown as MenuItemConfig['icon'],
         } as MenuItemConfig);
+
+        // Asks before adding anything; a no-op when no hand-off is waiting.
+        void offerPendingHandoff(text => applyConfigText(text, 'manual'));
     }
 
     async disable(): Promise<void> {

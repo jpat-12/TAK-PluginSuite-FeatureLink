@@ -7,8 +7,10 @@
     On the device running ATAK, tap <strong>Open in ATAK</strong> to load a
     config with its styling directly into the FeatureLink plugin — no QR scan
     needed. On WinTAK (or any other device), use <strong>Download</strong> and
-    import the file into the plugin manually. You're already signed in to TAK
-    Portal, so no separate login is needed on the device.
+    import the file into the plugin manually, or scan its <strong>QR</strong> with the
+    plugin's QR import. <strong>Open in CloudTAK</strong> (when your admin has set it up)
+    opens CloudTAK and offers the config to its FeatureLink plugin. You're already signed
+    in to TAK Portal, so no separate login is needed on the device.
   </p>
 
   <div class="card">
@@ -20,6 +22,23 @@
     </div>
   </div>
 </main>
+
+<div class="modalOverlay" id="qrModalOverlay" style="display: none;">
+  <div class="modal" style="width: 340px; max-width: 90vw; text-align: center;">
+    <div class="modalHeader">
+      <h2 id="qrModalName" style="margin: 0; font-size: 14px; word-break: break-word;"></h2>
+      <button class="btn" type="button" id="qrModalClose">Close</button>
+    </div>
+    <div class="modalBody">
+      <div id="qrCanvasWrap" style="display: flex; justify-content: center; margin-bottom: 12px; min-height: 220px; align-items: center;"></div>
+      <div id="qrInfo" class="muted" style="font-size: 11px; word-break: break-word;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Vendored QR library (C-38) and the shared hand-off helpers (T-607 / T-630). -->
+<script src="/featurelink-configs/configurator/vendor/qrcode-1.4.4.min.js"></script>
+<script src="/featurelink-configs/configurator/featurelink-links.js"></script>
 
 <style>
   .fl-cards {
@@ -48,58 +67,154 @@
   const cardsEl = document.getElementById('configCards');
   const emptyEl = document.getElementById('configsEmpty');
 
-  function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  // Confirmed via `adb shell am start -a android.intent.action.VIEW -d
-  // "featurelink://import?..."` that Android resolves and launches
-  // ImportConfigActivity cleanly — the plugin side was never the problem.
-  // Tried nesting under tak:// instead (matching the enrollment flow's
-  // pattern) — confirmed via adb that ATAK core claims the entire "tak"
-  // scheme centrally regardless of host and swallows it before our plugin
-  // ever sees it, so that's a dead end. Reverted to featurelink://, but as a
-  // BARE link (no intent:// wrapper) — the real-tap fix so far was only
-  // tested with the intent:// wrapped form, not this exact combination.
+  // Why the link is a bare `featurelink://` URI rather than an `intent://` wrapper — including
+  // the tak:// scheme dead end — is recorded in docs/ rather than shipped to every field user's
+  // browser. (Appendix D §6: nine lines of adb experiment notes were being served on this page.)
   function buildImportUri(config) {
     return 'featurelink://import?config=' + encodeURIComponent(JSON.stringify(config));
   }
 
+  // Capabilities: is a CloudTAK address configured (T-607)? Cards are rendered after this settles.
+  let caps = { cloudtakUrl: null };
+  const capsReady = fetch('/api/featurelink/configs/capabilities', { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d && d.ok) caps = d; })
+    .catch(() => {});
+
+  const qrOverlay = document.getElementById('qrModalOverlay');
+  function closeQr() { qrOverlay.style.display = 'none'; }
+  document.getElementById('qrModalClose').addEventListener('click', closeQr);
+  qrOverlay.addEventListener('click', (e) => { if (e.target === qrOverlay) closeQr(); });
+
+  /** T-630: QR carrying the config itself, for the plugin's QR import. */
+  function showConfigQr(name, config) {
+    document.getElementById('qrModalName').textContent = name;
+    const wrap = document.getElementById('qrCanvasWrap');
+    const info = document.getElementById('qrInfo');
+    wrap.textContent = '';
+    const qr = window.FeatureLinkLinks.configQrPayload(config);
+    if (!qr.fits) {
+      info.textContent = 'This config is too large for one QR code (' + qr.bytes.toLocaleString() + ' bytes) — use Download instead.';
+    } else if (typeof QRCode === 'undefined') {
+      info.textContent = 'QR library failed to load.';
+    } else {
+      info.textContent = 'Scan with the FeatureLink plugin\'s QR import.';
+      const canvas = document.createElement('canvas');
+      wrap.appendChild(canvas);
+      QRCode.toCanvas(canvas, qr.text, { width: 260, margin: 1, errorCorrectionLevel: 'L' }, (err) => {
+        if (err) info.textContent = 'QR generation failed.';
+      });
+    }
+    qrOverlay.style.display = 'flex';
+  }
+
+  function span(cls, text) {
+    const el = document.createElement('span');
+    if (cls) el.className = cls;
+    el.textContent = text;
+    return el;
+  }
+
+  /**
+   * C-05 sweep: `c.id` was interpolated raw into `data-id="..."` inside an innerHTML string. Ids
+   * are hex-only server-side today, so this was not exploitable — but it is the same
+   * asserted-rather-than-enforced pattern as the confirmed XSS on the admin page, one service
+   * change away from being live. Built with DOM nodes instead.
+   */
   function renderCard(c) {
     const div = document.createElement('div');
     div.className = 'fl-card';
-    const actions = c.hasLiveLayer
-      ? '<a class="btn openAtakBtn" data-id="' + c.id + '" href="#" aria-disabled="true">Loading...</a>' +
-        '<a class="btn" href="/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download">Download</a>'
-      : '<span class="muted">No live FeatureLayer configured yet</span>';
-    div.innerHTML =
-      '<span class="fl-card-name">' + escapeHtml(c.name) + '</span>' +
-      '<span class="muted">' + (c.fieldCount || 0) + ' fields · ' + (c.featureCount || 0).toLocaleString() + ' features</span>' +
-      '<span class="muted">Updated ' + (c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : '—') + '</span>' +
-      '<div class="fl-card-actions">' + actions + '</div>';
 
-    const openLink = div.querySelector('.openAtakBtn');
-    if (openLink) {
-      openLink.addEventListener('click', (e) => {
-        if (openLink.getAttribute('aria-disabled') === 'true') e.preventDefault();
-      });
-      // Pre-fetch now, so the link is a real, already-live href by the time the
-      // user can tap it — no async work happens inside the click itself.
+    div.appendChild(span('fl-card-name', c.name == null ? '' : String(c.name)));
+    const fields = Number(c.fieldCount) || 0;
+    const features = Number(c.featureCount) || 0;
+    div.appendChild(span('muted', fields + ' fields · ' + features.toLocaleString() + ' features'));
+    div.appendChild(span('muted', 'Updated ' + (c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : '—')));
+
+    const actions = document.createElement('div');
+    actions.className = 'fl-card-actions';
+    div.appendChild(actions);
+
+    if (!c.hasLiveLayer) {
+      actions.appendChild(span('muted', 'No display styling exported yet'));
+      return div;
+    }
+
+    const openLink = document.createElement('a');
+    openLink.className = 'btn openAtakBtn';
+    openLink.href = '#';
+    openLink.setAttribute('aria-disabled', 'true');
+    openLink.textContent = 'Loading...';
+    openLink.dataset.id = c.id;
+    openLink.addEventListener('click', (e) => {
+      if (openLink.getAttribute('aria-disabled') === 'true') e.preventDefault();
+    });
+    actions.appendChild(openLink);
+
+    const dl = document.createElement('a');
+    dl.className = 'btn';
+    dl.href = '/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download';
+    dl.textContent = 'Download';
+    actions.appendChild(dl);
+
+    const qrBtn = document.createElement('button');
+    qrBtn.className = 'btn';
+    qrBtn.type = 'button';
+    qrBtn.textContent = 'QR';
+    qrBtn.disabled = true;
+    actions.appendChild(qrBtn);
+
+    let cloudtakLink = null;
+    if (caps.cloudtakUrl) {
+      cloudtakLink = document.createElement('a');
+      cloudtakLink.className = 'btn openAtakBtn';
+      cloudtakLink.href = '#';
+      cloudtakLink.target = '_blank';
+      cloudtakLink.rel = 'noopener';
+      cloudtakLink.setAttribute('aria-disabled', 'true');
+      cloudtakLink.textContent = 'Open in CloudTAK';
+      actions.appendChild(cloudtakLink);
+    }
+
+    div.__prefetch = () =>
       fetch('/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download', { credentials: 'same-origin' })
         .then((r) => r.json())
         .then((config) => {
           openLink.href = buildImportUri(config);
           openLink.textContent = 'Open in ATAK';
           openLink.removeAttribute('aria-disabled');
+          qrBtn.disabled = false;
+          qrBtn.addEventListener('click', () => showConfigQr(c.name == null ? 'Config' : String(c.name), config));
+          const ctHref = cloudtakLink && window.FeatureLinkLinks.cloudtakImportUrl(caps.cloudtakUrl, config);
+          if (ctHref) {
+            cloudtakLink.href = ctHref;
+            cloudtakLink.removeAttribute('aria-disabled');
+          } else if (cloudtakLink) {
+            cloudtakLink.remove();
+          }
         })
         .catch(() => { openLink.textContent = 'Failed to load'; });
-    }
     return div;
   }
 
-  fetch('/api/featurelink/configs', { credentials: 'same-origin' })
+  /**
+   * Appendix D §4.9: this page issued ONE fetch per config on load, each returning a full exported
+   * config. With 200 configs that is 200 parallel requests. Bounded to 4 in flight.
+   */
+  function prefetchAll(cards) {
+    const queue = cards.filter((el) => typeof el.__prefetch === 'function');
+    let active = 0;
+    const pump = () => {
+      while (active < 4 && queue.length) {
+        active++;
+        queue.shift().__prefetch().finally(() => { active--; pump(); });
+      }
+    };
+    pump();
+  }
+
+  capsReady
+    .then(() => fetch('/api/featurelink/configs', { credentials: 'same-origin' }))
     .then((r) => r.json())
     .then((d) => {
       loadingEl.style.display = 'none';
@@ -108,8 +223,10 @@
         emptyEl.style.display = '';
         return;
       }
-      configs.forEach((c) => cardsEl.appendChild(renderCard(c)));
+      const cards = configs.map(renderCard);
+      cards.forEach((el) => cardsEl.appendChild(el));
       cardsEl.style.display = 'grid';
+      prefetchAll(cards);
     })
     .catch(() => {
       loadingEl.style.display = 'none';

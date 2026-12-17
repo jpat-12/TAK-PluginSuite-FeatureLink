@@ -232,6 +232,10 @@ namespace FeatureLink.ViewModels
 
         private readonly HashSet<string> _excludedPrivateLayerUrls = new HashSet<string>();
 
+        /// <summary>Hosts the operator approved, by name, to receive the ArcGIS token although
+        /// they are not the signed-in portal. Only touched on the UI thread.</summary>
+        private readonly HashSet<string> _approvedTokenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         // -------------------------------------------------------------------------
         // PLI tab — page_pli.xml
         // -------------------------------------------------------------------------
@@ -426,6 +430,9 @@ namespace FeatureLink.ViewModels
         {
             _authService.Logout();
             PrivateLayers.Clear();
+            // Host approvals belong to the session they were granted in.
+            lock (_approvedTokenHosts) _approvedTokenHosts.Clear();
+            SaveSettings();
             RaiseAuthDependentPropertiesChanged();
             StatusText = "Signed out.";
         }
@@ -502,7 +509,7 @@ namespace FeatureLink.ViewModels
                 try
                 {
                     long count = await _restClient.QueryFeatureCountAsync(layer.Url,
-                        layer.Type == "private" ? token : null).ConfigureAwait(false);
+                        layer.Type == "private" && MayReceiveToken(layer.Url) ? token : null).ConfigureAwait(false);
                     layer.FeatureCount = count;
                     total += count;
                     stats.Add($"{layer.Name}  [{layer.Type}]  —  {count} features");
@@ -623,6 +630,13 @@ namespace FeatureLink.ViewModels
         {
             try
             {
+                // A share file is a few hundred bytes; anything large is not one of ours.
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > MaxShareFileBytes)
+                {
+                    RunOnUi(() => StatusText = "Ignored an oversized FeatureLink share file.");
+                    return;
+                }
                 string json = await ReadFileWithRetryAsync(path).ConfigureAwait(false);
                 var o = Newtonsoft.Json.Linq.JObject.Parse(json);
 
@@ -641,11 +655,33 @@ namespace FeatureLink.ViewModels
                 bool hasDisplayConfig = symObj != null || o["lbl"] != null
                     || o["popup"] != null || o["cm"] != null;
 
+                Uri parsed;
+                if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out parsed)
+                    || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
+                    || !string.IsNullOrEmpty(parsed.UserInfo))
+                {
+                    RunOnUi(() => StatusText = "Rejected a shared layer with an unsupported URL.");
+                    return;
+                }
+
                 if (SharedPrivateLayers.Any(l => l.Url == url) || PublicLayers.Any(l => l.Url == url))
                 {
                     RunOnUi(() => StatusText = $"Layer already in your list: {name ?? url}");
                     return;
                 }
+
+                // A share file can arrive from any TAK user. Nothing is fetched until the operator
+                // has seen the URL it points at and accepted it; for a private layer on a host
+                // other than the signed-in portal, sending the ArcGIS sign-in there is a separate,
+                // explicit question that names the host.
+                bool accepted = false;
+                RunOnUi(() => accepted = ConfirmShareImport(Path.GetFileName(path), name, url, isPrivate));
+                if (!accepted)
+                {
+                    RunOnUi(() => StatusText = "Declined the shared layer.");
+                    return;
+                }
+                if (isPrivate) RunOnUi(() => ConfirmTokenHostIfNeeded(url, name ?? url));
 
                 RunOnUi(() => StatusText = $"Receiving shared layer: {name ?? url}…");
 
@@ -679,6 +715,27 @@ namespace FeatureLink.ViewModels
             {
                 RunOnUi(() => StatusText = $"Failed to import shared layer: {ex.Message}");
             }
+        }
+
+        private const long MaxShareFileBytes = 256 * 1024;
+
+        /// <summary>Accept/decline prompt for a received layer share. Names the source file and
+        /// the exact URL that will be contacted. No is the default button.</summary>
+        private static bool ConfirmShareImport(string fileName, string layerName, string url, bool isPrivate)
+        {
+            string message =
+                "Another TAK user has sent you a FeatureLink layer.\n\n"
+                + "Received file:\n    " + (fileName ?? "(unknown)") + "\n\n"
+                + "Layer name:\n    " + (layerName ?? "(none supplied)") + "\n\n"
+                + "Accepting will contact this URL and add its features to your map:\n    " + url + "\n\n"
+                + (isPrivate
+                    ? "This layer is marked private. Your ArcGIS sign-in is sent only to the portal you "
+                      + "signed in to; for any other host you will be asked separately.\n\n"
+                    : string.Empty)
+                + "Only accept this if you recognise the sender and the URL above.\n\n"
+                + "Add this layer?";
+            return MessageBox.Show(message, "Accept shared FeatureLink layer?",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         }
 
         /// <summary>Mirrors confirmRemovePublicLayer()/onLayerDelete()'s AlertDialog confirmation —
@@ -784,7 +841,7 @@ namespace FeatureLink.ViewModels
         private async Task DownloadLayerAsync(ArcGisLayer layer)
         {
             if (layer == null) return;
-            string token = layer.Type == "private" ? await _authService.GetTokenAsync().ConfigureAwait(false) : null;
+            string token = layer.Type == "private" ? await TokenForUrlAsync(layer.Url).ConfigureAwait(false) : null;
 
             try
             {
@@ -953,6 +1010,7 @@ namespace FeatureLink.ViewModels
             }
             SetPliLayerUrl(url);
             PliStatusText = $"Joined: {url}";
+            ConfirmTokenHostIfNeeded(url, "PLI (your position reports)");
         }
 
         private void SetPliLayerUrl(string url)
@@ -982,7 +1040,7 @@ namespace FeatureLink.ViewModels
         private async void SendPliUpdate()
         {
             if (string.IsNullOrEmpty(PliLayerUrl)) return;
-            string token = await _authService.GetTokenAsync().ConfigureAwait(false);
+            string token = await TokenForUrlAsync(PliLayerUrl).ConfigureAwait(false);
             if (token == null) return;
 
             try
@@ -1075,6 +1133,57 @@ namespace FeatureLink.ViewModels
         }
 
         // -------------------------------------------------------------------------
+        // Token host policy
+        // -------------------------------------------------------------------------
+
+        /// <summary>True when the ArcGIS token may be sent to <paramref name="url"/>'s host.</summary>
+        private bool MayReceiveToken(string url)
+        {
+            lock (_approvedTokenHosts)
+                return TokenHostPolicy.Allows(url, _authService.PortalUrl, _approvedTokenHosts);
+        }
+
+        /// <summary>The access token for a request to <paramref name="url"/>, or null when its
+        /// host is neither the signed-in portal nor approved by the operator. A layer URL can come
+        /// from a share file someone else wrote; the token must never follow it anywhere else.</summary>
+        private async Task<string> TokenForUrlAsync(string url)
+        {
+            if (!MayReceiveToken(url)) return null;
+            return await _authService.GetTokenAsync().ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// When <paramref name="url"/> is on a host other than the signed-in portal, asks the
+        /// operator — naming the host — whether their ArcGIS sign-in may be sent there, and
+        /// remembers a yes. No is the default button. Must run on the UI thread.
+        /// </summary>
+        private void ConfirmTokenHostIfNeeded(string url, string label)
+        {
+            if (!IsAuthenticated) return;
+            string host = TokenHostPolicy.TokenHostOf(url);
+            if (host == null || MayReceiveToken(url)) return;
+
+            string portalHost = TokenHostPolicy.HostOf(_authService.PortalUrl) ?? "(unknown)";
+            string message =
+                "\"" + (label ?? url) + "\" is hosted on:\n    " + host + "\n\n"
+                + "That is not the ArcGIS portal you signed in to (" + portalHost + ").\n\n"
+                + "Allowing this sends your ArcGIS sign-in token to " + host + " with every request "
+                + "for this and any other layer on that host. Only allow it if you trust " + host + ".\n\n"
+                + "Send your ArcGIS sign-in to " + host + "?";
+            var answer = MessageBox.Show(message, "Send ArcGIS sign-in to another host?",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Yes)
+            {
+                lock (_approvedTokenHosts) _approvedTokenHosts.Add(host);
+                SaveSettings();
+            }
+            else
+            {
+                StatusText = "Your ArcGIS sign-in will not be sent to " + host + ".";
+            }
+        }
+
+        // -------------------------------------------------------------------------
         // Settings persistence
         // -------------------------------------------------------------------------
 
@@ -1090,6 +1199,9 @@ namespace FeatureLink.ViewModels
 
             _excludedPrivateLayerUrls.Clear();
             foreach (var u in settings.ExcludedPrivateLayerUrls) _excludedPrivateLayerUrls.Add(u);
+
+            _approvedTokenHosts.Clear();
+            foreach (var h in settings.ApprovedTokenHosts) _approvedTokenHosts.Add(h);
 
             _pliLayerUrl = settings.Pli.PliLayerUrl;
             _pliObjectId = settings.Pli.PliObjectId;
@@ -1115,6 +1227,7 @@ namespace FeatureLink.ViewModels
                 PublicLayers = PublicLayers.ToList(),
                 SharedPrivateLayers = SharedPrivateLayers.ToList(),
                 ExcludedPrivateLayerUrls = _excludedPrivateLayerUrls.ToList(),
+                ApprovedTokenHosts = _approvedTokenHosts.ToList(),
                 PortalUrl = _authService.PortalUrl,
                 Pli = new PliSettings
                 {

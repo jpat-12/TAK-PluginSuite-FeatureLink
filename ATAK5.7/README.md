@@ -99,6 +99,11 @@ stats fetched live from ArcGIS REST. Tap the chevron to collapse/expand it.
   auto-generates the layer's custom marker icons on-device (see **Auto-Iconset Generation**
   above) — a "Icons ready: …" toast confirms it, and the layer's own renderer styling is
   applied so the icons show on your map with no extra steps.
+- **Layer filter** — the search icon on an on-device layer row opens a filter: an ArcGIS
+  `where` clause (for example `STATUS = 'Open' AND PRIORITY >= 2`) sent with every query for
+  that layer, so only matching features are downloaded. The row shows the active filter, the
+  large-layer prompt offers **Filter…**, and **Clear** downloads everything again. The filter is
+  kept on this device only; it is not part of a shared config or QR.
 
 ### PLI Tab
 

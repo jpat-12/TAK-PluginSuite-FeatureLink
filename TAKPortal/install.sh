@@ -74,9 +74,12 @@ cp -f "$SRC_DIR/routes/featurelinkDatasetsAdmin.routes.js" "$PORTAL_DIR/routes/"
 cp -f "$SRC_DIR/routes/featurelinkConfigurator.routes.js" "$PORTAL_DIR/routes/"
 cp -f "$SRC_DIR/routes/featurelinkCustomIcons.routes.js" "$PORTAL_DIR/routes/"
 cp -f "$SRC_DIR/routes/featurelinkBrowse.routes.js" "$PORTAL_DIR/routes/"
-cp -f "$SRC_DIR/services/featurelinkDatasets.service.js" "$PORTAL_DIR/services/"
-cp -f "$SRC_DIR/services/featurelinkCustomIcons.service.js" "$PORTAL_DIR/services/"
-cp -f "$SRC_DIR/services/featurelinkArcgisIconset.service.js" "$PORTAL_DIR/services/"
+# Every featurelink*.service.js, not a hand-kept list: the routes also require the access, CSRF,
+# HTTP, rate-limit, safe-fetch and client-links services, and a list that missed one left the
+# portal failing to boot with "Cannot find module".
+for svc in "$SRC_DIR"/services/featurelink*.service.js; do
+  cp -f "$svc" "$PORTAL_DIR/services/"
+done
 cp -f "$SRC_DIR/views/featurelink-configs.ejs" "$PORTAL_DIR/views/"
 cp -f "$SRC_DIR/views/featurelink.ejs" "$PORTAL_DIR/views/"
 
