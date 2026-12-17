@@ -370,6 +370,26 @@ jobs:
   # ===========================================================================
 
   # ===========================================================================
+  # ATAK 5.6 unit tests. Needs NO SDK and NO secrets (C-14, #7).
+  #
+  # The Gradle test task can't run here (it needs the licensed ATAK SDK), but the
+  # DisplayConfig save/share round-trip tests only touch plain-Java classes. The script
+  # compiles those against small android.graphics.Color / android.util.Log stubs and
+  # pinned JUnit + org.json jars, then runs every test class in ATAK5.6/app/src/test.
+  # ===========================================================================
+
+  atak-tests:
+    name: ATAK 5.6 unit tests (no SDK required)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Unit tests (JVM, no ATAK SDK)
+        run: bash .github/scripts/atak_jvm_tests.sh
+
+  # ===========================================================================
   # WinTAK unit tests. Needs NO SDK and NO secrets.
   #
   # WHY THIS IS ITS OWN JOB
@@ -481,6 +501,7 @@ jobs:
       - cloudtak
       - takportal
       - infratak
+      - atak-tests
       - wintak-tests
       - takx
     runs-on: ubuntu-latest
