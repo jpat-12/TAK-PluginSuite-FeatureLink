@@ -58,6 +58,13 @@ cd "ATAK5.6"          # or ATAK5.7
 ./gradlew clean assembleCivDebug
 ```
 
+Unit tests (ATAK5.6 only, no device needed; report lands in
+`app/build/reports/tests/testCivDebugUnitTest/index.html`):
+
+```bash
+./gradlew testCivDebugUnitTest
+```
+
 Output APK:
 
 ```
@@ -531,8 +538,8 @@ These were descoped and remain exactly as the audit found them. If you hit them,
 | **C-25** | Auto-refresh scheduling: a `ScheduledExecutorService` was added in the receiver, but this item was descoped before end-to-end verification. Treat the auto-refresh interval as unproven. |
 | **C-37** | `minSdkVersion` is still `21`. The API-24/26 calls (`Map.getOrDefault`, `String.join`) were **replaced with plain-Java equivalents in the code I touched**, so the specific crash paths the audit named are gone — but the build still declares `minSdk 21` with no desugaring, so other API-24+ calls could exist elsewhere. |
 | **C-40** | The keystore and its plaintext passwords remain in `build.gradle` and in git. Unchanged. |
-| **C-23** | The `shp` block *was* added to `toCompactJson`/`fromJson`, but no round-trip test exists. Shape styling persistence across a plugin reload is worth spot-checking during Test 1.7. |
-| **C-14** | No test source set. There are still zero automated tests. |
+| **C-23** | The `shp` block *was* added to `toCompactJson`/`fromJson`. The round-trip test now exists (`DisplayConfigTest`, issue #7) and found one more loss: an open-ended class break (`±Infinity` bound) made `toCompactJson()` throw, which stopped every layer's styling from saving. Fixed in both trees. |
+| **C-14** | ATAK5.6 has a JVM unit-test source set (`app/src/test`, issue #7): `./gradlew testCivDebugUnitTest`, 10 tests over the `DisplayConfig` wire format. It needs the ATAK SDK's `main.jar` to compile the plugin, so it runs locally and **not** in public CI. ATAK5.7 still has no tests, and nothing outside `DisplayConfig` is covered. |
 
 ---
 
