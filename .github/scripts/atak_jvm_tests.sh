@@ -23,7 +23,7 @@ MAVEN="https://repo1.maven.org/maven2"
 JARS=(
   "junit/junit/4.13.2/junit-4.13.2.jar|8e495b634469d64fb8acfa3495a065cbacc8a0fff55ce1e31007be4c16dc57d3"
   "org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar|66fdef91e9739348df7a096aa384a5685f4e875584cce89386a7a47251c4d8e9"
-  "org/json/json/20240303/json-20240303.jar|3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed"
+  "org/json/json/20261213/json-20261213.jar|a7c05b8479650a14f0cd84efc117682b942d911306960c078f4c4d2cfec31a5c"
 )
 CP=""
 for entry in "${JARS[@]}"; do
