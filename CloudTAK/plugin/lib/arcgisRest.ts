@@ -694,7 +694,9 @@ async function uploadCsvItem(portal: string, username: string, token: string, ti
     form.set('tags', 'FeatureLink,CloudTAK,PLI');
     form.set('description', 'FeatureLink PLI schema — created by CloudTAK FeatureLink plugin');
     form.set('f', 'json');
-    form.set('file', new Blob([SCHEMA_CSV], { type: 'text/csv' }), 'featurelink_schema.csv');
+    // ArcGIS refuses a second item with the same file name in one account, so
+    // each upload needs its own.
+    form.set('file', new Blob([SCHEMA_CSV], { type: 'text/csv' }), `featurelink_schema_${crypto.randomUUID()}.csv`);
 
     const json = await arcgisJson<{ id?: string }>(
         `${portal}/sharing/rest/content/users/${encodeURIComponent(username)}/addItem`,

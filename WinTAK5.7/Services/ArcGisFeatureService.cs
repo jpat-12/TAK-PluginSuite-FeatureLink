@@ -418,7 +418,9 @@ namespace FeatureLink.Services
 
                 var fileContent = new ByteArrayContent(csvBytes);
                 fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/csv");
-                content.Add(fileContent, "file", "featurelink_schema.csv");
+                // ArcGIS refuses a second item with the same file name in one account, so
+                // each upload needs its own.
+                content.Add(fileContent, "file", "featurelink_schema_" + Guid.NewGuid().ToString("N") + ".csv");
 
                 using (var response = await Http.PostAsync(endpoint, content).ConfigureAwait(false))
                 {

@@ -1009,8 +1009,11 @@ public class ArcGISRestClient {
         params.put("description", "FeatureLink PLI schema — created by ATAK FeatureLink plugin");
         params.put("f",           "json");
 
+        // ArcGIS refuses a second item with the same file name in one account, so
+        // each upload needs its own.
+        String fileName = "featurelink_schema_" + java.util.UUID.randomUUID() + ".csv";
         String resp = httpPostMultipart(endpoint, params,
-                "featurelink_schema.csv", csvBytes, "text/csv", token);
+                fileName, csvBytes, "text/csv", token);
         JSONObject json = parseChecked(resp);
         return json.optString("id", null);
     }
