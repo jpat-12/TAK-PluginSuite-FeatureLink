@@ -48,8 +48,8 @@ must be written down, because a silent partial rollout is the failure mode this 
 
 ## Fork parity
 
-ATAK 5.6/5.7 and WinTAK 5.6/5.7 are forks of one another. WinTAK 5.7 is a *regressed* fork —
-for that pair, 5.6 is the reference.
+WinTAK 5.6/5.7 are forks of one another. WinTAK 5.7 is a *regressed* fork: 5.6 is the reference.
+ATAK 5.6 and 5.7 share their code in `ATAK-shared/`.
 
 - [ ] Change applied identically to both trees of any fork pair it touches, **or** the
       divergence is intentional and explained below

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Runs the ATAK 5.6 plugin's plain-JVM unit tests WITHOUT the licensed ATAK SDK (C-14, #7).
+# Runs the ATAK plugins' plain-JVM unit tests WITHOUT the licensed ATAK SDK (C-14, #7).
 #
 # The full Gradle build (`gradlew testCivDebugUnitTest`) needs the ATAK CIV SDK, which a
 # public runner can never have. The classes these tests cover (DisplayConfig, AutoSymbology,
 # LayerFilter, ArcGISLayer) only touch android.graphics.Color and android.util.Log from Android, so this
-# compiles them with the small stubs in ATAK5.6/app/src/jvmStubs plus pinned JUnit and
+# compiles them with the small stubs in ATAK-shared/src/jvmStubs plus pinned JUnit and
 # org.json jars (the same versions as app/build.gradle's testImplementation lines), then runs
-# every test class under app/src/test.
+# every test class under ATAK-shared/src/test.
 #
 # If a test starts needing another production class, add it to SOURCES below. If that class
 # needs more of Android or the SDK, keep it out: Gradle still runs it on an SDK machine.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-APP="$ROOT/ATAK5.6/app/src"
+APP="$ROOT/ATAK-shared/src"
 MAIN="$APP/main/java/com/atakmap/android/featurelink"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

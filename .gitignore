@@ -21,18 +21,13 @@ gen/
 captures/
 proguard/
 
-# Build-tool-generated cache file. `api.hash` is a real input and IS tracked, but the
-# leading timestamp comment is rewritten on every build, so these two files show as
-# modified with a comment-only diff and pad every review (audit Appendix E §4.2).
-# NOTE: both files are already tracked, and an ignore rule does not affect a tracked file.
-# Closing this fully needs `git rm --cached ATAK5.{6,7}/.takdev/plugin.properties` plus a
-# committed, non-generated record of the two api.hash values — that touches the ATAK trees
-# and is filed as a cross-package request in docs/remediation/wp5-crosscutting.md.
-**/.takdev/plugin.properties
+# The ATAK SDK's Gradle plugin unpacks its own files here on every build.
+**/.takdev/
 
 # ── Signing keys ─────────────────────────────────────────────────────────────
 *.jks
 *.keystore
+android_keystore
 
 # ── Visual Studio / .NET / WPF (WinTAK5.6, WinTAK5.7) ───────────────────────
 .vs/
@@ -139,31 +134,6 @@ desktop.ini
 *.p12
 *.pfx
 secrets.json
-
-# ── Keep these SDK support files — required by the ATAK builds ─────────────
-!ATAK5.6/.takdev/
-!ATAK5.6/.takdev/aars/
-!ATAK5.6/.takdev/aars/*.aar
-!ATAK5.6/buildtools/
-!ATAK5.6/buildtools/atak-gradle-takdev.jar
-!ATAK5.7/.takdev/
-!ATAK5.7/.takdev/aars/
-!ATAK5.7/.takdev/aars/*.aar
-!ATAK5.7/buildtools/
-!ATAK5.7/buildtools/atak-gradle-takdev.jar
-
-# DEPRECATED NEGATIONS — scheduled for removal under C-40.
-# These re-add the committed signing keystores. Appendix F §2.1 adjudicates C-40 as MEDIUM
-# (the blob is the stock ATAK SDK dev key `wintec_mapping` / O=WinTec Arrowmaker, md5
-# de161723bca27d5da9dd16052ee18cae, identical to the SDK's own android_keystore — it is
-# already public worldwide, so there is no confidentiality loss and NO history rewrite is
-# warranted). The negations are retained for now ONLY because removing an ignore rule does
-# not untrack an already-tracked file: the real fix is `git rm --cached` on both blobs plus
-# env-var-sourced signing passwords in ATAK5.{6,7}/app/build.gradle, which lives in another
-# work package's tree. Removing these lines before that lands would change nothing except
-# to make re-adding the file require `-f`. Tracked as a cross-package request.
-!ATAK5.6/app/featurelink.keystore
-!ATAK5.7/app/featurelink.keystore
 
 # gradle.properties is ignored everywhere above (may carry machine-specific paths/secrets
 # elsewhere), except these two — they only set a JVM heap size for R8, needed on any CI

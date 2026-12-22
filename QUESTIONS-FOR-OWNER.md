@@ -13,7 +13,7 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
 | # | Question | Default taken | How to reverse |
 |---|---|---|---|
 | I-1 | Should remediation land on `dev` directly? | No — a new branch `audit-remediation` was cut from `dev` @ `d5a7ad9` and nothing was pushed. | `git merge audit-remediation` from `dev` when you're satisfied. |
-| I-2 | C-40 keystore: rotate the signing key now? | No key was rotated and **no git history was rewritten** (Appendix F §2.1 adjudicates this MEDIUM and explicitly says no rewrite is required). The build config was changed to read the release password from an environment variable that **fails closed**, so a real key can be substituted without editing tracked source. | Generate a 4096-bit/SHA-256 project key and supply it via CI secrets. |
+| I-2 | C-40 keystore: rotate the signing key now? | No key was rotated and **no git history was rewritten** (Appendix F §2.1 adjudicates this MEDIUM and explicitly says no rewrite is required). The build config was changed to read the release password from an environment variable that **fails closed**, so a real key can be substituted without editing tracked source. | **Answered:** a project key would not help. ATAK only loads plugins signed by TAK Product Center (or by its own key), so releases go through TAK.gov. See `SECURITY.md`. |
 | I-3 | `README.md.bak` / `README2.md.bak` (backup-file rot, Appendix E §3.6) | Deleted. Both are recoverable from git history. | `git checkout d5a7ad9 -- README.md.bak` |
 | I-4 | Infra-TAK is labelled "Deprecated & not supported" yet ships live XSS and a root-privileged installer (Appendix F §5). Archive it out of the repo, or patch it to the same standard? | **Patched, not archived** — deleting a component is a product decision, not an audit fix. The security defects (C-05, C-12, C-38) were fixed in place. The 7,450 duplicate icons were left alone pending your call on I-5. | Deleting `Infra-TAK/` remains a one-commit operation. |
 
@@ -46,10 +46,10 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   **Default taken:** not pinned — Esri rotates its chain without notice and a stale pin bricks
   sign-in in the field with no remote remedy. A `network_security_config.xml` denying cleartext
   and trusting system anchors was added instead.
-- **WP1 (ATAK) — `ImportResolver` in-place semantics on ATAK 5.7 remain unverified.**
-  `ImportInPlaceResolver` (5.6) explicitly does not copy the file; plain `ImportResolver` (5.7)
-  may. If it copies, 5.7 leaves an orphan `.featurelinkshare` in `atak/tools/datapackage/` after
-  every accepted share. Needs a device check — no ATAK SDK on the remediation machine.
+- **WP1 (ATAK) — `ImportResolver` in-place semantics on ATAK 5.7. ANSWERED:** the 5.7 SDK's
+  `ImportResolver` does copy: every accepted share would have been left in the `atak` folder.
+  `ATAK5.7`'s own `ShareImportResolver` now keeps the file where it is. Checked against the SDK's
+  classes, not yet on a device.
 - **WP1 (ATAK) — iconset zip filename collisions left in place.** Two layers whose display names
   sanitise to the same string still overwrite each other's `{group}.zip`. Fixing it requires
   adding a uid discriminator to the filename **and** changing `sendLayerShare()`'s lookup in the
@@ -221,14 +221,8 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   set, the `secret-scan` job fails with a *licence* error rather than a findings error — easily
   misread as a detected secret. **Default taken:** the workflow passes the secret through and the
   trap is documented in `docs/testing/ci-and-repo.md` §2.4.
-- **WP5 — the keystore `.gitignore` negations were deliberately LEFT IN PLACE.** Appendix F §2.1's
-  remediation calls for deleting `!…featurelink.keystore` from all four ignore files and
-  `git rm --cached`ing both blobs. Removing an ignore rule does **not** untrack an already-tracked
-  file, so doing only my half would have changed nothing except to require `-f` to re-add — while
-  risking another agent's in-flight build. **Default taken:** negations retained, annotated in-file
-  as DEPRECATED-pending-C-40, and both blobs pinned by SHA-256 in `.github/pinned-binaries.sha256`
-  so a substitution is detectable. The `git rm --cached` plus env-var signing passwords in
-  `build.gradle` remain to be done together, in one commit.
+- **WP5 — the keystore `.gitignore` negations. DONE:** the keystore, TAK's Gradle plugin and the
+  lint files are out of the tree, the exceptions are gone, and builds read all three from the SDK.
 - **WP5 — `origin/main` is still at the initial commit while `dev` is 33 commits ahead.** Anyone
   cloning the default branch, and every "view on GitHub" landing, gets an essentially empty
   project. Merge `dev` into `main` or repoint the default branch, then apply the branch protection

@@ -107,42 +107,53 @@ configuration.
 
 ### Current state — read this before trusting a released artifact
 
-All ATAK artifacts released to date are signed with the **stock ATAK CIV SDK development
-keystore** (`wintec_mapping`, `O=WinTec Arrowmaker`, created 2011, **1024-bit RSA /
-SHA-1**), which is shipped inside the publicly downloadable ATAK SDK and is byte-identical
-to the SDK's own `android_keystore`.
+Every ATAK APK released up to `ATAK5.6-v2.6.22` is signed with the **ATAK SDK's development key**.
+That key ships inside the free SDK, so anyone can sign an APK with it: the signature says nothing
+about who made the APK. It is also 1024-bit RSA with SHA-1, which Android is retiring.
 
-Two consequences, stated plainly:
+The key was never secret, so nothing leaked and git history was not rewritten. It is no longer in
+the repository. Neither are the SDK's Gradle plugin and lint files, which are not ours to
+redistribute.
 
-- **The signature attests nothing.** Anyone who downloads the free ATAK SDK holds the same
-  key. A released FeatureLink APK is **unattributable and trivially forgeable**. This is not
-  a leak — the key was never secret — but it means the signature must not be relied on as
-  evidence of origin.
-- **The algorithms are deprecated.** 1024-bit RSA and SHA-1 are being retired by both Android
-  and the TAK Product Center.
+### Who signs what
 
-### Required remediation (C-40)
+ATAK checks who signed a plugin before loading it. ATAK 5.6 and 5.7 accept a plugin signed by TAK
+Product Center (the TAK.gov pipeline) or by the same key as ATAK itself. A key we make ourselves is
+**not** on that list, so an APK signed with it installs but does not load in ATAK from the Play
+Store. That gives two cases:
 
-1. Generate a **project-specific 4096-bit RSA / SHA-256** release keystore.
-2. Store it **only** in CI secrets or a KMS — never in the repository.
-3. Source signing passwords from the environment and **fail the build when absent**, rather
-   than falling back to a literal.
-4. Remove the `!…featurelink.keystore` negations from the `.gitignore` files and
-   `git rm --cached` both blobs. Source the debug key from `$ATAK_SDK_PATH/android_keystore`.
-5. **Do not rewrite git history.** The key is public; a history rewrite imposes real
-   disruption for no security benefit. Rotate forward instead.
+| Build | Signed with | Loads in |
+|---|---|---|
+| Your own testing: `./gradlew assembleCivDebug` or `assembleCivRelease` | the SDK's development key, read from your SDK folder | the developer ATAK in the SDK |
+| Anything given to other people | TAK.gov, from the zip that `scripts/tpc-source-zip.sh` makes | ATAK from the Play Store and TAK.gov |
+
+A private key can still be set with `takReleaseKeyFile`, `takReleaseKeyFilePassword`,
+`takReleaseKeyAlias` and `takReleaseKeyPassword` in `local.properties`. If it is set but the file
+or a password is missing, the build stops. It never falls back to the public key.
+
+### Making a release
+
+1. Run `scripts/tpc-source-zip.sh 5.6` and `scripts/tpc-source-zip.sh 5.7`, and submit each zip at
+   TAK.gov.
+2. Create a **draft** GitHub release for tag `v<VERSION>` and attach the two signed APKs. Attach the
+   WinTAK `.wpk` too if there is one.
+3. Run the **Release** workflow. It builds the TAKX plugin, then stops if an APK is missing, is the
+   wrong version, is unsigned or is signed with the SDK's development key. If all is well it adds
+   checksums, SBOMs and an attestation, and publishes the draft.
 
 ### Verifying a release
 
-From `2.7.0` onward, `.github/workflows/release.yml` publishes a `SHA256SUMS` file, a
-CycloneDX SBOM, and a GitHub build-provenance attestation with every artifact:
+A release made with `.github/workflows/release.yml` carries a `SHA256SUMS` file, CycloneDX SBOMs
+and a GitHub attestation for every file. (No release has been made with it yet.)
 
 ```bash
 sha256sum -c SHA256SUMS
 gh attestation verify <artifact> --repo <owner>/TAK-PluginSuite-FeatureLink
 ```
 
-An artifact without an attestation did not come from this pipeline.
+A file without an attestation did not come from this workflow. For the APKs and the `.wpk`, the
+attestation shows that this repository published them. They were built by TAK.gov and on a
+developer PC, not by GitHub.
 
 ---
 

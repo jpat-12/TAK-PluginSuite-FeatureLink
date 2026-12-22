@@ -241,7 +241,7 @@ confirm in this phase.
 | **C-12 install/uninstall** | Descoped | See the Phase 1 warning. Genuinely destructive |
 | **C-17 WinTAK 5.7** | Identity collision broken; port not done | 5.7 is not a shippable product |
 | **C-15 versionCode** | Policy + gate written, code untouched | ATAK still needs `adb uninstall` to upgrade |
-| **C-40 keystore** | Untouched by design | Adjudicated MEDIUM; no history rewrite required |
+| **C-40 keystore** | Removed from the tree; history not rewritten, by design | See `SECURITY.md` |
 | **C-25 / C-28 / C-23 / C-37** | Partial | Detailed per-guide in each "NOT fixed" section |
 | **C-30 / C-31 / C-32** | Untouched | CloudTAK lockfile, install.sh, silent UI failures |
 | **WP6 iconset hot-load** | Not built | The one *new capability* in the checklist. Server-side generation does not exist, which is why trap #3 above still applies |
