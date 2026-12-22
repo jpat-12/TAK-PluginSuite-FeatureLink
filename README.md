@@ -239,7 +239,9 @@ git clone https://github.com/jpat-12/TAK-PluginSuite-FeatureLink.git && cd TAK-P
 ```
 
 See [`CloudTAK/README.md`](CloudTAK/README.md) for the full architecture, known limitations,
-and more install options (`--pull`, `--remove`, a non-default CloudTAK path).
+and more install options (`--pull`, `--remove`, a non-default CloudTAK path). On an infra-TAK
+server, follow [its steps there](CloudTAK/README.md#on-an-infra-tak-server). Works with the
+CloudTAK 13 and 14 folder layouts.
 
 </details>
 

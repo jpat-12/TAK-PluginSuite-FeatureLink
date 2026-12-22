@@ -92,12 +92,25 @@ by default, only allows the browser to `fetch()` the CloudTAK server itself — 
 **every** ArcGIS REST call this plugin makes (OAuth token exchange, layer search/download, PLI
 publish, all of it) with a generic `TypeError: Failed to fetch`. This isn't a plugin bug or
 something `install.sh` can fix — it's CloudTAK's own server-side CSP header, controlled by an
-env var CloudTAK already supports (`api/nginx.conf.js`). Add this to CloudTAK's
-`docker-compose.yml` (the `api` service's `environment:`), or its `.env` file:
+env var CloudTAK already supports (`api/nginx.conf.js`). Set it on the `api` service in a compose
+file next to CloudTAK's `docker-compose.yml`:
 
+| CloudTAK installed by | Put it in |
+|---|---|
+| infra-TAK | `docker-compose.custom.yml` (infra-TAK creates it, loads it last and never overwrites it; replace its `services: {}` line) |
+| anything else | `docker-compose.override.yml` (Docker Compose loads it on its own) |
+
+```yaml
+services:
+  api:
+    environment:
+      NGINX_CSP_CONNECT_SRC: "https://www.arcgis.com,https://*.arcgis.com"
 ```
-NGINX_CSP_CONNECT_SRC=https://www.arcgis.com,https://*.arcgis.com
-```
+
+- Setting it in CloudTAK's `.env` alone does nothing: CloudTAK's `docker-compose.yml` doesn't pass
+  it to the container.
+- Separate hosts with commas, not spaces, and leave out `'self'` (CloudTAK adds it). A value with
+  spaces stops the API's web server config from being written.
 
 Then recreate the container so nginx regenerates its config (a plain `restart` won't pick up a
 changed env var):
@@ -131,9 +144,11 @@ keep new UI in that spirit rather than introducing a different pattern.
 
 ## Requirements
 
+- CloudTAK 13.x or 14.x. Checked against 14.19.2's published types and folder layout; not yet run
+  on a live CloudTAK 14 server.
 - A CloudTAK checkout (for `install.sh`) or `@tak-ps/cloudtak` types (for dev typecheck).
 - `NGINX_CSP_CONNECT_SRC` set on CloudTAK's `api` service to allow ArcGIS domains (see
-  **Required server config** below) — without it, every ArcGIS REST call fails with
+  **Required server config** above) — without it, every ArcGIS REST call fails with
   `Failed to fetch`.
 
 ## Develop
@@ -158,11 +173,47 @@ npm run check   # vue-tsc --noEmit
 ./install.sh --remove        # uninstall
 ```
 
+Pass the folder if CloudTAK isn't in `~/CloudTAK`: `./install.sh /path/to/CloudTAK`. The script
+detects the CloudTAK version and puts the plugin where that version loads it from:
+
+| CloudTAK | Plugin | Loader file |
+|---|---|---|
+| 14.x, and 13.102 or later | `app/plugins-local/featurelink/` | `app/plugins/featurelink.ts` |
+| older 13.x | `api/web/plugins/featurelink/` | not needed |
+
+CloudTAK 14 leaves folders under `app/plugins/` out of its Docker image, so a plugin copied there
+never loads and nothing reports an error. Re-running `install.sh` moves an older install.
+
 After install: **CloudTAK → Settings → Refresh App** (a hard refresh won't work — the service
 worker intercepts requests). Appears in the right-side menu as **FeatureLink**.
 
-Before first use, set `NGINX_CSP_CONNECT_SRC` per **Required server config** below — otherwise
+Before first use, set `NGINX_CSP_CONNECT_SRC` per **Required server config** above — otherwise
 sign-in and every ArcGIS REST call will fail with `Failed to fetch`.
+
+### On an infra-TAK server
+
+infra-TAK keeps CloudTAK in `~/CloudTAK` of the user that runs the console. As that user:
+
+1. Get the plugin (only the `CloudTAK/` folder is downloaded):
+
+   ```sh
+   git clone --no-checkout --depth 1 --filter=blob:none \
+     https://github.com/jpat-12/TAK-PluginSuite-FeatureLink.git
+   cd TAK-PluginSuite-FeatureLink
+   git sparse-checkout set CloudTAK
+   git checkout
+   ```
+
+2. Add the ArcGIS hosts to `~/CloudTAK/docker-compose.custom.yml`, as in **Required server
+   config** above. Do this first: the install recreates the container, which picks it up.
+3. Install: `cd CloudTAK && ./install.sh`. The rebuild takes 5 to 15 minutes. Don't start a
+   CloudTAK update or plugin install in the infra-TAK console meanwhile.
+4. In CloudTAK: **Settings → Refresh App**, then open **FeatureLink** in the right-side menu.
+
+infra-TAK's **CloudTAK → Update** keeps files it didn't put there, so the plugin should survive an
+update. That comes from reading infra-TAK's code, not from a test: if FeatureLink is missing from
+the menu afterwards, run `./install.sh` again. FeatureLink isn't in infra-TAK's own plugin list,
+so update it with `./install.sh --pull`.
 
 ## Architecture
 
