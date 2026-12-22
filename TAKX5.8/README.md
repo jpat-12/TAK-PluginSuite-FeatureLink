@@ -123,7 +123,8 @@ PLI add-then-update, send selected item, settings persistence, and the OAuth loo
 2. Click the account button (top right) → **Sign in with ArcGIS**. Your hosted layers appear
    under **Layers → My ArcGIS Layers**. Click ⬇ to put one on the map.
 3. **+ Add Layer** takes a FeatureServer URL, or pasted config JSON / a TAK Portal link, or
-   **Open file…** for a `.featurelinkshare` / exported config.
+   **Open file…** for a `.featurelinkshare` / exported config. TAK Portal's **Open in TAKX**
+   button downloads that file; TAKX doesn't pick it up on its own, so open it here.
 4. The number next to each layer is its auto-refresh interval in seconds (0 = off). The ⋯ menu
    has share, QR, take-off-map and remove.
 5. **PLI** tab: paste a PLI layer URL and click **Use** (or **Create New PLI Layer…**), then tick

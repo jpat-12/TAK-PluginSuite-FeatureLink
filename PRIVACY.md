@@ -173,6 +173,13 @@ when the plugin restarts. It is never uploaded as history.
 ending in `.featurelinkshare`. It reads no other file there, and every such file is shown to the
 operator for approval before anything is added.
 
+**TAK Portal's desktop buttons leave a file on the computer.** "Open in TAKX" and "Open in WinTAK
+(legacy)" save the layer config as a `.featurelinkshare` file, normally in the Downloads folder. It
+holds the same JSON as Download (the layer's URL, name and display settings); no sign-in token or
+position is added. It stays there until someone deletes it. The file goes only from TAK Portal to the
+signed-in user's browser. TAKX does not watch the folder: it reads the file only when the operator
+picks it with Open file….
+
 ## 5. Retention — what actually happens
 
 **On the device:** the 5-point breadcrumb, cleared on restart. Saved layers, display configs

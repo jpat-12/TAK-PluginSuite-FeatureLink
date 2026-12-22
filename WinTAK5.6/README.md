@@ -64,9 +64,10 @@ layout stays recognizable without pretending the feature works:
   `featurelink://import?config=…` link into Add Layer's URL box, or let the browser on the
   WinTAK machine download a `.featurelinkshare` file into the Downloads folder, which the plugin
   watches (`ViewModels/FeatureLinkDockPane.Handoff.cs`, `Services/ImportLink.cs`) and always
-  asks about before adding. TAK Portal still needs an "Open in WinTAK" button that downloads the
-  config under a `.featurelinkshare` name; until then its **Download** gives a `.json` that
-  Upload Display Prefs imports. The protocol-handler route stays blocked for the reason below.
+  asks about before adding. TAK Portal's **Open in WinTAK (legacy)** button (T-53) downloads the
+  config under that name; its plain **Download** still gives a `.json` that Upload Display Prefs
+  imports. WinTAK is end of life, so TAK Portal recommends TAKX first. The protocol-handler
+  route stays blocked for the reason below.
 - **Send an edited feature back to its layer — built (T-618).** Each row of a layer's feature
   list has an arrow, and the Layers tab has **Pick an edited marker on the map** (the same
   click-to-pick mode as the data-package selection, since there is still no per-item context

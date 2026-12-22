@@ -71,6 +71,10 @@ router.get("/configs", (req, res) => {
 /**
  * GET /api/featurelink/configs/:id/download
  * Returns the saved exported_config (Mode 3 plugin-ready JSON) verbatim.
+ *
+ * ?as=featurelinkshare (T-53) serves the same JSON under a .featurelinkshare name, for "Open in
+ * TAKX" / "Open in WinTAK". The name has to be set here: browsers prefer it over a link's
+ * `download` attribute. octet-stream stops a browser from "correcting" the extension to .json.
  */
 router.get("/configs/:id/download", (req, res) => {
   try {
@@ -82,6 +86,12 @@ router.get("/configs/:id/download", (req, res) => {
       return res.status(404).json({ error: "This config has no exported display styling yet." });
     }
     const safeName = (record.name || "config").replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (req.query.as === "featurelinkshare") {
+      res.setHeader("Content-Disposition", `attachment; filename="${safeName}.featurelinkshare"`);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.type("application/octet-stream");
+      return res.send(Buffer.from(JSON.stringify(record.exported_config), "utf-8"));
+    }
     res.setHeader("Content-Disposition", `attachment; filename="${safeName}.json"`);
     res.json(record.exported_config);
   } catch (err) {
