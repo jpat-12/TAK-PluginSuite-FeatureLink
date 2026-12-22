@@ -114,6 +114,7 @@ or when each user needs a different set of layers without an admin in the loop.
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
 | [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | In development, build it yourself - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
 | [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API, with a Windows installer | Available - confirmed in TAKX 5.8. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
+| [`WebTAK/`](WebTAK/) | FeatureLink viewer for WebTAK: see one layer in a side panel, read-only | Prototype, not yet run in a real WebTAK. Use CloudTAK for daily work - see [`WebTAK/README.md`](WebTAK/README.md) |
 | [`Infra-TAK/`](Infra-TAK/) | Display Configurator - infra-TAK console module for building FeatureLink display configs (symbology/labels/popups) with QR export | **Deprecated & not supported** - see [`Infra-TAK/README.md`](Infra-TAK/README.md) |
 
 ## Configuration & Install
