@@ -4,7 +4,8 @@
     python .github/scripts/check_release_assets.py <folder> <version>
 
 The folder must hold, for the given version: an APK for ATAK 5.6, an APK for ATAK 5.7, and the
-TAKX jar and installer zip. A WinTAK .wpk is optional. Each APK must be signed, and not with the
+TAKX jar and installer zip. A WinTAK .wpk is optional, but one tag covers the whole
+suite, so a .wpk that is there must be the same version. Each APK must be signed, and not with the
 ATAK SDK's public development key: that key is public, so anyone could sign a fake update, and
 released ATAK does not load it anyway.
 
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 ATAK_TARGETS = ("5.6", "5.7")
@@ -54,6 +56,17 @@ def check_apk(apk: Path) -> tuple[str | None, list[str]]:
     return (match.group(1) if match else None), problems
 
 
+def wpk_version(wpk: Path) -> str | None:
+    """Return the version in the package's own manifest.xml, or None if it cannot be read."""
+    try:
+        with zipfile.ZipFile(wpk) as package:
+            text = package.read("manifest.xml").decode("utf-8-sig", "replace")
+    except (KeyError, zipfile.BadZipFile):
+        return None
+    match = re.search(r"<version>\s*([^<\s]+)\s*</version>", re.sub(r"<!--.*?-->", "", text, flags=re.S))
+    return match.group(1) if match else None
+
+
 def check(folder: Path, version: str) -> list[str]:
     files = sorted(p for p in folder.iterdir() if p.is_file())
     errors: list[str] = []
@@ -70,6 +83,10 @@ def check(folder: Path, version: str) -> list[str]:
         else:
             found[target] = apk.name
     errors += [f"No APK for ATAK {t}." for t in ATAK_TARGETS if t not in found]
+    for wpk in (p for p in files if p.suffix == ".wpk"):
+        found_version = wpk_version(wpk)
+        if found_version != version:
+            errors.append(f"{wpk.name} is version {found_version}, not {version}.")
     names = [p.name for p in files]
     for label, pattern in (("TAKX plugin jar", rf"plugin\.featurelink-.*{re.escape(version)}.*\.jar"),
                            ("TAKX installer zip", rf"FeatureLink-TAKX-.*{re.escape(version)}.*\.zip")):
