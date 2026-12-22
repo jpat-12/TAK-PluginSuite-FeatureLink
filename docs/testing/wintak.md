@@ -45,21 +45,23 @@ What you need that this machine did not have:
 |---|---|
 | **Visual Studio 2022 (17.x)** or **Build Tools for VS 2022** | Must include the *.NET desktop build tools* workload. `dotnet build` **cannot** build this project — it is a legacy (non-SDK-style) `.csproj` with WPF `Page` items. |
 | **.NET Framework 4.8 targeting pack** | Bundled with the workload above. |
-| **WinTAK 5.6.0.151 installed** | The nine SDK assemblies come from your install. |
+| **WinTAK 5.6.0.151 installed** | The eleven SDK assemblies come from your install. |
 | **NuGet CLI** (`nuget.exe`) or VS's restore | `packages.config` is the legacy model; **nothing in the build restores it automatically.** |
 | **Python 3** on `PATH` | The Release build shells out to `build-wpk.py`. The csproj now prefers `py -3`; override with `/p:PythonExe=python`. |
 
 ### 1.1 Populate `libs/`
 
-`WinTAK5.6/libs/` is git-ignored by design. Copy these nine from your WinTAK install (default
+`WinTAK5.6/libs/` is git-ignored by design. Copy these eleven from your WinTAK install (default
 `C:\Program Files\WinTAK\` or wherever you installed it) into `WinTAK5.6\libs\`:
 
 ```
 TAK.Engine.dll
 WinTak.Common.dll
 WinTak.CursorOnTarget.dll
+WinTak.Display.dll
 WinTak.Framework.dll
 WinTak.Graphics.dll
+WinTak.MissionPackages.dll
 WinTak.Net.dll
 Prism.dll
 Prism.Mef.Wpf.dll

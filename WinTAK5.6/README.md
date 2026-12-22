@@ -199,6 +199,8 @@ WinTak.Common.dll
 WinTak.CursorOnTarget.dll
 WinTak.Net.dll
 WinTak.Graphics.dll
+WinTak.Display.dll
+WinTak.MissionPackages.dll
 Prism.dll
 Prism.Mef.Wpf.dll
 Prism.Wpf.dll
@@ -206,14 +208,10 @@ Prism.Wpf.dll
 
 ### Assets
 
-`Assets\Large.png` and `Assets\Small.png` are **not** included in this port (per the porting
-brief — binary icon assets weren't generated). The `.csproj`'s `Resource` items reference these
-paths and MSBuild will fail with a missing-file error until real PNGs are added:
+The icons are in `Assets\`:
 
 - `Assets\Large.png` — 256×256, used for the ribbon button's large icon and the `.wpk` package icon
 - `Assets\Small.png` — 32×32, used for the ribbon button's small icon
-
-A reasonable starting point is exporting the ATAK plugin's own `ic_launcher` at those two sizes.
 
 ### ArcGIS OAuth application
 
