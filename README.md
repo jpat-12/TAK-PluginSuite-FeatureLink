@@ -4,17 +4,47 @@
 
 </div>
 
-FeatureLink bridges TAK (ATAK, WinTAK, CloudTAK, TAKX) and Esri ArcGIS Feature Services -
-pushing map items to hosted feature layers, tracking PLI history, and
-managing private/public feature layers - plus an infra-TAK console module
-for configuring how those layers display. This repo collects every
-FeatureLink component in one place.
+FeatureLink connects your team's TAK map to your organization's ArcGIS map. ArcGIS data shows up in
+TAK as markers you can use, and positions and points from TAK can be saved back to ArcGIS.
+This repo holds the plugin for each TAK app, plus the web tools that set it up.
 
 <div align="center">
 
 <a href="#supported-modules"><img src="https://img.shields.io/badge/Supported%20Modules-14B8A6?style=flat&logoColor=000000" height="20" alt="Supported Modules"></a>&nbsp;&nbsp;<a href="#configuration--install"><img src="https://img.shields.io/badge/Configuration%20%26%20Install-7C3AED?style=flat&logoColor=000000" height="20" alt="Configuration & Install"></a>&nbsp;&nbsp;<a href="https://buymeacoffee.com/jpat"><img src="https://img.shields.io/badge/%E2%98%95_Buy_me_a_coffee-FFD166?style=flat&logoColor=000000" height="20" alt="Buy Me A Coffee"></a>
 
 </div>
+
+## Start Here
+
+**The words used on this page**
+
+| Word | Meaning |
+|---|---|
+| **TAK** | Team Awareness Kit: map apps that show a team where everyone is. **ATAK** runs on Android, **WinTAK** and **TAKX** on Windows, **CloudTAK** in a web browser |
+| **Plugin** | An add-on you install into one of those apps |
+| **ArcGIS** | Esri's mapping system. A **feature layer** is one set of map data in it, such as "Road closures" |
+| **PLI** | Position Location Information: where a person or vehicle is |
+| **CoT** | Cursor on Target: the message format TAK apps use for a point on the map |
+
+**What you need**
+
+- One of the TAK apps above
+- An ArcGIS Online or ArcGIS Enterprise account, or the link to a public feature layer (no account needed)
+
+**Which download?** Everything is on the [Releases page](https://github.com/jpat-12/TAK-PluginSuite-FeatureLink/releases).
+The version in the file name must match your app's version, or the plugin won't load.
+
+| Your app | What to do |
+|---|---|
+| ATAK 5.6 or 5.7 | Download the APK with `ATAK-5.6` or `ATAK-5.7` in its name, then follow [ATAK Plugin](#atak-plugin) |
+| WinTAK 5.6 | Download the `.wpk`, import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is end of life, so use TAKX for new desktop set-ups |
+| TAKX 5.8 | No download on the Releases page yet. Build the installer from [`TAKX5.8/`](TAKX5.8/README.md) |
+| CloudTAK | Your server's administrator installs it: see [CloudTAK Plugin](#cloudtak-plugin) |
+
+The source code here is newer than the latest release, so some features described below aren't in the downloads yet.
+
+**Your first layer in ATAK:** open FeatureLink, tap the account button, tap **Sign in with ArcGIS**, then open the
+**Layers** tab. Your layers are listed there. For a public layer, tap **Add Layer** and paste its link instead.
 
 ## How It All Fits Together
 
@@ -78,11 +108,11 @@ or when each user needs a different set of layers without an admin in the loop.
 | Folder | What it is | Status |
 |---|---|---|
 | [`ATAK5.6/`](ATAK5.6/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.6.0 | Available - see [`ATAK5.6/README.md`](ATAK5.6/README.md) |
-| `ATAK5.7/` | FeatureLink ATAK plugin, ATAK-CIV 5.7.x port | Planned |
+| [`ATAK5.7/`](ATAK5.7/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.7.0 | Available - see [`ATAK5.7/README.md`](ATAK5.7/README.md) |
 | [`CloudTAK/`](CloudTAK/) | FeatureLink CloudTAK plugin | In development - see [`CloudTAK/README.md`](CloudTAK/README.md) |
 | [`TAKPortal/`](TAKPortal/) | FeatureLink Configs - TAK Portal module: full Display Configurator (ported from Infra-TAK) for admins, any logged-in field user browses/downloads the results | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
-| `WinTAK5.7/` | FeatureLink WinTAK plugin, WinTAK 5.7.x port | Planned |
+| [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | In development, build it yourself - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
 | [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API, with a Windows installer | Available - confirmed in TAKX 5.8. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
 | [`Infra-TAK/`](Infra-TAK/) | Display Configurator - infra-TAK console module for building FeatureLink display configs (symbology/labels/popups) with QR export | **Deprecated & not supported** - see [`Infra-TAK/README.md`](Infra-TAK/README.md) |
 
@@ -192,8 +222,10 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 
 **[Download the latest release](https://github.com/jpat-12/TAK-PluginSuite-FeatureLink/releases)**
 
-1. Side-load the APK onto your Android device running ATAK-CIV 5.6.0.
-2. In ATAK, open **Settings > Manage Plugins** and enable **FeatureLink**.
+1. On your Android device, download the APK that matches your ATAK version (5.6 or 5.7) and open it to
+   install. If Android asks, allow your browser or file manager to install apps.
+2. Open ATAK. If it asks whether to load the new plugin, accept. If not, open **Settings > Manage Plugins**
+   and enable **FeatureLink**.
 3. **Sign into ArcGIS** - tap the account button in the FeatureLink header, then tap
    **Sign in with ArcGIS** to sign in via ArcGIS's own hosted login page (OAuth).
    Your hosted feature layers populate the Layers tab automatically.
@@ -269,7 +301,8 @@ QR codes can be shown but not scanned (no camera), and sharing is file based.
 
 Install:
 
-1. Download `FeatureLink-TAKX-Setup-<version>.zip`, extract it, and run
+1. Get `FeatureLink-TAKX-Setup-<version>.zip`. It isn't on the Releases page yet, so build it with the
+   command below. Extract it and run
    `FeatureLink-TAKX-Setup-<version>.exe` (admin rights). It finds your TAKX folder and replaces
    any older FeatureLink.
 2. Restart TAKX, open **Plugins**, select **FeatureLink** and click **Start**.
