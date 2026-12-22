@@ -12,11 +12,15 @@
 
 version: 2
 
+# Every entry targets dev: main only receives dev -> main releases, and dev is where CI and
+# device testing happen. Dependabot reads this file from the default branch (main), so a
+# change here takes effect once it is released there.
 updates:
 
   # ── GitHub Actions (SHA-pinned; Dependabot bumps the SHA and the version comment) ──
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -24,10 +28,15 @@ updates:
     labels: [dependencies, ci, security]
     commit-message:
       prefix: "ci(deps)"
+    groups:
+      # init and analyze must run the same version or the CodeQL job fails.
+      codeql:
+        patterns: ["github/codeql-action*"]
 
   # ── npm ───────────────────────────────────────────────────────────────────
   - package-ecosystem: npm
     directory: "/CloudTAK/plugin"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -40,9 +49,15 @@ updates:
       # keeps the review queue focused on dependencies that reach an operator.
       dev-tooling:
         patterns: ["eslint*", "@eslint/*", "typescript*", "@typescript-eslint/*", "vitest", "vue-tsc", "happy-dom", "@vue/test-utils", "globals"]
+    ignore:
+      # typescript-eslint only accepts typescript <6.1.0; TypeScript 7 makes npm ci fail.
+      # Drop this once typescript-eslint supports it.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
 
   - package-ecosystem: npm
     directory: "/TAKPortal"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -54,6 +69,7 @@ updates:
   # ── NuGet (both WinTAK trees) ─────────────────────────────────────────────
   - package-ecosystem: nuget
     directory: "/WinTAK5.6"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -63,6 +79,7 @@ updates:
 
   - package-ecosystem: nuget
     directory: "/WinTAK5.7"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
@@ -76,21 +93,41 @@ updates:
   # .github/pinned-binaries.sha256 and verified by the `pinned-binaries` job.
   - package-ecosystem: gradle
     directory: "/ATAK5.6"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
     labels: [dependencies, atak]
     commit-message:
       prefix: "deps(atak5.6)"
+    ignore:
+      # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
+      # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.
+      - dependency-name: "com.android.application"
+        versions: [">=9"]
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.3"]
 
   - package-ecosystem: gradle
     directory: "/ATAK5.7"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
     labels: [dependencies, atak]
     commit-message:
       prefix: "deps(atak5.7)"
+    ignore:
+      # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
+      # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.
+      - dependency-name: "com.android.application"
+        versions: [">=9"]
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.3"]
 
   # ── pip ───────────────────────────────────────────────────────────────────
   # Only effective once Infra-TAK declares its dependencies in a pinned requirements.txt.
@@ -98,6 +135,7 @@ updates:
   # cross-package request in docs/remediation/wp5-crosscutting.md.
   - package-ecosystem: pip
     directory: "/Infra-TAK"
+    target-branch: dev
     schedule:
       interval: weekly
       day: monday
