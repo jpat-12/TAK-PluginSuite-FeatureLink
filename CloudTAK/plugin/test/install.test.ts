@@ -33,7 +33,8 @@ describe('install.sh on the app/ layout (CloudTAK 13.102+ and 14)', () => {
         expect(run()).toContain('14.19.2, app/ layout');
         expect(has(`${LOCAL}/index.ts`)).toBe(true);
         expect(readFileSync(join(ct, SHIM), 'utf8'))
-            .toContain("export { default } from '../plugins-local/featurelink/index.ts';");
+            // A pattern, not the literal line: CI's clean-clone check would read that as an import here.
+            .toMatch(/^export \{ default \} from ['"]\.\.\/plugins-local\/featurelink\/index\.ts['"];$/m);
         // .dockerignore drops folders here, so the plugin must not be one.
         expect(has('app/plugins/featurelink')).toBe(false);
     });
