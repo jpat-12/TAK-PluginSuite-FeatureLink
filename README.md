@@ -37,7 +37,7 @@ The version in the file name must match your app's version, or the plugin won't 
 | Your app | What to do |
 |---|---|
 | ATAK 5.6 or 5.7 | Download the APK with `ATAK-5.6` or `ATAK-5.7` in its name, then follow [ATAK Plugin](#atak-plugin) |
-| WinTAK 5.6 | Download the `.wpk`, import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is end of life, so use TAKX for new desktop set-ups |
+| WinTAK 5.6 | **Don't use the 2.6.9 `.wpk`:** a file is missing from it, so it probably won't load. Use a newer one if the Releases page has it, or [build it](WinTAK5.6/README.md#releasing-a-new-version). Import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is end of life, so use TAKX for new desktop set-ups |
 | TAKX 5.8 | No download on the Releases page yet. Build the installer from [`TAKX5.8/`](TAKX5.8/README.md) |
 | CloudTAK | Your server's administrator installs it: see [CloudTAK Plugin](#cloudtak-plugin) |
 

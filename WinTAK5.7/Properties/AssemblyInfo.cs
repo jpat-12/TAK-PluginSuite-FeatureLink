@@ -10,9 +10,9 @@ using System.Windows;
 // See docs/remediation/wp3-wintak-57-parity.md.
 [assembly: AssemblyTitle("FeatureLink (WinTAK 5.7 port — incomplete)")]
 [assembly: AssemblyDescription("Sync ArcGIS Feature Layers and send Position Location Information (PLI) from WinTAK 5.7. INCOMPLETE PORT — not at parity with the WinTAK 5.6 build.")]
-[assembly: AssemblyCompany("Civil Air Patrol — FeatureLink project")]
+[assembly: AssemblyCompany("Jonathan Pattara")]
 [assembly: AssemblyProduct("FeatureLink for WinTAK 5.7 (pre-release)")]
-[assembly: AssemblyCopyright("Copyright © 2026 Civil Air Patrol — FeatureLink project. Licensed under the Apache License, Version 2.0.")]
+[assembly: AssemblyCopyright("Copyright © 2026 Jonathan Pattara. Licensed under the Apache License, Version 2.0.")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyMetadata("License", "Apache-2.0")]
 [assembly: AssemblyMetadata("LicenseUrl", "https://www.apache.org/licenses/LICENSE-2.0")]

@@ -234,15 +234,19 @@ before shipping a build that expects sign-in to work; alternatively, register a 
 
 ### Releasing a new version
 
-1. Bump `<WpkVersion>` in `FeatureLink.csproj` (now tracking the Android side's version numbering,
-   starting from `2.6.1`, rather than its own independent line)
-2. Build in Release configuration
-3. Create a GitHub release, tag it (e.g. `v2.6.1`), and attach the `.wpk` from `bin\Release\`
+WinTAK has no version or tag of its own. It ships in the suite release `v<VERSION>`
+([`VERSIONING.md`](../VERSIONING.md) section 4).
+
+1. Raise the suite version: `python .github/scripts/set_version.py <new version>` from the repo root.
+2. Run `nuget restore FeatureLink.sln`, then build Release, x64. The build stops if the package lacks
+   `Newtonsoft.Json.dll`.
+3. Import the new `.wpk` from `bin\Release\` in WinTAK on a PC without Visual Studio, and open FeatureLink.
+4. Attach the `.wpk` to the draft suite release.
 
 ---
 
 ## License
 
-Copyright 2026 Jonathan V. Pattara
+Copyright 2026 Jonathan Pattara
 
 Licensed under the [Apache License, Version 2.0](LICENSE).

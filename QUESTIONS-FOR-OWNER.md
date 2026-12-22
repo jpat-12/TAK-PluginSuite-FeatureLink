@@ -292,7 +292,8 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
 - **WP3 — package version and copyright holder were chosen, not given.** **Defaults taken:**
   WinTAK 5.6 → `2.7.0` (was `2.6.9`, while its README claimed to track the ATAK line, which was 15
   patch versions ahead); WinTAK 5.7 → `0.9.0-pre`; `AssemblyCompany` /
-  copyright → `Civil Air Patrol — FeatureLink project`; licence → Apache-2.0 per the repo
+  copyright → **answered 2026-12-22:** Jonathan Pattara owns the code, not Civil Air Patrol, and the
+  file details now say so; licence → Apache-2.0 per the repo
   `LICENSE`. Replace if the correct legal entity differs — the binary was previously unattributed
   (`AssemblyCompany("")`, `Copyright © 2026` with no holder), which fails software-provenance
   requirements.

@@ -85,7 +85,7 @@ msbuild FeatureLink.sln /p:Configuration=Debug /p:Platform=x64
 msbuild FeatureLink.sln /p:Configuration=Release /p:Platform=x64
 ```
 
-**Expected artefact:** `bin\Release\FeatureLink-2.7.0-5.6.0.151.wpk`
+**Expected artefact:** `bin\Release\FeatureLink-<VERSION>-5.6.0.151.wpk`
 
 If the Debug build previously failed because `D:\Apps\Plugins\` did not exist, that is fixed —
 `DeployPlugin` is now conditional. To re-enable live deployment:
@@ -129,10 +129,13 @@ cd "<repo>\WinTAK5.6\bin\Release"
 
 # A .wpk is a plain ZIP.
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD\FeatureLink-2.7.0-5.6.0.151.wpk")
+$zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD\FeatureLink-<VERSION>-5.6.0.151.wpk")
 $zip.Entries | Select-Object FullName, Length
 $zip.Dispose()
 ```
+
+The Release build already refuses a package without it (`check_wpk.py`), and CI tests that check on
+stand-in DLLs (`.github/scripts/test_wpk.py`). This step looks at the real package.
 
 **Expected — all five, exactly:**
 
@@ -151,12 +154,12 @@ conflicting instance into the shared AppDomain.
 ### 2.2 Verify the manifest
 
 ```powershell
-$zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD\FeatureLink-2.7.0-5.6.0.151.wpk")
+$zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD\FeatureLink-<VERSION>-5.6.0.151.wpk")
 $e = $zip.GetEntry("manifest.xml"); $r = New-Object System.IO.StreamReader($e.Open())
 $r.ReadToEnd(); $r.Dispose(); $zip.Dispose()
 ```
 
-**Expected:** `<version>2.7.0</version>`, `<sdkVersion>5.6.0.151</sdkVersion>`, and a
+**Expected:** `<version><VERSION></version>`, `<sdkVersion>5.6.0.151</sdkVersion>`, and a
 `<license>Apache-2.0</license>` element (C-36). The manifest is now templated from the
 checked-in `MANIFEST.xml` rather than duplicated inside the Python script, so the two can no
 longer drift.
@@ -166,7 +169,7 @@ longer drift.
 ```powershell
 cd "<repo>\WinTAK5.6"
 Move-Item bin\Release\Newtonsoft.Json.dll bin\Release\Newtonsoft.Json.dll.bak
-py -3 build-wpk.py 2.7.0 5.6.0.151 bin\Release\FeatureLink.dll Assets bin\Release\probe.wpk --manifest MANIFEST.xml
+py -3 build-wpk.py 9.9.9 5.6.0.151 bin\Release\FeatureLink.dll Assets bin\Release\probe.wpk --manifest MANIFEST.xml
 echo "exit code: $LASTEXITCODE"
 Move-Item bin\Release\Newtonsoft.Json.dll.bak bin\Release\Newtonsoft.Json.dll
 ```
