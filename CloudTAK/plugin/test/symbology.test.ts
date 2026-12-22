@@ -4,7 +4,7 @@
 // ends up with real symbology. Against a8f6f4a that test fails, because generateAutoIconset had
 // exactly one call site and it was inside addPublicLayer().
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     FakeArcGIS, SERVICE_ROOT, LAYER_0, layerMeta, pointFeature, WGS84,
     UNIQUE_VALUE_POLYGON_RENDERER, SIMPLE_LINE_RENDERER,
@@ -272,5 +272,98 @@ describe('item-level renderer override', () => {
         await layerActions.downloadLayer(layer);
 
         expect(itemDataRequested).toBe(false);
+    });
+});
+
+// ── Symbols edited in ArcGIS after the layer was added ──────────────────────────
+describe('T-58 — icons follow symbol edits made in ArcGIS', () => {
+    const DAY = 24 * 60 * 60_000;
+    // Same values, labels and structure as PMS_RENDERER; only the picture bytes differ.
+    const EDITED = structuredClone(PMS_RENDERER);
+    EDITED.uniqueValueInfos[0]!.symbol.imageData = PNG_1PX.replace('mP8z8', 'mNk+M');
+
+    beforeEach(() => { vi.resetModules(); vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + DAY }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    /** A downloaded, fully styled layer whose renderer the test can swap. */
+    async function styledLayer() {
+        const current: { renderer: unknown; down: boolean } = { renderer: PMS_RENDERER, down: false };
+        const uploads: string[] = [];
+        let requests = 0;
+        const fake = new FakeArcGIS();
+        fake.route((u) => {
+            if (!u.pathname.endsWith('/0') || u.pathname.includes('query')) return null;
+            requests++;
+            return current.down ? { status: 503, body: {} } : { body: layerMeta({ drawingInfo: { renderer: current.renderer } }) };
+        });
+        routeLayer(fake, PMS_RENDERER);
+        fake.install();
+        const inner = globalThis.fetch;
+        globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).endsWith('/icon') && init?.method === 'POST') uploads.push(String(init.body));
+            return inner(input, init);
+        }) as typeof fetch;
+
+        const { store, layerActions, types } = await freshModules();
+        const layer = types.newLayer('Roads', LAYER_0, 'public');
+        store.store.publicLayers.push(layer);
+        await layerActions.downloadLayer(layer);
+        expect(layer.stylingStatus).toBe('ok');
+        uploads.length = 0;
+        const refreshLater = async () => {
+            vi.setSystemTime(Date.now() + 6 * 60_000);
+            await layerActions.downloadLayer(layer);
+        };
+        const config = () => store.store.displayConfigs[LAYER_0]!;
+        const metaRequests = () => requests;
+        return { current, uploads, layer, config, refreshLater, metaRequests };
+    }
+
+    it('re-uploads the icons under the same paths when a symbol picture changes', async () => {
+        const t = await styledLayer();
+        const before = structuredClone(JSON.parse(JSON.stringify(t.config())));
+        t.current.renderer = EDITED;
+        await t.refreshLater();
+
+        expect(t.uploads.some(b => b.includes('mNk+M'))).toBe(true);
+        expect(t.config().sym).toEqual(before.sym); // paths already sent in CoT keep working
+        expect(t.config().rendererHash).not.toBe(before.rendererHash);
+        expect(t.layer.stylingStatus).toBe('ok');
+    });
+
+    it('leaves the icons alone when nothing changed, whatever order the keys arrive in', async () => {
+        const t = await styledLayer();
+        const before = t.metaRequests();
+        t.current.renderer = Object.fromEntries(Object.entries(PMS_RENDERER).reverse());
+        await t.refreshLater();
+        expect(t.metaRequests()).toBeGreaterThan(before); // it did look
+        expect(t.uploads).toEqual([]);
+    });
+
+    it('keeps working icons when ArcGIS cannot be reached for the check', async () => {
+        const t = await styledLayer();
+        const before = JSON.stringify(t.config());
+        t.current.down = true;
+        await t.refreshLater().catch(() => { /* the download itself may fail */ });
+        expect(JSON.stringify(t.config())).toBe(before);
+        expect(t.layer.stylingStatus).toBe('ok');
+    });
+
+    it('never replaces styling that came from an imported config', async () => {
+        const t = await styledLayer();
+        delete t.config().autoDerived;
+        const before = JSON.stringify(t.config());
+        t.current.renderer = EDITED;
+        await t.refreshLater();
+        expect(t.uploads).toEqual([]);
+        expect(JSON.stringify(t.config())).toBe(before);
+    });
+
+    it('drops the old icons when the layer is switched to a different kind of style', async () => {
+        const t = await styledLayer();
+        t.current.renderer = { type: 'simple', symbol: { type: 'esriSMS', style: 'esriSMSCircle', color: [255, 0, 0, 255], size: 8 } };
+        await t.refreshLater();
+        expect(t.config().sym?.t).toBe('s');
+        expect(t.config().sym?.vs).toBeUndefined();
     });
 });
