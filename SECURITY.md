@@ -107,13 +107,20 @@ configuration.
 
 ### Current state — read this before trusting a released artifact
 
-Every ATAK APK released up to `ATAK5.6-v2.6.22` is signed with the **ATAK SDK's development key**.
-That key ships inside the free SDK, so anyone can sign an APK with it: the signature says nothing
-about who made the APK. It is also 1024-bit RSA with SHA-1, which Android is retiring.
+The three ATAK APKs on the Releases page (`2.6.22` for ATAK 5.6, `2.6.24` for ATAK 5.6 and 5.7)
+are signed by **TAK Product Center**, through the TAK.gov pipeline. To check one:
 
-The key was never secret, so nothing leaked and git history was not rewritten. It is no longer in
-the repository. Neither are the SDK's Gradle plugin and lint files, which are not ours to
-redistribute.
+```bash
+apksigner verify --print-certs <file>.apk
+# CN=TAK Product Center ATAK Untrusted Plugin Release
+```
+
+("Untrusted" is TAK.gov's word for plugins it signs without reviewing.)
+
+An APK whose certificate says `O=WinTec Arrowmaker` is signed with the ATAK SDK's development key.
+That key ships inside the free SDK, so anyone can use it and it says nothing about who made the
+file. Do not install such an APK unless you built it. The key used to be in this repository. It was
+never secret, so nothing leaked and git history was not rewritten.
 
 ### Who signs what
 
