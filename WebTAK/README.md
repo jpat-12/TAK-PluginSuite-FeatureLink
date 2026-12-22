@@ -1,4 +1,4 @@
-# FeatureLink viewer for WebTAK (prototype)
+# FeatureLink viewer for WebTAK
 
 See one ArcGIS layer in a panel inside WebTAK. Nothing you do here changes the layer.
 
@@ -52,8 +52,8 @@ publish that page. Until then sign-in opens, but the result never reaches WebTAK
 ## Drawing on WebTAK's map
 
 WebTAK's map functions are not published, and an earlier plugin that guessed blanked the whole page. **Copy
-WebTAK details** copies the names of the functions your WebTAK offers, without any data. That list is what is
-needed to decide if drawing on the map is possible.
+WebTAK details** copies the names of the functions your WebTAK offers, without any data. That list shows whether
+drawing on the map is possible.
 
 ## Develop
 
