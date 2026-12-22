@@ -27,6 +27,7 @@ app="$work/FeatureLink"
 mv "$work/$tree" "$app"
 cp -R "$work/ATAK-shared/src/." "$app/app/src/"
 cp "$work/ATAK-shared/signing.gradle" "$app/"
+chmod +x "$app/gradlew"
 # Developer notes and the test-only Android stubs are no use to the pipeline.
 rm -rf "$app/app/src/jvmStubs" "$app/docs" "$app/WORKSTATUS.md"
 
