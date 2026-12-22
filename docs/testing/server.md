@@ -28,16 +28,8 @@ There is now a `TAKPortal/package.json` that declares them. Two things to know:
 - `express` is a dev dependency here only so the test suite can boot the routers standalone. The
   host portal supplies the real one.
 
-On the TAK Portal host, before restarting the stack:
-
-```bash
-cd ~/TAK-Portal            # or wherever server.js lives
-npm install --save multer@^2 unzipper@^0.12
-node -e "require('multer'); require('unzipper'); console.log('deps OK')"
-```
-
-`install.sh` still does **not** do this for you — the install-script remediation (C-12) is
-deferred, see §9. **Run the two commands above by hand before every install or upgrade.**
+TAK Portal 1.3.22 and newer ship `multer` and `unzipper` themselves, so nothing needs installing on
+the portal host.
 
 ### 0.2 New environment variable (C-04)
 
@@ -696,17 +688,11 @@ Work through these; they are the paths most likely to have been damaged by the s
 
 Ranked. These are the things I could **not** verify on this machine.
 
-1. **Install and uninstall (C-12 — NOT FIXED, deferred).**
-   `uninstall.sh` still does not delete `featurelinkCustomIcons.routes.js`,
-   `featurelinkCustomIcons.service.js` or `featurelinkArcgisIconset.service.js` — **exactly the
-   SSRF and zip-bomb sinks**. Uninstalling leaves those endpoints on disk. Worse, the `server.js`
-   unpatcher is four exact-string replacements with **no verification** that prints
-   "removed …" unconditionally; if the mount block does not match all four literals, the `require`
-   line survives while the file it points at is deleted → `MODULE_NOT_FOUND` → **the portal is
-   permanently down after an uninstall, with a success message printed.**
-   **Test on a disposable instance only. Back up `server.js`, `permissions.registry.js`,
-   `portalAuth.middleware.js` and `views/partials/sidebar.ejs` before running either script.**
-   Neither script takes a backup itself.
+1. **Install and uninstall on your own portal.** Both scripts now use `patch-portal.js`, which
+   changes nothing unless every edit fits, and `uninstall.sh` removes every FeatureLink file and
+   restores TAK Portal's files byte for byte. Checked against every TAK Portal release from 1.3.22
+   to 2.1.12, and by running 2.1.12 on a test machine. Not yet run on a real deployment behind
+   Authentik.
 
 2. **CSRF against your real portal's middleware order.** The token check assumes this module's
    routers see `req.headers` untouched and that your reverse proxy forwards `Origin` and
