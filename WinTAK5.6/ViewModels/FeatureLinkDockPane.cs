@@ -1903,9 +1903,15 @@ namespace FeatureLink.ViewModels
         {
             try
             {
-                var contact = (_contactService?.Contacts ?? _contactService?.AllContacts)?
-                    .FirstOrDefault(c => c != null && string.Equals(c.Uid, uid, StringComparison.Ordinal));
-                return CloudTakPackage.IsCloudTakClient(contact?.ClientPlatform, uid);
+                string platform = _contactService?.Contacts?
+                    .FirstOrDefault(c => c != null && string.Equals(c.Uid, uid, StringComparison.Ordinal))?
+                    .ClientPlatform;
+                // Contacts holds only who is online now; a recipient can drop off after being picked.
+                if (platform == null)
+                    platform = _contactService?.AllContacts?
+                        .FirstOrDefault(c => c != null && string.Equals(c.Uid, uid, StringComparison.Ordinal))?
+                        .ClientPlatform;
+                return CloudTakPackage.IsCloudTakClient(platform, uid);
             }
             catch (Exception ex)
             {
