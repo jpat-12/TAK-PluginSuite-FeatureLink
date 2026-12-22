@@ -100,6 +100,15 @@ updates:
     labels: [dependencies, atak]
     commit-message:
       prefix: "deps(atak5.6)"
+    ignore:
+      # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
+      # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.
+      - dependency-name: "com.android.application"
+        versions: [">=9"]
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.3"]
 
   - package-ecosystem: gradle
     directory: "/ATAK5.7"
@@ -110,6 +119,15 @@ updates:
     labels: [dependencies, atak]
     commit-message:
       prefix: "deps(atak5.7)"
+    ignore:
+      # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
+      # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.
+      - dependency-name: "com.android.application"
+        versions: [">=9"]
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.3"]
 
   # ── pip ───────────────────────────────────────────────────────────────────
   # Only effective once Infra-TAK declares its dependencies in a pinned requirements.txt.
