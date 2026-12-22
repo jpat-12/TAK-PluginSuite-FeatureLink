@@ -38,11 +38,17 @@ export function hasMeaningfulStyling(config: DisplayConfig | null | undefined): 
     return false;
 }
 
+/** JSON with object keys sorted at every level, so key order never looks like a style change. */
+function canonicalJson(value: unknown): string {
+    return JSON.stringify(value, (_key, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v))
+        ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+        : v);
+}
+
 /** Stable hash of a renderer, for the hot-load design's drift detection (Appendix B N.2). */
 export async function rendererHash(renderer: unknown): Promise<string> {
     if (renderer === null || renderer === undefined) return '';
-    const canonical = JSON.stringify(renderer, Object.keys(renderer as object).sort());
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(renderer)));
     return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -58,7 +64,14 @@ export async function rendererHash(renderer: unknown): Promise<string> {
  */
 function mergeStyling(existing: DisplayConfig | undefined, derived: DisplayConfig, supersede: boolean): DisplayConfig {
     if (!existing) return derived;
-    if (supersede) return { ...existing, ...derived };
+    if (supersede) {
+        // Drop the old styling first: the new renderer may not set every field the old one did.
+        return {
+            ...existing,
+            sym: undefined, shapeField: undefined, singleShapeStyle: undefined, shapeStyleByValue: undefined,
+            ...derived,
+        };
+    }
     return {
         ...existing,
         sym: existing.sym ?? derived.sym,
@@ -71,7 +84,50 @@ function mergeStyling(existing: DisplayConfig | undefined, derived: DisplayConfi
 }
 
 /**
- * Resolves and stores this layer's symbology if it does not already have meaningful styling.
+ * The renderer the operator sees in ArcGIS, and the layer's name.
+ *
+ * Styling applied on the item's Visualization tab in ArcGIS Online is saved as an item-level
+ * override and never touches the service's own drawingInfo, so a layer styled by unique value
+ * still reports a single-symbol `simple` renderer at the service. The override wins. Verified
+ * against a live org on ATAK: service said simple/1 symbol, item said uniqueValue/10.
+ */
+async function fetchEffectiveRenderer(layer: ArcGISLayer, token: string | null) {
+    const meta = await fetchLayerMeta(layer.url, token);
+    const itemRenderer = await fetchItemRenderer(layer.itemId, layer.layerId, token);
+    if (itemRenderer) {
+        console.debug('[featurelink] using item-level renderer override from item', layer.itemId,
+            '(service renderer was', meta.renderer?.type ?? 'absent', ')');
+    }
+    return { name: meta.name, renderer: itemRenderer ?? meta.renderer };
+}
+
+/** How often a styled layer's symbols are compared with ArcGIS. Matches the metadata cache. */
+const DRIFT_CHECK_MS = 5 * 60_000;
+const lastDriftCheck = new Map<string, number>();
+
+/**
+ * True when the symbols in ArcGIS no longer match the ones this layer's styling was made from.
+ *
+ * Only for styling we derived ourselves: an imported config is the operator's choice. A check that
+ * cannot reach ArcGIS reports no change, so working icons survive a network failure.
+ */
+async function rendererChanged(layer: ArcGISLayer, existing: DisplayConfig, token: string | null): Promise<boolean> {
+    if (!existing.autoDerived || !existing.rendererHash || existing.rendererOverride) return false;
+    if (Date.now() - (lastDriftCheck.get(layer.url) ?? 0) < DRIFT_CHECK_MS) return false;
+    try {
+        const { renderer } = await fetchEffectiveRenderer(layer, token);
+        lastDriftCheck.set(layer.url, Date.now());
+        // No renderer means an incomplete answer, not a restyle.
+        return renderer !== null && await rendererHash(renderer) !== existing.rendererHash;
+    } catch (e) {
+        console.debug('[featurelink] could not check', layer.name, 'for new symbols', e);
+        return false;
+    }
+}
+
+/**
+ * Resolves and stores this layer's symbology if it does not already have meaningful styling, or if
+ * its symbols were edited in ArcGIS since.
  * Never throws: a layer with a default-symbology renderer is not a failure, and a real failure
  * (network, no CloudTAK session) must not block the download. The outcome is recorded on the layer
  * as `stylingStatus`/`stylingMessage` so the UI can say WHY icons are missing (FIX-7) instead of
@@ -90,40 +146,31 @@ export async function ensureLayerSymbology(layer: ArcGISLayer, token: string | n
     // mergeStyling() keeps every field the existing config already had, so an imported
     // .featurelinkshare cannot be clobbered by a regeneration it did not ask for.
     const previousStatus = layer.stylingStatus;
-    if (hasMeaningfulStyling(existing) && previousStatus === 'ok') {
+    const restyled = existing !== undefined && previousStatus === 'ok'
+        && hasMeaningfulStyling(existing) && await rendererChanged(layer, existing, token);
+    if (hasMeaningfulStyling(existing) && previousStatus === 'ok' && !restyled) {
         layer.stylingMessage = '';
         return;
     }
-    // Only OUR OWN incomplete derivation may be replaced by a better one. An imported config has
-    // no `autoDerived` marker and keeps precedence however many times this runs.
-    const supersede = Boolean(existing?.autoDerived) && previousStatus !== 'ok';
+    // Only OUR OWN derivation may be replaced, when it was incomplete or its symbols changed. An
+    // imported config has no `autoDerived` marker and keeps precedence however often this runs.
+    const supersede = Boolean(existing?.autoDerived) && (previousStatus !== 'ok' || restyled);
 
     try {
         // A config imported from TAK Portal can carry the renderer/uid/group the exporter used;
         // honoring them is what keeps {uid}/{group}/{file} identical across platforms (FIX-4).
-        const meta = await fetchLayerMeta(layer.url, token);
-
-        // Styling applied on the item's Visualization tab in ArcGIS Online is saved as an
-        // item-level override and never touches the service's own drawingInfo, so a layer styled
-        // by unique value still reports a single-symbol `simple` renderer here. The override is
-        // what the operator actually sees in ArcGIS, so it wins. Verified against a live org on
-        // ATAK: service said simple/1 symbol, item said uniqueValue/10.
-        const itemRenderer = await fetchItemRenderer(layer.itemId, layer.layerId, token);
-        if (itemRenderer) {
-            console.debug('[featurelink] using item-level renderer override from item', layer.itemId,
-                '(service renderer was', meta.renderer?.type ?? 'absent', ')');
-        }
-        const effectiveRenderer = itemRenderer ?? meta.renderer;
+        const { name, renderer: effectiveRenderer } = await fetchEffectiveRenderer(layer, token);
 
         const result = await generateAutoIconset(layer.url, {
             arcgisToken: token,
-            layerName: meta.name,
+            layerName: name,
             rendererOverride: (existing?.rendererOverride ?? effectiveRenderer) as never,
             uidOverride: existing?.iconsetUid ?? null,
             groupOverride: existing?.iconsetGroup ?? null,
         });
 
         if (!result) {
+            if (restyled) store.displayConfigs[layer.url] = mergeStyling(existing, { v: existing.v }, true);
             layer.stylingStatus = 'none';
             layer.stylingMessage = 'This layer uses default ArcGIS symbology — nothing to extract.';
             return;
