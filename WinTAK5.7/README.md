@@ -201,15 +201,13 @@ before shipping a build that expects sign-in to work; alternatively, register a 
 
 ### Releasing a new version
 
-1. Bump `<WpkVersion>` in `FeatureLink.csproj` (now tracking the Android side's version numbering,
-   starting from `2.6.1`, rather than its own independent line)
-2. Build in Release configuration
-3. Create a GitHub release, tag it (e.g. `v2.6.1`), and attach the `.wpk` from `bin\Release\`
+Don't release this port: it is unfinished. It has no tag of its own, and the suite release `v<VERSION>`
+leaves it out ([`VERSIONING.md`](../VERSIONING.md) sections 4 and 8).
 
 ---
 
 ## License
 
-Copyright 2026 Jonathan V. Pattara
+Copyright 2026 Jonathan Pattara
 
 Licensed under the [Apache License, Version 2.0](LICENSE).

@@ -1037,9 +1037,12 @@
       <button onclick="generateQR()">⟳ Regenerate QR</button>
       <button class="secondary" onclick="downloadQR()">⬇ Save QR Image</button>
       <button class="secondary" onclick="toggleImportPanel()">⬆ Import Config</button>
+      <button id="open-takx-btn" style="display:none" onclick="openInDesktop('takx')"></button>
       <button class="secondary" id="open-cloudtak-btn" style="display:none" onclick="openInCloudtak()"
               title="Open CloudTAK and offer this layer's display config to its FeatureLink plugin">&#8599; Open in CloudTAK</button>
+      <button class="secondary" id="open-wintak-btn" style="display:none" onclick="openInDesktop('wintak')"></button>
     </div>
+    <p id="desktop-next-step" role="status" style="margin:10px 0 0"></p>
     <!-- Import panel -->
     <div id="import-panel" style="display:none;margin-top:14px">
       <div class="cfg-label" style="margin-bottom:6px">Paste QR payload or exported JSON</div>
@@ -4334,6 +4337,27 @@ function applyCapabilities() {
   document.getElementById('readonly-badge').style.display = canEdit ? 'none' : 'inline-flex';
   const ctBtn = document.getElementById('open-cloudtak-btn');
   if (ctBtn) ctBtn.style.display = flCaps.cloudtakUrl && state.featureLayerUrl ? '' : 'none';
+  for (const client of (window.FeatureLinkLinks && window.FeatureLinkLinks.DESKTOP_CLIENTS) || []) {
+    const btn = document.getElementById(`open-${client.id}-btn`);
+    btn.textContent = client.label;
+    btn.title = client.title;
+    btn.style.display = state.featureLayerUrl ? '' : 'none';
+  }
+  document.getElementById('desktop-next-step').textContent = '';
+}
+
+/** T-53: downloads this layer's plugin-ready config as a .featurelinkshare file for TAKX / WinTAK. */
+function openInDesktop(clientId) {
+  if (!state.featureLayerUrl) { showToast('Load a FeatureLayer URL first'); return; }
+  const client = window.FeatureLinkLinks.DESKTOP_CLIENTS.find((c) => c.id === clientId);
+  const blob = new Blob([JSON.stringify(buildUrlConfigExport())], { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = window.FeatureLinkLinks.shareFileName(state.cfg.layer.name || 'layer');
+  a.click();
+  URL.revokeObjectURL(url);
+  document.getElementById('desktop-next-step').textContent = 'Config download started. ' + client.nextStep;
 }
 
 /** T-607: opens CloudTAK with this layer's plugin-ready config (same payload Save stores). */

@@ -6,7 +6,7 @@ symbology, or a FeatureLink display config), keeps them refreshed, streams this 
 reads and writes the same QR / config / `.featurelinkshare` payloads as the ATAK, WinTAK,
 CloudTAK and TAK Portal parts of the suite.
 
-> **Status: available, version 2.12.13.** Confirmed working in TAKX 5.8 on Windows: sign-in,
+> **Status: available.** Version 2.12.13 was confirmed working in TAKX 5.8 on Windows: sign-in,
 > layer list, download, auto-refresh and ArcGIS symbology. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
@@ -76,12 +76,12 @@ data, preferences and TAK Server connections). Since TAKX 5.7 every app in that 
 installed automatically, so after the jar is in place you only press **Start**.
 
 - **Windows installer (easiest):** `./gradlew takxInstaller` builds
-  `build/dist/FeatureLink-TAKX-Setup-2.12.13.exe` with NSIS (`makensis` must be on the PATH;
+  `build/dist/FeatureLink-TAKX-Setup-<version>.exe` with NSIS (`makensis` must be on the PATH;
   the task is skipped otherwise). It finds `C:\Program Files\TAKX*` (or asks), replaces any
   older FeatureLink jar in `plugins`, and registers an uninstaller under Windows Installed apps.
   Source: `installer/FeatureLink-TAKX.nsi`. `./gradlew takxInstallerZip` also wraps it in
   `FeatureLink-TAKX-Setup-<version>.zip` for browsers that block a bare `.exe`.
-- **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-2.12.13.zip`, which holds the jar, an
+- **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-<version>.zip`, which holds the jar, an
 `Install-FeatureLink.bat` that copies it into your TAKX `plugins` folder (asks for admin rights,
 finds `C:\Program Files\TAKX*`, or takes a folder argument), and a short README. After it runs,
 restart TAKX, select FeatureLink in the Plugins panel and click **Start**.
@@ -92,7 +92,7 @@ Requirements: JDK 17 or newer. Gradle comes from the wrapper.
 
 ```bash
 cd TAKX5.8
-./gradlew build                                   # jar in build/libs/plugin.featurelink-2.12.13.jar
+./gradlew build                                   # jar in build/libs/plugin.featurelink-<version>.jar
 ./gradlew install -PtakxInstallDir="C:/Program Files/TAKX-CIV"   # build + copy to TAKX's plugins folder
 ```
 
@@ -123,7 +123,8 @@ PLI add-then-update, send selected item, settings persistence, and the OAuth loo
 2. Click the account button (top right) → **Sign in with ArcGIS**. Your hosted layers appear
    under **Layers → My ArcGIS Layers**. Click ⬇ to put one on the map.
 3. **+ Add Layer** takes a FeatureServer URL, or pasted config JSON / a TAK Portal link, or
-   **Open file…** for a `.featurelinkshare` / exported config.
+   **Open file…** for a `.featurelinkshare` / exported config. TAK Portal's **Open in TAKX**
+   button downloads that file; TAKX doesn't pick it up on its own, so open it here.
 4. The number next to each layer is its auto-refresh interval in seconds (0 = off). The ⋯ menu
    has share, QR, take-off-map and remove.
 5. **PLI** tab: paste a PLI layer URL and click **Use** (or **Create New PLI Layer…**), then tick

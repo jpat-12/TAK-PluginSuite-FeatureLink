@@ -304,29 +304,16 @@ roughly a 75% reduction if collapsed to a single shared corpus. Deferred; see th
 
 ## 5. Gate 3 — `check_wpk.py` (C-18)
 
-Needs a built `.wpk`, so it cannot run against this tree. Both paths were verified with
-synthetic fixtures:
+The Release build of both WinTAK projects runs it on the finished package. CI has no WinTAK SDK, so it
+tests the packaging on stand-in DLLs, in the `wintak-tests` job:
 
 ```bash
-python - <<'PY'
-import zipfile
-def mk(p, extra):
-    with zipfile.ZipFile(p,'w') as z:
-        z.writestr('FeatureLink.dll', b'MZ'+b'\0'*400)
-        z.writestr('MANIFEST.xml', '<wintakPluginPackage/>')
-        for n,b in extra: z.writestr(n,b)
-mk('/tmp/bad.wpk', [])                                            # reproduces C-18
-mk('/tmp/good.wpk', [('Newtonsoft.Json.dll', b'MZ'+b'\0'*700)])   # C-18 fixed
-PY
-
-python .github/scripts/check_wpk.py /tmp/bad.wpk     # EXPECT exit 1
-python .github/scripts/check_wpk.py /tmp/good.wpk    # EXPECT exit 0
+python .github/scripts/test_wpk.py       # EXPECT 5 tests, OK
 ```
 
-Verified results: `bad.wpk` → exit **1**, `good.wpk` → exit **0**. The failure message names
-`Newtonsoft.Json.dll` and explains that a package without it either fails to load or binds to
-whatever version the host WinTAK supplies — which also re-opens C-19, because Newtonsoft
-≥ 13.0.1 is what provides the `MaxDepth = 64` default.
+One of those tests rebuilds the contents of the published 2.6.9 package and expects a refusal. The
+real one is refused too: `check_wpk.py FeatureLink-2.6.9-5.6.0.151.wpk` exits **1** and names
+`Newtonsoft.Json.dll`.
 
 A missing file exits **2**, never 0 — "no package" is a build failure, not "nothing to check".
 

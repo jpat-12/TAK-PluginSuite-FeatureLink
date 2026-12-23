@@ -1,5 +1,5 @@
 /**
- * T-607 (Open in CloudTAK), T-630 (config QR), T-609 (icon-set revisions) and the vendored
+ * T-607 (Open in CloudTAK), T-53 (Open in TAKX / WinTAK), T-630 (config QR), T-609 (icon-set revisions) and the vendored
  * library route the QR buttons depend on.
  */
 
@@ -69,6 +69,20 @@ test("configQrPayload is the plain JSON text and reports whether it fits a QR", 
   assert.strictEqual(L.QR_BYTE_LIMIT, 2900);
 });
 
+test("TAKX is the first desktop client and WinTAK is marked legacy", () => {
+  const clients = loadLinks().DESKTOP_CLIENTS;
+  assert.strictEqual(clients.map((c) => c.id).join(), "takx,wintak");
+  assert.strictEqual(clients[0].label, "Open in TAKX");
+  assert.match(clients[0].nextStep, /Open file/, "TAKX has no automatic import, so the page must say how to open the file");
+  assert.strictEqual(clients[1].label, "Open in WinTAK (legacy)");
+  assert.match(clients[1].nextStep, /end of life/);
+});
+
+test("the configurator has a button for every desktop client", () => {
+  const html = fs.readFileSync(path.join(ASSETS, "index.html"), "utf-8");
+  for (const c of loadLinks().DESKTOP_CLIENTS) assert.ok(html.includes(`id="open-${c.id}-btn"`), c.id);
+});
+
 test("the configurator's own QR byte limit matches the shared helper", () => {
   const html = fs.readFileSync(path.join(ASSETS, "index.html"), "utf-8");
   assert.match(html, /const QR_BYTE_LIMIT = 2900;/);
@@ -119,6 +133,33 @@ test("every page that draws a QR or a CloudTAK link loads the scripts it uses", 
     const text = fs.readFileSync(path.join(__dirname, "..", rel), "utf-8");
     for (const s of scripts) assert.ok(text.includes(`/featurelink-configs/configurator/`) && text.includes(s), `${rel} must load ${s}`);
   }
+});
+
+test("a desktop hand-off downloads the saved config as a .featurelinkshare file", async () => {
+  const L = loadLinks();
+  const name = 'Hydrants — "Nord"/1';
+  const saved = await H.request({
+    url: srv.url, path: "/api/featurelink/admin/datasets", method: "POST", as: "root", admin: true, csrf: H.VALID_CSRF,
+    json: { name, source_type: "url", source_url: CONFIG.url, state: {}, exported_config: CONFIG },
+  });
+  assert.strictEqual(saved.status, 200, saved.text);
+
+  const share = await H.request({ url: srv.url, path: L.shareDownloadUrl(saved.json.id), as: "alice" });
+  assert.strictEqual(share.status, 200);
+  assert.strictEqual(share.headers["content-disposition"], `attachment; filename="${L.shareFileName(name)}"`);
+  assert.match(L.shareFileName(name), /^[A-Za-z0-9._-]+\.featurelinkshare$/);
+  assert.match(share.headers["content-type"], /^application\/octet-stream/);
+  assert.deepStrictEqual(JSON.parse(share.text), CONFIG);
+
+  // The plain Download is unchanged, and an unknown value falls back to it.
+  for (const q of ["", "?as=exe"]) {
+    const plain = await H.request({ url: srv.url, path: `/api/featurelink/configs/${saved.json.id}/download${q}`, as: "alice" });
+    assert.match(plain.headers["content-disposition"], /\.json"$/);
+    assert.deepStrictEqual(plain.json, CONFIG);
+  }
+
+  const anon = await H.request({ url: srv.url, path: L.shareDownloadUrl(saved.json.id), as: null });
+  assert.strictEqual(anon.status, 401);
 });
 
 test("capabilities expose no CloudTAK link until one is configured", async () => {

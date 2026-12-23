@@ -97,11 +97,9 @@ Order within the phase:
    "none affected", there is nothing to migrate and you can skip §9.3.
 5. **§10 — regression sweep, §11 — high-risk items.**
 
-⚠️ **Do NOT run `uninstall.sh` on anything you care about.** C-12 was descoped. It still orphans
-the three files that are the C-04 and C-11 sinks, and its unpatcher prints "removed…"
-unconditionally — a mismatch leaves a `require` pointing at a deleted file and **the portal is
-permanently down after an uninstall, with a success message printed.** Disposable instance only;
-back up the four host files first ([server.md §12](server.md)).
+`install.sh` and `uninstall.sh` for TAK Portal were rewritten after this plan was drafted (C-12);
+see [server.md §11](server.md). Infra-TAK's own `uninstall.sh` was not: try that one on a
+disposable instance only.
 
 ---
 
@@ -238,7 +236,7 @@ confirm in this phase.
 | Item | State | Consequence if you test it |
 |---|---|---|
 | **C-02 / C-19 CloudTAK** | **Not started.** `importConfig.ts`, `importIngest.ts`, `zipReader.ts` are byte-identical to baseline | Auto-ingest still applies third-party config with no consent and can still redirect the PLI feed. The token-exfiltration *end* is closed by C-33, so it is narrowed, not open. ~1–1.5 days |
-| **C-12 install/uninstall** | Descoped | See the Phase 1 warning. Genuinely destructive |
+| **C-12 install/uninstall** | TAK Portal half fixed; Infra-TAK half not | Infra-TAK's uninstaller can leave its console broken |
 | **C-17 WinTAK 5.7** | Identity collision broken; port not done | 5.7 is not a shippable product |
 | **C-15 versionCode** | Policy + gate written, code untouched | ATAK still needs `adb uninstall` to upgrade |
 | **C-40 keystore** | Untouched by design | Adjudicated MEDIUM; no history rewrite required |

@@ -5,6 +5,13 @@
  *   cloudtakImportUrl(base, config)  T-607 "Open in CloudTAK": a link that opens CloudTAK and
  *                                    offers the config to the FeatureLink plugin there.
  *   configQrPayload(config)          T-630 "Config QR": the exact text a config QR carries.
+ *   DESKTOP_CLIENTS, shareDownloadUrl(id), shareFileName(name)
+ *                                    T-53 "Open in TAKX" / "Open in WinTAK (legacy)".
+ *
+ * Neither desktop client can be opened from a web link, so both buttons download the config as a
+ * .featurelinkshare file and then say what happens next. TAKX opens the file by hand (Add Layer ->
+ * Open file); the WinTAK 5.6 plugin watches the Downloads folder and asks before adding it. WinTAK
+ * is end of life, so TAKX is listed first and WinTAK is marked legacy.
  *
  * Contract with the CloudTAK plugin (CloudTAK/plugin/lib/portalHandoff.ts):
  *   <cloudtak base>/#featurelink-import=<base64url(UTF-8 JSON of the plugin-ready config)>
@@ -21,6 +28,36 @@
 
   // Same conservative byte budget as the configurator's own QR section (binary mode, EC level L).
   var QR_BYTE_LIMIT = 2900;
+
+  var SHARE_EXTENSION = '.featurelinkshare';
+
+  // In display order: TAKX is the recommended desktop client.
+  var DESKTOP_CLIENTS = [
+    {
+      id: 'takx',
+      label: 'Open in TAKX',
+      legacy: false,
+      title: 'Download this config for the FeatureLink plugin in TAKX, then open it there with + Add Layer > Open file…',
+      nextStep: 'In TAKX, open FeatureLink > Layers > + Add Layer > Open file… and pick the file from your Downloads folder.',
+    },
+    {
+      id: 'wintak',
+      label: 'Open in WinTAK (legacy)',
+      legacy: true,
+      title: 'WinTAK is end of life; use TAKX if you can. Downloads this config for the FeatureLink plugin in WinTAK 5.6',
+      nextStep: 'If FeatureLink is open in WinTAK 5.6 on this computer, it asks before adding the layer. WinTAK is end of life; use TAKX if you can.',
+    },
+  ];
+
+  /** Portal URL that serves a saved config as a .featurelinkshare download. */
+  function shareDownloadUrl(id) {
+    return '/api/featurelink/configs/' + encodeURIComponent(id) + '/download?as=featurelinkshare';
+  }
+
+  /** File name for a config that is not saved yet; same rule as the server's download name. */
+  function shareFileName(name) {
+    return String(name || 'config').replace(/[^a-zA-Z0-9._-]/g, '_') + SHARE_EXTENSION;
+  }
 
   function utf8Bytes(text) {
     if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(text);
@@ -69,5 +106,8 @@
     QR_BYTE_LIMIT: QR_BYTE_LIMIT,
     cloudtakImportUrl: cloudtakImportUrl,
     configQrPayload: configQrPayload,
+    DESKTOP_CLIENTS: DESKTOP_CLIENTS,
+    shareDownloadUrl: shareDownloadUrl,
+    shareFileName: shareFileName,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

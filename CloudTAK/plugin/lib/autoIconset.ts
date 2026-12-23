@@ -206,7 +206,7 @@ export function extractPmsEntries(renderer: EsriRendererJson | undefined, fieldO
 
 // ── CloudTAK iconset registration (the fragile, unofficial part) ───────────────
 
-interface IconToUpload { name: string; imageData: string }
+export interface IconToUpload { name: string; imageData: string }
 
 async function apiPost(path: string, body: unknown, token: string): Promise<number> {
     const res = await fetch(path, {
@@ -263,7 +263,7 @@ async function apiDelete(path: string, token: string): Promise<boolean> {
 }
 
 /** Rejects anything that is not a real PNG before it is pushed into the operator's account (§10.3). */
-function isPlausiblePng(base64: string): boolean {
+export function isPlausiblePng(base64: string): boolean {
     if (base64.length > MAX_ICON_BYTES * 2) return false;
     let head: string;
     try { head = atob(base64.slice(0, 16)); } catch { return false; }
@@ -279,7 +279,7 @@ function isPlausiblePng(base64: string): boolean {
 // deterministic UID is worse than none, because every other platform resolves {uid}/{group}/{file}
 // against it and gets a 404 (§10.3). Failures are collected and reported rather than aborting
 // mid-set on the first one.
-async function registerIconset(
+export async function registerIconset(
     uid: string, group: string, icons: IconToUpload[], token: string, replaceExisting = true,
 ): Promise<{ uploaded: number; failed: string[] }> {
     // The body must satisfy CloudTAK's TypeBox schema at api/routes/icons.ts's POST /iconset.
@@ -380,6 +380,24 @@ async function registerIconset(
     }
 
     return { uploaded, failed };
+}
+
+/**
+ * Installs an iconset that arrived in a data package. Anyone on the TAK network can send one, and
+ * its UID can name ANY iconset on this server, so an existing set is never deleted or uploaded
+ * into. It only has its spritesheet rebuilt: CloudTAK's own importer installs an iconset without
+ * doing that, and the map keeps drawing default markers until someone does.
+ */
+export async function installPackagedIconset(
+    uid: string, group: string, icons: IconToUpload[], token: string,
+): Promise<{ uploaded: number; failed: string[] }> {
+    if (!await iconsetExists(uid, token)) return registerIconset(uid, group, icons, token, false);
+    try {
+        await apiPost(`/api/iconset/${encodeURIComponent(uid)}/regen`, {}, token);
+    } catch (e) {
+        console.debug('[featurelink] iconset', uid, 'already exists and its spritesheet could not be rebuilt', e);
+    }
+    return { uploaded: 0, failed: [] };
 }
 
 // ── Self-render — synthesize a DisplayConfig from the just-registered icons ────

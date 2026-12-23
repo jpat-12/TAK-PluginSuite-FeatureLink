@@ -160,7 +160,7 @@ describe('zip limits', () => {
 
     it('stops inflating past the size cap', async () => {
         const { zip } = await freshModules();
-        const big = new Uint8Array(zip.MAX_ENTRY_TEXT_BYTES + 1024);   // compresses to almost nothing
+        const big = new Uint8Array(zip.MAX_ENTRY_BYTES + 1024);   // compresses to almost nothing
         const buf = await makeZip([{ name: 'x.featurelinkshare', data: big, deflate: true }]);
         expect(buf.byteLength).toBeLessThan(64 * 1024);
         await expect(zip.findZipEntryText(buf, '.featurelinkshare')).rejects.toThrow(/limit/);

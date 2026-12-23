@@ -127,6 +127,8 @@
   <ItemGroup>
     <Reference Include="Newtonsoft.Json">
       <HintPath>packages\Newtonsoft.Json.13.0.3\lib\net45\Newtonsoft.Json.dll</HintPath>
+      <!-- Always copy it next to FeatureLink.dll, even on a PC that has it in the GAC. The .wpk needs it. -->
+      <Private>True</Private>
     </Reference>
   </ItemGroup>
 
@@ -149,6 +151,7 @@
     <Compile Include="Services\AutoSymbology.cs" />
     <Compile Include="Services\DataPackageBuilder.cs" />
     <Compile Include="Services\DataPackageWriter.cs" />
+    <Compile Include="Services\CloudTakPackage.cs" />
     <Compile Include="Services\DialogService.cs" />
     <Compile Include="Services\FeatureSelection.cs" />
     <Compile Include="Services\FeatureEdits.cs" />
@@ -300,6 +303,10 @@
          dependency next to the output (Newtonsoft.Json.dll — C-18). The manifest is templated
          from the checked-in MANIFEST.xml rather than duplicated inside the script. -->
     <Exec Command="$(PythonExe) &quot;$(MSBuildProjectDirectory)\build-wpk.py&quot; $(WpkVersion) $(TakSdkVersion) &quot;$(TargetPath)&quot; &quot;$(MSBuildProjectDirectory)\Assets&quot; &quot;$(WpkOut)&quot; --manifest &quot;$(MSBuildProjectDirectory)\MANIFEST.xml&quot;" />
+    <!-- Opens the finished .wpk and fails the build if a file the plugin needs is not in it.
+         GitHub's "Download ZIP" leaves .github out. build-wpk.py's own check still runs there. -->
+    <Exec Condition="Exists('$(MSBuildProjectDirectory)\..\.github\scripts\check_wpk.py')"
+          Command="$(PythonExe) &quot;$(MSBuildProjectDirectory)\..\.github\scripts\check_wpk.py&quot; &quot;$(WpkOut)&quot;" />
 
     <Message Text="Plugin package: $(WpkOut)" Importance="High" />
   </Target>

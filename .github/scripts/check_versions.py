@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Enforce VERSIONING.md across the seven FeatureLink components.
+Enforce VERSIONING.md across the FeatureLink components.
 
 Closes the enforcement half of C-15 (adjudicated CRITICAL).
 
@@ -165,7 +165,7 @@ def load_suite_version() -> str:
 # ---------------------------------------------------------------------------
 
 def check_declarations(suite: str) -> None:
-    """VERSIONING.md section 1: all seven declarations equal VERSION."""
+    """VERSIONING.md section 1: every declaration equals VERSION."""
 
     for tree in ("ATAK5.6", "ATAK5.7"):
         path = f"{tree}/app/build.gradle"
@@ -216,6 +216,13 @@ def check_declarations(suite: str) -> None:
                          f"compiled assembly disagreeing by a whole major line means Windows file "
                          f"properties, crash telemetry and support triage all report the wrong build")
 
+        # The text Windows shows as "Product version". It carries the SDK after a "+".
+        product = first_group(r'AssemblyInformationalVersion\("([^"+]+)', asm)
+        if product != suite and not (prerelease_ok and (product or "").startswith("0.9.")):
+            fail(tree, f"{tree}/Properties/AssemblyInfo.cs: AssemblyInformationalVersion is "
+                       f"{product!r}, VERSION says {suite!r}",
+                 "run .github/scripts/set_version.py")
+
     for path, key in (("CloudTAK/plugin/package.json", "CloudTAK"),
                       ("TAKPortal/package.json", "TAK Portal")):
         raw = read(path)
@@ -242,6 +249,15 @@ def check_declarations(suite: str) -> None:
     elif declared != suite:
         fail("Infra-TAK", f"__version__ is {declared!r}, VERSION says {suite!r}",
              f'set __version__ = "{suite}"')
+
+    # WebTAK: the version is baked into the committed bundle.
+    webtak_path = "WebTAK/dist/featurelink-webtak.plugin.js"
+    webtak = read(webtak_path)
+    if webtak is not None:
+        declared = first_group(r"__FEATURELINK_VERSION__ = '([^']+)'", webtak)
+        if declared != suite:
+            fail("WebTAK", f"{webtak_path}: version is {declared!r}, VERSION says {suite!r}",
+                 "run: node WebTAK/build.js")
 
     # TAKX 5.8: TAKX5.8/build.gradle reads VERSION directly; the plugin annotation needs a
     # compile-time constant, so FeatureLinkConstants.VERSION is a literal that must match.

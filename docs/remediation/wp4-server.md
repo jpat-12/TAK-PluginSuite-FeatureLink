@@ -258,14 +258,14 @@ host's genuine implementations with test stubs.
 
 | Item | Severity | Est. | Note |
 |---|---|---|---|
-| **C-12 install/uninstall scripts** | **CRITICAL** | 1–2 d | Descoped by the coordinator. `uninstall.sh` still orphans the three files that are the C-04 and C-11 sinks, and its `server.js` unpatcher prints success unconditionally — a mismatch leaves a `require` for a deleted file and **the portal is permanently down after an uninstall**. No backups are taken by either script. **This is the highest-severity thing still open in my scope.** |
+| **C-12 install/uninstall scripts** | FIXED later | — | Replaced by `TAKPortal/patch-portal.js`: checks every edit before writing any, marks what it adds, and removes it byte for byte. |
 | **Infra-TAK Flask CSRF** (C-10 half) | CRITICAL | 0.5 d | 8 routes, all cookie-authenticated, no token, no Origin check. |
 | **Infra-TAK Jinja XSS** `featurelink_displayconfig.py:248` (C-05 half) | CRITICAL | 1 h | `{{ d.name\|tojson }}` inside `onclick=""`; `tojson` does not escape `"`. Also means **the QR button is functionally broken for every dataset**. Fix: `data-name` + `addEventListener`. |
 | **Infra-TAK has no ownership model** | CRITICAL | 0.5 d | Any console user can read or destroy any other's dataset. This is also why the Portal's null-owner records exist. |
 | **Infra-TAK `install.sh`/`uninstall.sh`** (C-12 half) | CRITICAL | 1 d | Root-enforcing, unverified self-update, no `app.py` backup; the unpatcher can leave `NameError` on every page load. |
 | `featurelink_displayconfig.py:274` CDN script (C-38 half) | HIGH | 15 m | Libraries are vendored at `Infra-TAK/featurelink_displayconfig_assets/vendor/`; the hub template still points at jsdelivr. Needs a Flask static route + one edit. |
 | `pytest` suite for Infra-TAK (C-14 half) | HIGH | 0.5 d | No runner stood up. |
-| Page routes 18/19 need `issueCsrfCookie` | HIGH | 30 m | The EJS admin page reads `fl_csrf`, which is currently issued only by the configurator route. In practice operators reach the configurator first so the cookie exists — but that is luck. Needs an `install.sh` edit, which is inside the descoped C-12 work. **Test §6.4 is the canary.** |
+| Page routes 18/19 need `issueCsrfCookie` | FIXED later | — | `patch-portal.js` mounts it on `/featurelink-configs`. |
 | `listDatasets()` O(n) sync reads | HIGH | 0.5 d | Rate-limited now, not fixed. 500 configs still block the event loop. Needs an index/cache + async fs. |
 | `buildIconsetZip` buffers everything | HIGH | 0.5 d | Bounded by the new caps, but still a single large allocation. Should stream. |
 | Regex `iconset.xml` parser decoy | MEDIUM | 2 h | See NOT-A-DEFECT. Needs a safe XML parser with DTD/entity resolution disabled. |

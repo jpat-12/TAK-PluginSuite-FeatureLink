@@ -298,6 +298,23 @@ jobs:
           done
           exit $bad
 
+  webtak:
+    name: WebTAK viewer (test / bundle)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      # No dependencies to install. One test fails when dist/ was not rebuilt.
+      - name: Tests
+        working-directory: WebTAK
+        run: npm test
+
   infratak:
     name: Infra-TAK (lint / test)
     runs-on: ubuntu-latest
@@ -370,6 +387,26 @@ jobs:
   # ===========================================================================
 
   # ===========================================================================
+  # ATAK 5.6 unit tests. Needs NO SDK and NO secrets (C-14, #7).
+  #
+  # The Gradle test task can't run here (it needs the licensed ATAK SDK), but the
+  # DisplayConfig save/share round-trip tests only touch plain-Java classes. The script
+  # compiles those against small android.graphics.Color / android.util.Log stubs and
+  # pinned JUnit + org.json jars, then runs every test class in ATAK5.6/app/src/test.
+  # ===========================================================================
+
+  atak-tests:
+    name: ATAK 5.6 unit tests (no SDK required)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Unit tests (JVM, no ATAK SDK)
+        run: bash .github/scripts/atak_jvm_tests.sh
+
+  # ===========================================================================
   # WinTAK unit tests. Needs NO SDK and NO secrets.
   #
   # WHY THIS IS ITS OWN JOB
@@ -411,6 +448,10 @@ jobs:
 
       - name: Show toolchain
         run: dotnet --info
+
+      # The published 2.6.9 .wpk had no Newtonsoft.Json.dll in it.
+      - name: Package contents (stand-in DLLs)
+        run: python .github/scripts/test_wpk.py
 
       - name: Unit tests (net8.0, no WinTAK SDK)
         run: |
@@ -481,8 +522,10 @@ jobs:
       - cloudtak
       - takportal
       - infratak
+      - atak-tests
       - wintak-tests
       - takx
+      - webtak
     runs-on: ubuntu-latest
     permissions:
       contents: read
