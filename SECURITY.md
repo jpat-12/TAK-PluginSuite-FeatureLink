@@ -71,7 +71,7 @@ server.
 
 ## Supported versions
 
-Each app has its own version, in `versions/` (see `VERSIONING.md`). The table applies to each of them.
+All apps share `MAJOR.MINOR`, and each has its own patch number, in `versions/` (see `VERSIONING.md`).
 
 | Version | Status | Security fixes |
 |---|---|---|

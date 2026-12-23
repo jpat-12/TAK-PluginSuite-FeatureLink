@@ -1,6 +1,6 @@
 # Work Status
 
-**As of:** 2026-12-23, every app at 2.12.14 on `dev`. Each app has its own version from here on (`versions/`).
+**As of:** 2026-12-23, every app at 2.12.14 on `dev`. From here on a fix raises only the apps it changes (`versions/`).
 
 "Tested on a device" means someone ran it in the real app. CI does not count.
 

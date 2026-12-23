@@ -12,7 +12,7 @@ public final class FeatureLinkConstants {
     /** Plugin version, MAJOR.MINOR.PATCH. Keep in step with {@code version} in build.gradle. */
     public static final String VERSION = "2.12.14";
 
-    /** This app in release tags: {@code takx5.8-v2.12.14}. */
+    /** This app in the version list of a release: {@code takx5.8 2.12.14}. */
     public static final String APP = "takx5.8";
 
     private FeatureLinkConstants() {}
