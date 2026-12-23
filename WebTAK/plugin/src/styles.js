@@ -23,6 +23,7 @@ const CSS = `
 .flw-status { color: #aab3c5; overflow-wrap: anywhere; }
 .flw-status.error { color: #ff9b9b; }
 .flw-notice { padding: 8px 10px; background: #3a2c07; color: #ffd98a; border-radius: 6px; }
+.flw-notice a { color: inherit; }
 .flw-status:empty, .flw-notice:empty { display: none; }
 .flw-line { display: flex; gap: 8px; }
 .flw-field { display: flex; flex-direction: column; gap: 4px; }

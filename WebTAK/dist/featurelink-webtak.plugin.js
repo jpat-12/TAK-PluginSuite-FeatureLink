@@ -3731,6 +3731,7 @@ const CSS = `
 .flw-status { color: #aab3c5; overflow-wrap: anywhere; }
 .flw-status.error { color: #ff9b9b; }
 .flw-notice { padding: 8px 10px; background: #3a2c07; color: #ffd98a; border-radius: 6px; }
+.flw-notice a { color: inherit; }
 .flw-status:empty, .flw-notice:empty { display: none; }
 .flw-line { display: flex; gap: 8px; }
 .flw-field { display: flex; flex-direction: column; gap: 4px; }
@@ -3770,6 +3771,40 @@ function addStyles() {
   document.head.append(style);
 }
 return { addStyles };
+})();
+
+// src/update.js
+const $update = (() => {
+// Looks for a newer WebTAK release on GitHub. Each FeatureLink app has its own release tags, such as
+// `webtak-v2.12.14`. The request holds nothing about the user. CloudTAK's twin is updateCheck.ts.
+const REPO = 'jpat-12/TAK-PluginSuite-FeatureLink';
+
+/** The highest released version in GitHub's answer, or null if none is newer than `have`. */
+function newestVersion(tags, have) {
+  let best = have;
+  for (const [, found] of tags.matchAll(/"refs\/tags\/webtak-v(\d+\.\d+\.\d+)"/g)) {
+    if (found.localeCompare(best, 'en', { numeric: true }) > 0) best = found;
+  }
+  return best === have ? null : best;
+}
+
+async function ask(installed) {
+  try {
+    const response = await fetch(`https://api.github.com/repos/${REPO}/git/matching-refs/tags/webtak-v`, { signal: AbortSignal.timeout(15000) });
+    const newer = response.ok ? newestVersion(await response.text(), installed) : null;
+    return newer && { newer, installed, url: `https://github.com/${REPO}/releases/tag/webtak-v${newer}` };
+  } catch {
+    return null;
+  }
+}
+
+let answer;
+/** Asks once per page load. Null when up to date, offline or blocked. */
+function checkForUpdate(installed) {
+  answer ??= ask(installed);
+  return answer;
+}
+return { newestVersion, checkForUpdate };
 })();
 
 // src/dom.js
@@ -3999,6 +4034,7 @@ const { currentUser, getPortalUrl, getToken } = $auth;
 const { button, confirmButton, el, labelled, run, select } = $dom;
 const { toLonLat, wayTo, inView } = $geo;
 const { recentItems } = $tak;
+const { checkForUpdate } = $update;
 const { describeWebTAK, webtakUser } = $webtak;
 
 const LIST_LIMIT = 200;
@@ -4024,11 +4060,18 @@ class LayerPanel {
     this.tabs = TABS.map(([id, text]) => Object.assign(button(text, () => this.show(id), 'flw-tab'), { tab: id }));
     this.page = el('div', { className: 'flw-page' });
     this.foot = el('div', { className: 'flw-foot' });
-    this.root = el('div', { className: 'flw' },
+    const news = el('div', { className: 'flw-notice' });
+    this.root = el('div', { className: 'flw' }, news,
       el('div', { className: 'flw-account' }, this.user, this.account),
       el('nav', { className: 'flw-tabs', 'aria-label': 'FeatureLink' }, ...this.tabs),
       this.notice, this.status, this.page, this.foot);
     container.append(this.root);
+    checkForUpdate(window.__FEATURELINK_VERSION__).then((update) => {
+      if (update) {
+        news.append(el('a', { href: update.url, target: '_blank', rel: 'noopener',
+          textContent: `FeatureLink ${update.newer} is out for WebTAK. You have ${update.installed}.` }));
+      }
+    });
     this.stopListening = this.app.onChange(() => this.update());
     // Distances and "updated … ago" change without anything else happening.
     this.timer = setInterval(() => this.update(), 5000);

@@ -3,6 +3,7 @@ import { currentUser, getPortalUrl, getToken } from './auth.js';
 import { button, confirmButton, el, labelled, run, select } from './dom.js';
 import { toLonLat, wayTo, inView } from './geo.js';
 import { recentItems } from './tak.js';
+import { checkForUpdate } from './update.js';
 import { describeWebTAK, webtakUser } from './webtak.js';
 
 const LIST_LIMIT = 200;
@@ -28,11 +29,18 @@ export class LayerPanel {
     this.tabs = TABS.map(([id, text]) => Object.assign(button(text, () => this.show(id), 'flw-tab'), { tab: id }));
     this.page = el('div', { className: 'flw-page' });
     this.foot = el('div', { className: 'flw-foot' });
-    this.root = el('div', { className: 'flw' },
+    const news = el('div', { className: 'flw-notice' });
+    this.root = el('div', { className: 'flw' }, news,
       el('div', { className: 'flw-account' }, this.user, this.account),
       el('nav', { className: 'flw-tabs', 'aria-label': 'FeatureLink' }, ...this.tabs),
       this.notice, this.status, this.page, this.foot);
     container.append(this.root);
+    checkForUpdate(window.__FEATURELINK_VERSION__).then((update) => {
+      if (update) {
+        news.append(el('a', { href: update.url, target: '_blank', rel: 'noopener',
+          textContent: `FeatureLink ${update.newer} is out for WebTAK. You have ${update.installed}.` }));
+      }
+    });
     this.stopListening = this.app.onChange(() => this.update());
     // Distances and "updated … ago" change without anything else happening.
     this.timer = setInterval(() => this.update(), 5000);

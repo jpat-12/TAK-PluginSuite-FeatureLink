@@ -18,7 +18,7 @@ const MODULES = [
   'src/config.js', 'src/auth.js', `${CLOUDTAK}arcgisHttp.ts`, `${CLOUDTAK}arcgisRest.ts`,
   `${CLOUDTAK}displayConfig.ts`, `${CLOUDTAK}zipReader.ts`, 'src/png.js', `${CLOUDTAK}packageContents.ts`,
   'src/geo.js', 'src/style.js', 'src/arcgis.js', 'src/edits.js', 'src/tak.js', 'src/webtak.js',
-  'src/overlay.js', 'src/app.js', 'src/position.js', 'src/styles.js', 'src/dom.js', 'src/card.js',
+  'src/overlay.js', 'src/app.js', 'src/position.js', 'src/styles.js', 'src/update.js', 'src/dom.js', 'src/card.js',
   'src/panel.js',
 ];
 // These CloudTAK modules need CloudTAK itself, so WebTAK has its own version of what is used from them.
