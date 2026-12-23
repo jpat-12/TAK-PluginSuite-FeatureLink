@@ -391,6 +391,33 @@ namespace FeatureLink.ViewModels
             private set { _statusText = value; RaisePropertyChanged(nameof(StatusText)); }
         }
 
+        private UpdateCheck _update;
+
+        /// <summary>Shown under the header when a newer FeatureLink is out for this WinTAK version.</summary>
+        public string UpdateText => _update?.Message;
+        public bool IsUpdateAvailable => _update != null;
+        public ICommand OpenUpdateCommand { get; }
+
+        /// <summary>Without a connection nothing is shown; the next WinTAK start checks again.</summary>
+        private async Task CheckForUpdateAsync()
+        {
+            try
+            {
+                var update = await UpdateCheck.RunAsync(_lifetime.Token).ConfigureAwait(false);
+                if (update == null) return;
+                RunOnUi(() =>
+                {
+                    _update = update;
+                    RaisePropertyChanged(nameof(UpdateText));
+                    RaisePropertyChanged(nameof(IsUpdateAvailable));
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Info("Update check failed: " + ex.Message);
+            }
+        }
+
         private long _totalFeatureCount;
         public long TotalFeatureCount
         {
@@ -670,6 +697,10 @@ namespace FeatureLink.ViewModels
             StartPackageWorkflowCommand = new DelegateCommand<ArcGisLayer>(
                 layer => Guard(() => { NavigatePage(2); Package.Start(layer); }, "start data package"));
 
+            OpenUpdateCommand = new DelegateCommand(() => Guard(() =>
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_update.ReleaseUrl)
+                    { UseShellExecute = true }), "open the update page"));
+
             LoadSettings();
             StartRecurrenceTimer();
             if (_pliAutoSendEnabled) StartPliTimer();
@@ -682,6 +713,8 @@ namespace FeatureLink.ViewModels
 
             if (IsAuthenticated)
                 RunGuarded(OnRefreshLayersAsync(), "startup layer refresh");
+
+            RunGuarded(CheckForUpdateAsync(), "update check");
 
             Log.Info("FeatureLink dock pane constructed.");
         }

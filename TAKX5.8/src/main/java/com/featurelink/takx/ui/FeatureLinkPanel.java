@@ -1,8 +1,11 @@
 package com.featurelink.takx.ui;
 
+import com.featurelink.takx.FeatureLinkConstants;
 import com.featurelink.takx.FeatureLinkController;
+import com.featurelink.takx.UpdateCheck;
 import com.featurelink.takx.arcgis.ArcGISLayer;
 import com.featurelink.takx.config.QrHelper;
+import com.featurelink.takx.util.Log;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -78,6 +81,9 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
     private final JSpinner pliInterval = new JSpinner(new SpinnerNumberModel(30, 5, 3600, 5));
     private final JLabel pliStatus = new JLabel(" ");
 
+    private final JButton updateLink = accentButton("");
+    private String updateUrl;
+
     private String lastLayerSignature = "";
     private boolean updatingPli;
 
@@ -85,7 +91,12 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         super(new BorderLayout());
         this.controller = controller;
         setPreferredSize(new Dimension(380, 560));
-        add(buildHeader(), BorderLayout.NORTH);
+        updateLink.setVisible(false);
+        updateLink.addActionListener(e -> openBrowser(updateUrl));
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(buildHeader(), BorderLayout.NORTH);
+        top.add(updateLink, BorderLayout.SOUTH);
+        add(top, BorderLayout.NORTH);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Home", buildHomeTab());
@@ -140,6 +151,31 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
             statusLabel.setText(message);
             statusLabel.setToolTipText(message);
         });
+    }
+
+    /**
+     * Shows a line under the header when a newer FeatureLink is out for this TAKX version. Without a
+     * connection nothing is shown; the next start checks again.
+     */
+    public void checkForUpdate() {
+        Thread t = new Thread(() -> {
+            try {
+                String newer = UpdateCheck.findNewer(FeatureLinkConstants.APP, FeatureLinkConstants.VERSION);
+                if (newer != null) SwingUtilities.invokeLater(() -> showUpdate(newer));
+            } catch (Exception e) {
+                Log.d("UpdateCheck", "update check failed: " + e.getMessage());
+            }
+        }, "FeatureLink-update-check");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void showUpdate(String newer) {
+        updateUrl = UpdateCheck.RELEASE_URL;
+        updateLink.setText("<html>FeatureLink " + newer + " is out for TAKX "
+                + FeatureLinkConstants.APP.replace("takx", "") + ". You have " + FeatureLinkConstants.VERSION
+                + ".<br>Click to see it.</html>");
+        updateLink.setVisible(true);
     }
 
     private void refresh() {

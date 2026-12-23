@@ -24,8 +24,10 @@ PLACES = {
     "wintak5.7": {"WinTAK5.7/MANIFEST.xml": (r"<version>", 1), "WinTAK5.7/Properties/AssemblyInfo.cs": (ASSEMBLY, 3)},
     "takx5.8": {"TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java": (r'\bVERSION = "', 1)},
     "cloudtak": {"CloudTAK/plugin/package.json": (r'^    "version": "', 1),
+                 "CloudTAK/plugin/lib/updateCheck.ts": (r"\bVERSION = '", 1),
                  "CloudTAK/plugin/package-lock.json": (r'"name": "cloudtak-plugin-featurelink",\s*"version": "', 2)},
     "takportal": {"TAKPortal/package.json": (r'^  "version": "', 1),
+                  "TAKPortal/views/featurelink-configs.ejs": (r"\bVERSION = '", 1),
                   "TAKPortal/package-lock.json": (r'"name": "featurelink-takportal-module",\s*"version": "', 2)},
     "infratak": {"Infra-TAK/featurelink_displayconfig.py": (r"^__version__ = '", 1)},
     "webtak": {},       # build.js writes it into dist/

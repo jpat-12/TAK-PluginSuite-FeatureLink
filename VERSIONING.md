@@ -32,8 +32,8 @@ The source of truth is `versions/<app>`: one line with the version and nothing e
 | `atak5.6`, `atak5.7` | `ATAK5.x/app/build.gradle` → `ext.PLUGIN_VERSION` |
 | `wintak5.6`, `wintak5.7` | `WinTAK5.x/MANIFEST.xml` → `<version>`, and the three versions in `Properties/AssemblyInfo.cs` |
 | `takx5.8` | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` |
-| `cloudtak` | `CloudTAK/plugin/package.json` → `version` |
-| `takportal` | `TAKPortal/package.json` → `version` |
+| `cloudtak` | `CloudTAK/plugin/package.json` → `version`, and `VERSION` in `CloudTAK/plugin/lib/updateCheck.ts` |
+| `takportal` | `TAKPortal/package.json` → `version`, and `VERSION` in `TAKPortal/views/featurelink-configs.ejs` |
 | `infratak` | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
 | `webtak` | `WebTAK/dist/featurelink-webtak.plugin.js`, written by `WebTAK/build.js` |
 

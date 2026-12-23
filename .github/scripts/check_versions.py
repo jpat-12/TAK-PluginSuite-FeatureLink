@@ -242,6 +242,14 @@ def check_declarations(versions: dict[str, str]) -> None:
             fail(key, f"{path}: version is {declared!r}, versions/ says {suite!r}",
                  f'set "version": "{suite}"')
 
+    # The version each update check compares with.
+    for path, app in (("CloudTAK/plugin/lib/updateCheck.ts", "cloudtak"),
+                      ("TAKPortal/views/featurelink-configs.ejs", "takportal")):
+        declared = first_group(r"\bVERSION = '([^']+)'", read(path))
+        if declared != versions[app]:
+            fail(app, f"{path}: VERSION is {declared!r}, versions/ says {versions[app]!r}",
+                 "run .github/scripts/set_version.py")
+
     suite = versions["infratak"]
     infra = read("Infra-TAK/featurelink_displayconfig.py")
     declared = first_group(r"""^__version__\s*=\s*["']([^"']+)["']""", infra, re.M)

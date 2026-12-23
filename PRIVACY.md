@@ -86,14 +86,22 @@ a changed name or remarks) back to the row it came from. This overwrites that ro
 everyone who uses the layer, so it is always confirmed first, and only the moved point and the
 single columns the name and remarks were read from are written.
 
-### 2.3 What is *not* transmitted
+### 2.3 Update check
+
+When it starts, each app asks GitHub (`api.github.com`) for the latest FeatureLink release, so it can say
+when a newer version of that app is out. TAK Portal and infra-TAK do this from the admin's browser when the FeatureLink
+page opens. The request is the same from every app. It holds no callsign, position, account or
+device ID, but GitHub does see the internet address it came from. Without a connection nothing happens.
+There is no setting to turn it off; blocking `api.github.com` on your network stops it.
+
+### 2.4 What is *not* transmitted
 
 - No contacts list, no message history, no chat.
 - No device telemetry, analytics, crash reporting or usage metrics — the suite contains no
   analytics SDK of any kind.
 - Nothing is sent to the FeatureLink authors or to any FeatureLink-operated server. There is
-  no FeatureLink backend. All traffic goes to the ArcGIS endpoint **the operator configured**
-  and to the TAK server the client is already connected to.
+  no FeatureLink backend. Apart from the update check above, traffic goes to the ArcGIS endpoint
+  **the operator configured** and to the TAK server the client is already connected to.
 
 ---
 
