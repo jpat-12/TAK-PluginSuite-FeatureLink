@@ -205,13 +205,12 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   depending on whether a consumer uses the flat or the grouped path. Overall the 14,900 tracked
   PNGs represent only **3,659 unique images / 3.45 MB** — a shared corpus would cut ~75%.
   **Decide:** deduplicate to a single shared corpus, and which of each colliding pair is correct?
-- **WP5 — icon provenance and licensing is UNRESOLVED and was not attempted (descoped).** 11
-  third-party iconsets (Default, FalconView, FEMA Icons, Generic Icons, GeoOps, Google, Incident
-  Management Icons, OSM, Public Safety Air, Responder Icons, TAK-UserIcons) totalling 7,461 files
-  per corpus are redistributed under a repository declaring Apache-2.0, with **no attribution, no
-  licence record and no provenance**. Several names (Google, OSM, FEMA, FalconView) strongly imply
-  third-party terms that Apache-2.0 does not grant. **No default could be taken** — this needs the
-  original source of each set established in writing before award.
+- **WP5 — icon provenance: ANSWERED 2026-12-23.** The owner confirmed that the 11 bundled iconsets
+  are the defaults that ship with the TAK apps. Eight sets match ATAK 5.6.0 or WinTAK 5.8.0 image for
+  image, and GeoOps matches except for one icon. Public Safety Air (5 of 50) and TAK-UserIcons (0 of
+  91, from TAK.gov) rest on the owner's word. Details: [docs/ICON-SOURCES.md](docs/ICON-SOURCES.md).
+  **Still open:** no licence text was found for the icons, and the repository's Apache-2.0 licence
+  does not cover them.
 - **WP5 — WinTAK SDK redistribution rights are undocumented.** `WinTAK5.{6,7}/libs/` holds SDK
   assemblies (`TAK.Engine.dll` and friends). They are correctly untracked, but whether the built
   `.wpk` may legally embed them is unaddressed anywhere. Obtain written confirmation before
