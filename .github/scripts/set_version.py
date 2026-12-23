@@ -3,8 +3,7 @@
 
     python .github/scripts/set_version.py 2.12.15
 
-One version and one tag cover the whole suite (VERSIONING.md). WinTAK 5.7 is skipped on purpose:
-it is an unfinished port on its own 0.9.0-pre line (VERSIONING.md section 8).
+One version and one tag cover the whole suite (VERSIONING.md).
 """
 
 import re
@@ -21,6 +20,8 @@ PLACES = {
     "ATAK5.7/app/build.gradle": (r'ext\.PLUGIN_VERSION\s*=\s*"', 1),
     "WinTAK5.6/MANIFEST.xml": (r"<version>", 1),
     "WinTAK5.6/Properties/AssemblyInfo.cs": (r'^\[assembly: Assembly(?:File|Informational)?Version\("', 3),
+    "WinTAK5.7/MANIFEST.xml": (r"<version>", 1),
+    "WinTAK5.7/Properties/AssemblyInfo.cs": (r'^\[assembly: Assembly(?:File|Informational)?Version\("', 3),
     "CloudTAK/plugin/package.json": (r'^    "version": "', 1),
     "CloudTAK/plugin/package-lock.json": (r'"name": "cloudtak-plugin-featurelink",\s*"version": "', 2),
     "TAKPortal/package.json": (r'^  "version": "', 1),

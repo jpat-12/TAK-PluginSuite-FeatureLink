@@ -55,8 +55,8 @@ created it (`created_by`, stamped server-side) or an admin. The Administration h
 - **Open in TAKX** (same three places) is the recommended desktop hand-off. A web page can't open
   TAKX itself, so the button downloads the config as a `.featurelinkshare` file and shows the next
   step: in TAKX, **FeatureLink → Layers → + Add Layer → Open file…** and pick the file.
-- **Open in WinTAK (legacy)** downloads the same file. The WinTAK 5.6 plugin watches the Downloads
-  folder and asks before it adds the layer; WinTAK 5.7 has no receiver. WinTAK is end of life, so
+- **Open in WinTAK** downloads the same file. The WinTAK plugin (5.6 or 5.7) watches
+  the Downloads folder and asks before it adds the layer. WinTAK is in long-term support, so
   use TAKX where you can.
 
   Both use `GET /api/featurelink/configs/:id/download?as=featurelinkshare`, the same JSON and the
@@ -165,15 +165,14 @@ network call it has to authenticate on its own.
   run, `portalAuth.middleware.js` has already verified the request and set
   `req.authentikUser`. Serves each dataset's `exported_config` verbatim.
 - **`views/featurelink-configs.ejs`** — the Administration hub (list saved
-  dataset configs, Open/Open in TAKX/Link QR/Config QR/Open in CloudTAK/Open in WinTAK
-  (legacy)/Copy-link/Delete, "+ Add Data
+  dataset configs, Open/Open in TAKX/Link QR/Config QR/Open in CloudTAK/Open in WinTAK/Copy-link/Delete, "+ Add Data
   Layer(s)"). That button opens the configurator's Add Data source picker: Web Map (resolves
   every FeatureLayer it contains — one becomes a normal single-dataset session; several are
   listed with a checkbox each so you pick which ones to bring over, then "keep together"
   (tagged with a shared `group`, still independent datasets) vs. "display separately") or a single
   FeatureLayer, with or without setting up its symbology up front.
 - **`views/featurelink.ejs`** — the Onboarding page (list configs; Download, QR,
-  Open in ATAK, Open in TAKX, Open in WinTAK (legacy) and, when configured, Open in CloudTAK
+  Open in ATAK, Open in TAKX, Open in WinTAK and, when configured, Open in CloudTAK
   for any dataset with a live
   FeatureLayer configured).
 - Patches (idempotent) to:
