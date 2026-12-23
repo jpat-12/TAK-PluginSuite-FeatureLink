@@ -207,6 +207,32 @@ class FeatureLinkControllerTest {
     }
 
     @Test
+    void positionCanBeKeptOrDeleted() throws Exception {
+        controller.setPliLayerUrl(server.layerUrl());
+        map.self = new MapBridge.MapPoint("O'Brien", "a-f-G-U-C", "VIPER", "", "m-g", "", "", 38.0, -84.5, 300, 5, 5);
+        controller.setPliAutoSend(true);
+        controller.awaitIdle();
+
+        int posts = server.postBodies.size();
+        controller.stopAndKeepPosition();
+        controller.awaitIdle();
+        assertFalse(controller.isPliAutoSend());
+        assertEquals(posts, server.postBodies.size(), "keeping must not touch the layer");
+        assertEquals(42, store.pli().objectId);
+
+        controller.stopAndDeletePosition();
+        controller.awaitIdle();
+        assertEquals("where=uid+%3D+%27O%27%27Brien%27&f=json", server.postBodies.get(server.postBodies.size() - 1));
+        assertEquals(-1, store.pli().objectId);
+        assertEquals("Your position was deleted from the layer.", controller.getLastPliStatus());
+
+        server.deleteJson = "{\"error\":{\"code\":400,\"message\":\"Delete is not allowed\"}}";
+        controller.stopAndDeletePosition();
+        controller.awaitIdle();
+        assertEquals("Your position was NOT deleted: Delete is not allowed", controller.getLastPliStatus());
+    }
+
+    @Test
     void pliWithoutSelfPositionSaysSo() throws Exception {
         controller.setPliLayerUrl(server.layerUrl());
         controller.sendPliNow();

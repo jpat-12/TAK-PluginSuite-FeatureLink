@@ -1343,6 +1343,19 @@ async function updatePliFeature(
     return readEditResult(json.updateResults?.[0]);
 }
 
+/** Deletes every row with this `uid`, including ones left behind by a failed send. Returns how many. */
+async function deletePliFeatures(serviceUrl        , token               , uid        )                  {
+    const json = await arcgisJson              (`${layerQueryUrl(serviceUrl)}/deleteFeatures`, {
+        method: 'POST',
+        form: { where: `uid = '${uid.replace(/'/g, "''")}'`, f: 'json' },
+        token, portalUrl: getPortalUrl(),
+    });
+    const results = json.deleteResults ?? [];
+    const refused = results.map(readEditResult).find(r => !r.ok);
+    if (refused) throw new Error(refused.error ?? 'ArcGIS refused the delete');
+    return results.length;
+}
+
 /**
  * Writes an edited feature back to its own row (T-608): `applyEdits` with one `updates` entry.
  * `attributes` must already carry the layer's ObjectID field; only the attributes given are
@@ -1614,7 +1627,7 @@ async function createPliFeatureService(
 function describe(e         )         {
     return e instanceof ArcGISError ? e.userMessage : (e instanceof Error ? redactUrl(e.message) : String(e));
 }
-return { invalidateLayerMeta, fetchLayerMeta, fetchItemRenderer, fetchServiceLayers, searchUserLayers, queryFeatureCount, fetchLayerInfo, fetchLayerInfoStrict, fetchGeometryType, MAX_DOWNLOAD_FEATURES, downloadLayerAsCoT, addPliFeature, updatePliFeature, applyFeatureUpdate, findPliObjectId, PLI_REQUIRED_FIELDS, validatePliEndpoint, createPliFeatureService };
+return { invalidateLayerMeta, fetchLayerMeta, fetchItemRenderer, fetchServiceLayers, searchUserLayers, queryFeatureCount, fetchLayerInfo, fetchLayerInfoStrict, fetchGeometryType, MAX_DOWNLOAD_FEATURES, downloadLayerAsCoT, addPliFeature, updatePliFeature, deletePliFeatures, applyFeatureUpdate, findPliObjectId, PLI_REQUIRED_FIELDS, validatePliEndpoint, createPliFeatureService };
 })();
 
 // CloudTAK/plugin/lib/displayConfig.ts
@@ -2735,17 +2748,6 @@ function deleteFeature(url, token, id) {
   return applyEdits(url, token, { deletes: String(id) }, 'deleteResults');
 }
 
-/** Deletes every row with this `uid`, including ones left behind by a failed send. Returns how many. */
-async function deleteByUid(url, token, uid) {
-  const answer = await arcgisJson(`${url}/deleteFeatures`, {
-    method: 'POST', form: { f: 'json', where: `uid = '${uid.replace(/'/g, "''")}'` }, token, portalUrl: getPortalUrl(),
-  });
-  const results = answer.deleteResults ?? [];
-  const refused = results.find((r) => r.success !== true);
-  if (refused) throw new Error(refused.error?.description ?? 'ArcGIS gave no reason');
-  return results.length;
-}
-
 /**
  * A TAK item as a layer's columns. Uses the FeatureLink column names the other clients write, and
  * leaves out every column this layer does not have. A layer with none of them gets the name only.
@@ -2777,7 +2779,7 @@ function takAttributes(item, layer, sentBy) {
   }
   return out;
 }
-return { editableFields, formFields, placeColumns, parseValue, addPoint, updateFeature, deleteFeature, deleteByUid, takAttributes };
+return { editableFields, formFields, placeColumns, parseValue, addPoint, updateFeature, deleteFeature, takAttributes };
 })();
 
 // src/tak.js
@@ -3607,11 +3609,11 @@ const $position = (() => {
 // WebTAK does not say how a plugin can read its own marker, so the position comes from the browser, or
 // from a place the operator picks. A computer without GPS is often placed by its internet address, which
 // can be a city off, so anything vaguer than MAX_ERROR_M is not sent.
-const { findPliObjectId, validatePliEndpoint } = $lib_arcgisRest;
+const { deletePliFeatures, findPliObjectId, validatePliEndpoint } = $lib_arcgisRest;
 const { describeError } = $lib_arcgisHttp;
 const { currentUser, getToken } = $auth;
 const { STORAGE_KEY } = $config;
-const { addPoint, deleteByUid, takAttributes, updateFeature } = $edits;
+const { addPoint, takAttributes, updateFeature } = $edits;
 const { layerAddress, readLayer } = $arcgis;
 
 const EVERY_MS = 30000;
@@ -3684,7 +3686,7 @@ class PositionSharing {
       await this.sending?.catch(() => {}); // a send on its way would put the row back afterwards
       const token = await getToken();
       if (!token) throw new Error('Sign in to ArcGIS first.');
-      const count = await deleteByUid(url, token, ownUid());
+      const count = await deletePliFeatures(url, token, ownUid());
       this.rowId = null;
       this.app.track = [];
       const shown = this.app.layerAt(url);

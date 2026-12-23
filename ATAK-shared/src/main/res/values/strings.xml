@@ -12,6 +12,9 @@
     <string name="import_config_accept">Apply</string>
     <string name="import_config_reject">Reject</string>
 
+    <!-- 1: new version, 2: ATAK version, 3: installed version -->
+    <string name="update_available">FeatureLink %1$s is out for ATAK %2$s. You have %3$s. Tap to see it.</string>
+
     <!-- Truncation warning (C-06). -->
     <string name="download_truncated">Warning: %1$s is incomplete — only the first %2$d features were downloaded.</string>
 

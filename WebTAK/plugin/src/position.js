@@ -3,11 +3,11 @@
 // WebTAK does not say how a plugin can read its own marker, so the position comes from the browser, or
 // from a place the operator picks. A computer without GPS is often placed by its internet address, which
 // can be a city off, so anything vaguer than MAX_ERROR_M is not sent.
-import { findPliObjectId, validatePliEndpoint } from '../../../CloudTAK/plugin/lib/arcgisRest.ts';
+import { deletePliFeatures, findPliObjectId, validatePliEndpoint } from '../../../CloudTAK/plugin/lib/arcgisRest.ts';
 import { describeError } from '../../../CloudTAK/plugin/lib/arcgisHttp.ts';
 import { currentUser, getToken } from './auth.js';
 import { STORAGE_KEY } from './config.js';
-import { addPoint, deleteByUid, takAttributes, updateFeature } from './edits.js';
+import { addPoint, takAttributes, updateFeature } from './edits.js';
 import { layerAddress, readLayer } from './arcgis.js';
 
 const EVERY_MS = 30000;
@@ -80,7 +80,7 @@ export class PositionSharing {
       await this.sending?.catch(() => {}); // a send on its way would put the row back afterwards
       const token = await getToken();
       if (!token) throw new Error('Sign in to ArcGIS first.');
-      const count = await deleteByUid(url, token, ownUid());
+      const count = await deletePliFeatures(url, token, ownUid());
       this.rowId = null;
       this.app.track = [];
       const shown = this.app.layerAt(url);

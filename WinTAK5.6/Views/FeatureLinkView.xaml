@@ -583,6 +583,7 @@
         <Grid Background="{StaticResource BgRoot}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="52"/>    <!-- app header (icon + title + tabs + account) -->
+                <RowDefinition Height="Auto"/>  <!-- update message, usually hidden -->
                 <RowDefinition Height="*"/>     <!-- page container -->
                 <RowDefinition Height="Auto"/>  <!-- persistent status strip (C-16) -->
             </Grid.RowDefinitions>
@@ -703,7 +704,17 @@
             </Grid>
 
             <!-- ══════════════ Page container — one page visible at a time ═══════ -->
-            <Grid Grid.Row="1">
+            <Button Grid.Row="1" Command="{Binding OpenUpdateCommand}" Cursor="Hand"
+                    Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                    Background="{StaticResource AccentDim}" Foreground="{StaticResource TextPrimary}"
+                    BorderThickness="0" Padding="12,8" HorizontalContentAlignment="Left">
+                <TextBlock TextWrapping="Wrap">
+                    <Run Text="{Binding UpdateText, Mode=OneWay}"/>
+                    <Run Text="Click to see it."/>
+                </TextBlock>
+            </Button>
+
+            <Grid Grid.Row="2">
 
                 <!-- ── HOME (page_home.xml) ────────────────────────────────────── -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -1513,10 +1524,16 @@
                                 <!-- Bound, not a hardcoded "30 seconds" literal: the interval
                                      lives in FeatureLinkDockPane.PliSendInterval and the label
                                      silently lied whenever that constant changed. -->
-                                <CheckBox Content="{Binding PliAutoSendLabel, Mode=OneWay}"
-                                          IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
-                                          IsEnabled="{Binding IsPliConfigured}"
-                                          Foreground="{StaticResource TextSecondary}" FontSize="13"/>
+                                <StackPanel>
+                                    <CheckBox Content="{Binding PliAutoSendLabel, Mode=OneWay}"
+                                              IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
+                                              IsEnabled="{Binding IsPliConfigured}"
+                                              Foreground="{StaticResource TextSecondary}" FontSize="13"/>
+                                    <Button Content="Keep or Delete My Position" Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding KeepOrDeletePositionCommand}"
+                                            IsEnabled="{Binding IsPliConfigured}"
+                                            HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                </StackPanel>
                             </Border>
 
                             <!-- QR Configuration card — present for layout parity, disabled:
@@ -1614,7 +1631,7 @@
                  XamlBindingSmokeTests asserts that every public string property on the
                  view model is referenced by at least one binding in this file, so this
                  class of defect cannot recur. -->
-            <Border Grid.Row="2" Background="{StaticResource BgSurface}"
+            <Border Grid.Row="3" Background="{StaticResource BgSurface}"
                     BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0"
                     Padding="12,6" MinHeight="28">
                 <TextBlock x:Name="StatusStripText"

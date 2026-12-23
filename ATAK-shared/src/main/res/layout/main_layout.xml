@@ -105,6 +105,22 @@
 
         </LinearLayout>
 
+        <!-- Shown when a newer FeatureLink is out for this ATAK version -->
+        <TextView
+            android:id="@+id/update_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:gravity="center_vertical"
+            android:paddingStart="@dimen/fl_space_md"
+            android:paddingEnd="@dimen/fl_space_md"
+            android:paddingTop="@dimen/fl_space_sm"
+            android:paddingBottom="@dimen/fl_space_sm"
+            android:background="@color/fl_accent_dim"
+            android:textColor="@color/fl_text_primary"
+            android:textSize="@dimen/fl_text_body"
+            android:visibility="gone" />
+
         <!-- Page content container - pages are swapped here -->
         <FrameLayout
             android:id="@+id/page_container"

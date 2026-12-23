@@ -264,10 +264,10 @@ test('deleting my position needs a sign-in, removes only my rows and reports a r
   assert.equal(server.posts.length, 0);
 
   server.edit = { deleteResults: [{ objectId: 1, success: true }, { objectId: 2, success: true }] };
-  assert.equal(await m.edits.deleteByUid(LAYER, 't', "webtak-self-o'brien-1"), 2);
+  assert.equal(await m.lib_arcgisRest.deletePliFeatures(LAYER, 't', "webtak-self-o'brien-1"), 2);
   assert.equal(server.posts[0].where, "uid = 'webtak-self-o''brien-1'");
   server.edit = { deleteResults: [{ success: false, error: { description: 'Delete is not allowed' } }] };
-  await assert.rejects(m.edits.deleteByUid(LAYER, 't', 'x'), /not allowed/);
+  await assert.rejects(m.lib_arcgisRest.deletePliFeatures(LAYER, 't', 'x'), /not allowed/);
 });
 
 test('a plain http address is refused before anything is sent', async () => {

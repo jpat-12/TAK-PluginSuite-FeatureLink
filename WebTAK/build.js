@@ -56,7 +56,7 @@ function loadModules() {
 }
 
 function build() {
-  const version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim();
+  const version = fs.readFileSync(path.join(__dirname, '..', 'versions', 'webtak'), 'utf8').trim();
   const bundle = '/* FeatureLink for WebTAK. Made by WebTAK/build.js: edit plugin/ instead. */\n'
     + `(function () {\n'use strict';\nwindow.__FEATURELINK_VERSION__ = '${version}';\n`
     + `${[...MODULES, 'index.js'].map(wrap).join('\n')}})();\n`;

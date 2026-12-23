@@ -25,6 +25,21 @@ namespace FeatureLink.Services
         /// <summary>Accept/decline prompt for an inbound layer share. Replaceable for tests.</summary>
         public static Func<ShareImportRequest, bool> ShareImportHandler { get; set; } = DefaultShareImport;
 
+        /// <summary>Yes, No or Cancel (null). Replaceable for tests.</summary>
+        public static Func<string, string, bool?> ChooseHandler { get; set; } = DefaultChoose;
+
+        public static bool? Choose(string message, string caption) => ChooseHandler(message, caption);
+
+        private static bool? DefaultChoose(string message, string caption)
+        {
+            switch (MessageBox.Show(message, caption, MessageBoxButton.YesNoCancel, MessageBoxImage.Question))
+            {
+                case MessageBoxResult.Yes: return true;
+                case MessageBoxResult.No: return false;
+                default: return null;
+            }
+        }
+
         public static bool Confirm(string message, string caption) => ConfirmHandler(message, caption);
 
         /// <summary>Tells the operator something and offers no choice. Distinct from

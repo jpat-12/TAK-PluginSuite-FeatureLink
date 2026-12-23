@@ -79,5 +79,5 @@ npm test          # Node 22.13 or later, nothing to install
 node build.js     # rebuild dist/ and commit it
 ```
 
-Rebuild after any change in `plugin/`, `../VERSION` or `../CloudTAK/plugin/lib/`: the ArcGIS code is shared with
+Rebuild after any change in `plugin/`, `../versions/webtak` or `../CloudTAK/plugin/lib/`: the ArcGIS code is shared with
 the CloudTAK plugin. A test fails when `dist/` is out of date.

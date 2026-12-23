@@ -34,7 +34,7 @@ from flask import (
 )
 
 # The suite version, per VERSIONING.md §1 (single suite version, no per-component line).
-# Must equal the repository-root VERSION file.
+# Must equal versions/infratak.
 #
 # __version__ is the name the policy and check_versions.py look for; MODULE_VERSION is the
 # name the rest of this module and its templates already use. Aliased rather than renamed so
@@ -264,6 +264,8 @@ tr:last-child td{border-bottom:none}
     <a class="btn btn-primary" href="/featurelink/featurelink-display-config">+ New Dataset Config</a>
   </div>
 
+  <a id="featurelinkUpdate" class="card" target="_blank" rel="noopener noreferrer" style="display:none;color:var(--cyan)"></a>
+
   <div class="card">
     <div class="card-title">Saved Dataset Configs</div>
     {% if not datasets %}
@@ -376,6 +378,27 @@ async function deleteDataset(id){
   }
 }
 </script>
+<script>
+// Says when a newer FeatureLink is out (VERSIONING.md section 4). Reads the version list of the latest
+// release on GitHub, so a release that did not change this app says nothing here. The request holds nothing
+// about the user. Offline, nothing is shown.
+(function () {
+  const APP = 'infratak', VERSION = {{ version|tojson }}, REPO = 'jpat-12/TAK-PluginSuite-FeatureLink';
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest')
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((release) => {
+      const newest = [...release.matchAll(new RegExp('`' + APP + ' (\\\\d+\\\\.\\\\d+\\\\.\\\\d+)`', 'g'))]
+        .map((m) => m[1])
+        .reduce((a, b) => (b.localeCompare(a, 'en', { numeric: true }) > 0 ? b : a), VERSION);
+      if (newest === VERSION) return;
+      const link = document.getElementById('featurelinkUpdate');
+      link.textContent = 'FeatureLink ' + newest + ' is out for infra-TAK. You have ' + VERSION + '. See what changed.';
+      link.href = 'https://github.com/' + REPO + '/releases/latest';
+      link.style.display = 'block';
+    })
+    .catch(() => {});
+})();
+</script>
 </body>
 </html>
 '''
@@ -387,7 +410,7 @@ def register_routes(app, login_required):
     @login_required
     def featurelink_hub_page():
         resp = make_response(render_template_string(
-            HUB_TEMPLATE, datasets=list_datasets(),
+            HUB_TEMPLATE, datasets=list_datasets(), version=MODULE_VERSION,
         ))
         resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate'
         return resp

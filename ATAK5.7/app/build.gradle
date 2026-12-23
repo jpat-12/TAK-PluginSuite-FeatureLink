@@ -7,7 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 buildscript {
-    // MUST equal the contents of the repository-root VERSION file (VERSIONING.md §1). Was
+    // MUST equal the repository's versions/atak5.7 file (VERSIONING.md §1). Was
     // "2.7.24": a MINOR bump that carried the old PATCH across, which §1.1 prohibits outright.
     ext.PLUGIN_VERSION = "2.12.14"
     ext.ATAK_VERSION = '5.7.0'
@@ -332,8 +332,8 @@ def getCommandFlavor() {
 
 dependencies {
     implementation fileTree(dir: 'libs', include: '*.jar')
-    implementation 'com.google.zxing:core:3.5.4'
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.2.0"
+    implementation 'com.google.zxing:core:3.6.0'
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.2.21"
 
     if (atakSdkPath) {
         compileOnly files("${atakSdkPath}/main.jar")

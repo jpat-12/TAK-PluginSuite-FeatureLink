@@ -22,20 +22,22 @@
 #   * every untrusted input reaches the shell via `env:` and is referenced as "$VAR",
 #     never as `${{ }}` inside `run:`;
 #   * the version is not sed-ed into build.gradle at all — it is read from the tracked
-#     VERSION file, which is the single source of truth (VERSIONING.md §1). A release
+#     versions/ files, which are the single source of truth (VERSIONING.md §1). A release
 #     cannot introduce a version that CI has not already validated.
 #
 # HOW A RELEASE IS MADE
 # ---------------------
 # GitHub cannot build the ATAK or WinTAK plugins (their SDKs are licensed) and cannot sign the
 # ATAK ones (only TAK.gov can, see SECURITY.md). So:
-#   1. Create a DRAFT release for tag v<VERSION> and attach both APKs as TAK.gov returned them,
-#      plus the WinTAK .wpk if there is one.
+#   1. Create a DRAFT release for tag v<number> and attach both APKs as TAK.gov returned them, plus
+#      the WinTAK .wpk files (without one, that WinTAK version is left out). The number is the highest one in versions/. For an app that did not
+#      change, attach the same file as in the last release.
 #   2. Run this workflow. It builds the TAKX plugin and the SBOMs, checks that every file is
 #      there and properly signed, adds checksums and provenance, then publishes the draft.
 # If anything is missing or wrong it stops, and the draft stays a draft.
 #
-# One tag carries all targets (VERSIONING.md section 4).
+# One release carries every app, each at its own version (VERSIONING.md section 4). The apps read the
+# version list in the notes of the latest release to tell people about an update.
 
 name: Release
 
@@ -74,15 +76,15 @@ jobs:
         with:
           python-version: '3.12'
 
-      # The version comes from the tracked VERSION file, never from dispatch input. There is
+      # The version comes from the tracked versions/ files, never from dispatch input. There is
       # therefore no untrusted value anywhere near the build script.
       - name: Resolve and validate the version
         id: v
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
+          version="$(python .github/scripts/check_versions.py --release-version)"
           if ! printf '%s' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::VERSION contains '$version', which is not MAJOR.MINOR.PATCH."
+            echo "::error::The release number is '$version', which is not MAJOR.MINOR.PATCH."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -99,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-            echo "::error::Tag ${TAG} already exists. Bump VERSION rather than overwriting a"
+            echo "::error::Tag ${TAG} already exists. Raise the version of the app that changed rather than overwriting a"
             echo "published release — a re-pointed tag invalidates every checksum and"
             echo "attestation already distributed against it."
             exit 1
@@ -187,11 +189,9 @@ jobs:
           ls -la release
 
       - name: Check that the release is complete and signed
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/check_release_assets.py release "$VERSION"
+          python3 .github/scripts/check_release_assets.py release "$RUNNER_TEMP/versions.md"
           for wpk in release/*.wpk; do
             [ -e "$wpk" ] || continue
             python3 .github/scripts/check_wpk.py "$wpk"
@@ -234,6 +234,10 @@ jobs:
             printf 'FeatureLink %s\n' "$VERSION" > "$notes_file"
           fi
           {
+            echo
+            echo 'Versions in this release:'
+            echo
+            cat "$RUNNER_TEMP/versions.md"
             echo
             echo '---'
             echo
