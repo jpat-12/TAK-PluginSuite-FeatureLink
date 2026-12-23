@@ -233,15 +233,15 @@ before shipping a build that expects sign-in to work; alternatively, register a 
 
 ### Releasing a new version
 
-FeatureLink for WinTAK 5.6 has its own version and its own release, `wintak5.6-v<version>`
-([`VERSIONING.md`](../VERSIONING.md) section 4). WinTAK 5.7 has `wintak5.7-v<version>`.
+One FeatureLink release carries every app, and a fix raises only the patch number of the apps it changes
+([`VERSIONING.md`](../VERSIONING.md) sections 1 and 4).
 
 1. Raise the version: `python .github/scripts/set_version.py wintak5.6 <new version>` from the repo root.
 2. Run `nuget restore FeatureLink.sln`, then build Release, x64. The build stops if the package lacks
    `Newtonsoft.Json.dll`.
 3. Import the new `.wpk` from `bin\Release\` in WinTAK on a PC without Visual Studio, and open FeatureLink.
-4. Create a draft GitHub release for the tag `wintak5.6-v<version>`, attach the `.wpk`, and run the
-   **Release** workflow for `wintak5.6`.
+4. Attach the `.wpk` to the draft GitHub release for the tag `v<version>`, next to the files of the other
+   apps, and run the **Release** workflow.
 
 ---
 

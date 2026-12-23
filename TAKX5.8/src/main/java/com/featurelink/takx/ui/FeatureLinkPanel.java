@@ -171,7 +171,7 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
     }
 
     private void showUpdate(String newer) {
-        updateUrl = UpdateCheck.releaseUrl(FeatureLinkConstants.APP, newer);
+        updateUrl = UpdateCheck.RELEASE_URL;
         updateLink.setText("<html>FeatureLink " + newer + " is out for TAKX "
                 + FeatureLinkConstants.APP.replace("takx", "") + ". You have " + FeatureLinkConstants.VERSION
                 + ".<br>Click to see it.</html>");

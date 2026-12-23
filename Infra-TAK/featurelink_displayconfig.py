@@ -379,20 +379,21 @@ async function deleteDataset(id){
 }
 </script>
 <script>
-// Says when a newer FeatureLink is out (VERSIONING.md section 4). Asks GitHub which release tags exist;
-// the request holds nothing about the user. Offline, nothing is shown.
+// Says when a newer FeatureLink is out (VERSIONING.md section 4). Reads the version list of the latest
+// release on GitHub, so a release that did not change this app says nothing here. The request holds nothing
+// about the user. Offline, nothing is shown.
 (function () {
   const APP = 'infratak', VERSION = {{ version|tojson }}, REPO = 'jpat-12/TAK-PluginSuite-FeatureLink';
-  fetch('https://api.github.com/repos/' + REPO + '/git/matching-refs/tags/' + APP + '-v')
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest')
     .then((r) => (r.ok ? r.text() : ''))
-    .then((tags) => {
-      const newest = [...tags.matchAll(new RegExp('"refs/tags/' + APP + '-v(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)"', 'g'))]
+    .then((release) => {
+      const newest = [...release.matchAll(new RegExp('`' + APP + ' (\\\\d+\\\\.\\\\d+\\\\.\\\\d+)`', 'g'))]
         .map((m) => m[1])
         .reduce((a, b) => (b.localeCompare(a, 'en', { numeric: true }) > 0 ? b : a), VERSION);
       if (newest === VERSION) return;
       const link = document.getElementById('featurelinkUpdate');
       link.textContent = 'FeatureLink ' + newest + ' is out for infra-TAK. You have ' + VERSION + '. See what changed.';
-      link.href = 'https://github.com/' + REPO + '/releases/tag/' + APP + '-v' + newest;
+      link.href = 'https://github.com/' + REPO + '/releases/latest';
       link.style.display = 'block';
     })
     .catch(() => {});

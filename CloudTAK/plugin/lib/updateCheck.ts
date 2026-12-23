@@ -1,5 +1,6 @@
-// Looks for a newer release of the CloudTAK plugin on GitHub (VERSIONING.md section 4). Each app has
-// its own release tags, `cloudtak-v2.12.14`. The request holds nothing about the user.
+// Looks for a newer version of the CloudTAK plugin in the latest FeatureLink release on GitHub
+// (VERSIONING.md section 4). The release notes list every app, so a release that did not change this
+// plugin says nothing here. The request holds nothing about the user.
 
 // Must equal versions/cloudtak. Written here because install.sh leaves package.json out of CloudTAK.
 const VERSION = '2.12.14';
@@ -8,10 +9,10 @@ const APP = 'cloudtak';
 
 export interface Update { newer: string; installed: string; url: string }
 
-/** The highest released version in GitHub's answer, or null if none is newer than `have`. */
-export function newestVersion(tags: string, have: string): string | null {
+/** This plugin's version in GitHub's answer, or null if it is not newer than `have`. */
+export function newestVersion(release: string, have: string): string | null {
     let best = have;
-    for (const [, found = ''] of tags.matchAll(new RegExp(`"refs/tags/${APP}-v(\\d+\\.\\d+\\.\\d+)"`, 'g'))) {
+    for (const [, found = ''] of release.matchAll(new RegExp(`\`${APP} (\\d+\\.\\d+\\.\\d+)\``, 'g'))) {
         if (found.localeCompare(best, 'en', { numeric: true }) > 0) best = found;
     }
     return best === have ? null : best;
@@ -19,11 +20,11 @@ export function newestVersion(tags: string, have: string): string | null {
 
 async function ask(): Promise<Update | null> {
     try {
-        const res = await fetch(`https://api.github.com/repos/${REPO}/git/matching-refs/tags/${APP}-v`, {
+        const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
             signal: AbortSignal.timeout(15_000),
         });
         const newer = res.ok ? newestVersion(await res.text(), VERSION) : null;
-        return newer ? { newer, installed: VERSION, url: `https://github.com/${REPO}/releases/tag/${APP}-v${newer}` } : null;
+        return newer ? { newer, installed: VERSION, url: `https://github.com/${REPO}/releases/latest` } : null;
     } catch {
         return null;
     }

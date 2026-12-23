@@ -87,9 +87,9 @@ single columns the name and remarks were read from are written.
 
 ### 2.3 Update check
 
-When it starts, each app asks GitHub (`api.github.com`) which FeatureLink releases exist, so it can say
-when a newer one is out. TAK Portal and infra-TAK do this from the admin's browser when the FeatureLink
-page opens. The request names the app, for example `atak5.6`. It holds no callsign, position, account or
+When it starts, each app asks GitHub (`api.github.com`) for the latest FeatureLink release, so it can say
+when a newer version of that app is out. TAK Portal and infra-TAK do this from the admin's browser when the FeatureLink
+page opens. The request is the same from every app. It holds no callsign, position, account or
 device ID, but GitHub does see the internet address it came from. Without a connection nothing happens.
 There is no setting to turn it off; blocking `api.github.com` on your network stops it.
 

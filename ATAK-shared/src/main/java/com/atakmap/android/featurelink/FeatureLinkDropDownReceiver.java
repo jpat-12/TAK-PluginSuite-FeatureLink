@@ -378,7 +378,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     TextView banner = mainView.findViewById(R.id.update_banner);
                     banner.setText(pluginContext.getString(R.string.update_available,
                             newer, app.replace("atak", ""), installed));
-                    banner.setOnClickListener(v -> openInBrowser(UpdateCheck.releaseUrl(app, newer)));
+                    banner.setOnClickListener(v -> openInBrowser(UpdateCheck.RELEASE_URL));
                     banner.setVisibility(View.VISIBLE);
                 });
             } catch (Exception e) {
