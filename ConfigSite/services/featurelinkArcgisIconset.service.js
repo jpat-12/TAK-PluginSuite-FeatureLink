@@ -129,7 +129,7 @@ function sanitizeGroupBase(s) {
  * 66 characters. THE single source of the group string across this module (C-39). Every other
  * implementation in the suite (ATAK `AutoIconset.java`, WinTAK, CloudTAK `autoIconset.ts`) must
  * produce byte-identical output; the shared golden vectors live at
- * TAKPortal/test/fixtures/auto-iconset-golden-vectors.json.
+ * ConfigSite/test/fixtures/auto-iconset-golden-vectors.json.
  */
 function groupFor(layerName) {
   return `${sanitizeGroupBase(layerName)} Icons`;

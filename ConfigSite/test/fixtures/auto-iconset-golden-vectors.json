@@ -2,7 +2,7 @@
   "$comment": [
     "SHARED CROSS-LANGUAGE CONFORMANCE FIXTURE for AUTO-ICONSET-SPEC.md.",
     "",
-    "Canonical path: TAKPortal/test/fixtures/auto-iconset-golden-vectors.json",
+    "Canonical path: ConfigSite/test/fixtures/auto-iconset-golden-vectors.json",
     "",
     "This file is the contract for the deterministic iconset identity that ATAK (Java), WinTAK",
     "(C#), CloudTAK (TypeScript) and TAK Portal (JavaScript) must each reproduce BYTE-IDENTICALLY",
@@ -10,7 +10,7 @@
     "applying the 60-character group cap TWICE, and because no implementation had a single test.",
     "",
     "Every value below was produced by the reference implementation",
-    "TAKPortal/services/featurelinkArcgisIconset.service.js and is asserted against it by",
+    "ConfigSite/services/featurelinkArcgisIconset.service.js and is asserted against it by",
     "TAKPortal/test/goldenVectors.test.js. Other work packages: load this file and assert your",
     "port produces the same output. Do NOT regenerate it to make a port pass — a disagreement",
     "means one of the implementations is wrong, and the failure mode in the field is that icons",
