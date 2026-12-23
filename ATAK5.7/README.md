@@ -22,7 +22,7 @@ An ATAK plugin that bridges ATAK and ArcGIS Feature Services, enabling operators
 | Item | Version |
 |---|---|
 | ATAK-CIV | 5.7.0 |
-| Android Min SDK | 21 (Android 5.0) |
+| Android Min SDK | 26 (Android 8.0) |
 | Android Target SDK | 34 |
 | Java | 17 |
 | Gradle | 8.13.0 |

@@ -633,7 +633,7 @@ so **it will fail if you move or rename those files** — that is intentional.
 
 | Item | Status |
 |---|---|
-| **WinTAK 5.7** | Still a regressed fork. See `docs/remediation/wp3-wintak-57-parity.md`. Only the version/`<id>` collision and the `.wpk` packaging were fixed. **Do not ship 5.7.** |
+| **WinTAK 5.7** | Builds the same source as 5.6 since 2026-12-23. Not yet loaded in a real WinTAK 5.7: run this guide there with the 5.7 `.wpk` before shipping it. |
 | `FeatureLinkDockPane` unit tests | Impossible without the SDK, and blocked on the DI refactor (`new ArcGisAuthService()` in a field initialiser). |
 | CoT emission tests | Same. §11.2 is the manual substitute and it is the one that must be settled before delivery. |
 | WPF converters, virtualization, accessibility, localization | Not addressed. `AutomationProperties` count is still ~2 (the two added here). Section 508 remains a compliance gap. |

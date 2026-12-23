@@ -57,6 +57,8 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { store, setPliLayerUrl, isPliConnected } from '../../lib/store.ts';
+import { isPlainHttp } from '../../lib/arcgisUrl.ts';
+import { PLI_NEEDS_HTTPS } from '../../lib/importConfig.ts';
 import { authState, isAuthenticated, getToken, getUsername, getPortalUrl } from '../../lib/arcgisAuth.ts';
 import * as rest from '../../lib/arcgisRest.ts';
 import { copyToClipboard } from '../../lib/layerShare.ts';
@@ -87,6 +89,7 @@ async function doAction(): Promise<void> {
     if (mode.value === 'join') {
         const url = joinUrl.value.trim();
         if (!url) { statusMsg.value = 'Enter a Feature Layer URL'; statusOk.value = false; return; }
+        if (isPlainHttp(url)) { statusMsg.value = PLI_NEEDS_HTTPS; statusOk.value = false; return; }
         setPliLayerUrl(url);
         statusMsg.value = `Joined: ${url}`;
         statusOk.value = true;

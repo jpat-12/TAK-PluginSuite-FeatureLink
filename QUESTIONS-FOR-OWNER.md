@@ -55,9 +55,7 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   adding a uid discriminator to the filename **and** changing `sendLayerShare()`'s lookup in the
   same commit; under the narrowed scope that was judged too risky to half-apply. **Default
   taken:** leave as-is, documented in `docs/remediation/wp1-atak.md`.
-- **WP1 (ATAK) — C-37 resolution recommendation.** The API-24/26 calls were replaced with
-  plain-Java equivalents, but `build.gradle` was descoped so `minSdkVersion 21` still stands.
-  When resumed we recommend **raising `minSdk` to 26** rather than enabling
+- **WP1 (ATAK) — C-37. ANSWERED 2026-12-23:** `minSdkVersion` is now 26 (Android 8), instead of enabling
   `coreLibraryDesugaring`: ATAK 5.x already requires Android 8 so no real device is lost, and
   desugared library classes interact badly with the plugin classloader and the
   `-repackageclasses` ProGuard step.
@@ -125,10 +123,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   layer supplies no CoT type defaulted to `a-f-G` (friendly ground), i.e. an unclassified feature
   was presented to the operator as a friendly unit on a tactical display. **Default taken:** `a-u-G`
   (unknown). This visibly changes every existing unclassified layer — confirm before fielding.
-- **WP2 (CloudTAK) — plain-HTTP ArcGIS service URLs are now rejected outright.** `http://` is mixed
-  content inside CloudTAK and previously failed with an opaque "Failed to fetch". **Default taken:**
-  refuse with an explanatory message. Confirm no fielded deployment relies on a plain-HTTP ArcGIS
-  Enterprise on a trusted LAN.
+- **WP2 (CloudTAK) — plain-HTTP ArcGIS service URLs. ANSWERED 2026-12-23: allow them.** From an https
+  CloudTAK they go through CloudTAK 14's Plugin Proxy, which an admin must turn on and give the
+  server's address. The ArcGIS token is never sent over http, and position reports still need https.
 - **WP2 (CloudTAK) — minimum auto-refresh interval clamped to 30 s (max 24 h).** An imported config
   could previously install a 1-second refresh loop against the org's ArcGIS service — a
   self-inflicted DoS and a fast route to API-credit exhaustion. **Default taken:** clamp to
@@ -161,13 +158,7 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   indistinguishable in a sorted release list). **Default taken: `2.7.0`**, because the policy
   requires a MINOR bump to reset PATCH to 0. If you would rather the auto-symbology work be a
   patch on the 2.6 line, set `VERSION` to `2.6.25` instead — the CI gate follows the file.
-- **WP5 — `CODEOWNERS` owner handles are placeholders and the file is currently inert.**
-  `@featurelink-maintainers`, `@featurelink-security`, `@featurelink-atak`, `@featurelink-wintak`,
-  `@featurelink-cloudtak`, `@featurelink-server` and `@featurelink-contract-owners` do not exist.
-  **GitHub silently ignores an unresolvable code owner**, so the file enforces nothing until real
-  accounts or teams are substituted — and "require review from Code Owners" branch protection will
-  appear satisfied while reviewing nobody. **Default taken:** placeholders committed with a
-  prominent in-file warning, so the intent is recorded and substitution is a one-line edit.
+- **WP5 — `CODEOWNERS`. ANSWERED 2026-12-23:** every line now names `@jpat-12`.
 - **WP5 — `SECURITY.md` has no monitored security contact address.** The document currently routes
   reporters to GitHub private vulnerability reporting only. A public-safety project should publish
   a monitored address. **Default taken:** GitHub PVR as the primary channel, with the gap flagged
@@ -205,13 +196,12 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   depending on whether a consumer uses the flat or the grouped path. Overall the 14,900 tracked
   PNGs represent only **3,659 unique images / 3.45 MB** — a shared corpus would cut ~75%.
   **Decide:** deduplicate to a single shared corpus, and which of each colliding pair is correct?
-- **WP5 — icon provenance and licensing is UNRESOLVED and was not attempted (descoped).** 11
-  third-party iconsets (Default, FalconView, FEMA Icons, Generic Icons, GeoOps, Google, Incident
-  Management Icons, OSM, Public Safety Air, Responder Icons, TAK-UserIcons) totalling 7,461 files
-  per corpus are redistributed under a repository declaring Apache-2.0, with **no attribution, no
-  licence record and no provenance**. Several names (Google, OSM, FEMA, FalconView) strongly imply
-  third-party terms that Apache-2.0 does not grant. **No default could be taken** — this needs the
-  original source of each set established in writing before award.
+- **WP5 — icon provenance: ANSWERED 2026-12-23.** The owner confirmed that the 11 bundled iconsets
+  are the defaults that ship with the TAK apps. Eight sets match ATAK 5.6.0 or WinTAK 5.8.0 image for
+  image, and GeoOps matches except for one icon. Public Safety Air (5 of 50) and TAK-UserIcons (0 of
+  91, from TAK.gov) rest on the owner's word. Details: [docs/ICON-SOURCES.md](docs/ICON-SOURCES.md).
+  **Still open:** no licence text was found for the icons, and the repository's Apache-2.0 licence
+  does not cover them.
 - **WP5 — WinTAK SDK redistribution rights are undocumented.** `WinTAK5.{6,7}/libs/` holds SDK
   assemblies (`TAK.Engine.dll` and friends). They are correctly untracked, but whether the built
   `.wpk` may legally embed them is unaddressed anywhere. Obtain written confirmation before
@@ -237,15 +227,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   content survives only as Appendices A–D inside `FEATURELINK-AUDIT-CHECKLIST.md`, which the brief
   forbids me to edit. Line ranges are reported to the integrator in
   `docs/remediation/wp5-crosscutting.md` for re-tagging to `TEST` / `REMEDIATION`.
-- **WP3 — ship WinTAK 5.7 at all?** A full re-fork of 5.7 from current 5.6 (C-17) was descoped as
-  too large; the gap is ~6–7 engineer-days, laid out phase by phase in
-  `docs/remediation/wp3-wintak-57-parity.md`. The tree **cannot compile as delivered** (`libs/` is
-  empty on disk while the csproj references nine assemblies by `HintPath`), so it is not usable
-  today regardless. **Default taken:** kept, given a distinct identity
-  (`FeatureLink.WinTAK57` / `0.9.0-pre`, was `FeatureLink` / `2.6.9` — *byte-identical to 5.6*),
-  and marked "INCOMPLETE PORT — not for release" in the manifest, the assembly description and an
-  MSBuild warning on every Release build. **Decide:** fund the port, or state in writing that
-  WinTAK 5.7 is out of scope for this delivery.
+- **WP3 — ship WinTAK 5.7 at all?** **Answered 2026-12-23: yes, keep working on it, and point people to
+  TAKX 5.8.** WinTAK is in long-term support, not end of life. `WinTAK5.7/` now builds the source in
+  `WinTAK5.6/` and carries the suite version. Left: load it once in a real WinTAK 5.7.
 - **WP3 — the `shp` wire-format key names need ratifying in `CONFIG-FORMAT.md`.** WinTAK now reads
   and writes a compact shape-styling block — `{"f":field,"s":{…},"bv":{value:{…}}}` with style keys
   `sc`/`sw`/`sd`/`fc`/`fs` and colours as `#aarrggbb`. It is the **only** implementation that
