@@ -12,7 +12,7 @@ here. The page lists a person's own configs and the ones shared with them.
 |---|---|
 | **Open in ATAK** | Loads the config into the FeatureLink plugin on this Android device |
 | **Open in TAKX** | Downloads the config. In TAKX: **FeatureLink → Layers → + Add Layer → Open file…** |
-| **Open in WinTAK** | Downloads the config. The WinTAK 5.6 plugin sees it in Downloads and asks before adding it. WinTAK is in long-term support, so use TAKX 5.8 for new set-ups |
+| **Open in WinTAK** | Downloads the config. The WinTAK plugin (5.6 or 5.7) sees it in Downloads and asks before adding it. WinTAK is in long-term support, so use TAKX 5.8 for new set-ups |
 | **Open in CloudTAK** | Opens CloudTAK, which asks before adding the layer. Shown when the site has a CloudTAK address |
 | **QR** | Shows a code for the plugin's QR import on another device |
 | **Download** | Saves the config as a file, for one too big for a QR code |

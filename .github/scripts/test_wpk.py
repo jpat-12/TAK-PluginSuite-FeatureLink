@@ -3,7 +3,7 @@
 
     python .github/scripts/test_wpk.py
 
-Runs the real build-wpk.py of both WinTAK folders on stand-in DLLs (a few bytes each, in a
+Runs the real build-wpk.py with the manifest of both WinTAK folders on stand-in DLLs (a few bytes each, in a
 temporary folder), then the real check_wpk.py on the result.
 """
 
@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CHECK = ROOT / ".github/scripts/check_wpk.py"
 TREES = ("WinTAK5.6", "WinTAK5.7")
+SHARED = ROOT / "WinTAK5.6"  # 5.7 has no script or icons of its own
 sys.path.insert(0, str(CHECK.parent))
 import check_wpk  # noqa: E402
 
@@ -38,8 +39,8 @@ class PackageContents(unittest.TestCase):
         out.mkdir()
         for name in dlls:
             (out / name).write_bytes(b"stand-in")
-        return run(ROOT / tree / "build-wpk.py", "1.2.3", "9.9.9.9", out / "FeatureLink.dll",
-                   ROOT / tree / "Assets", self.wpk, "--manifest", ROOT / tree / "MANIFEST.xml")
+        return run(SHARED / "build-wpk.py", "1.2.3", "9.9.9.9", out / "FeatureLink.dll",
+                   SHARED / "Assets", self.wpk, "--manifest", ROOT / tree / "MANIFEST.xml")
 
     def package(self, *names, content=b"stand-in"):
         with zipfile.ZipFile(self.wpk, "w") as z:

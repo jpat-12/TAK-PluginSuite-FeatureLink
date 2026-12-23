@@ -25,11 +25,9 @@ Nine components, four languages, one fork pair:
 The two ATAK plugins build the same code from `ATAK-shared/`. Each `ATAK5.x/` folder holds only its
 Gradle project and `ShareImportResolver.java`, the one class whose ATAK API differs.
 
-**`WinTAK5.7/` is a *regressed* fork of `WinTAK5.6/`.** Any fix to one MUST be applied to the other
-unless the divergence is deliberate and documented. `WinTAK5.6/` is the reference.
-
-This is the single most common way a change goes wrong here. The pull-request template
-carries a fork-parity checklist for exactly this reason.
+The two WinTAK plugins build the same code from `WinTAK5.6/`. `WinTAK5.7/` holds only its project
+file, `Properties/AssemblyInfo.cs` and `MANIFEST.xml`, so a fix in `WinTAK5.6/` reaches both. Never
+add plugin source to `WinTAK5.7/`: a unit test fails if you do. Build both before a WinTAK release.
 
 ---
 

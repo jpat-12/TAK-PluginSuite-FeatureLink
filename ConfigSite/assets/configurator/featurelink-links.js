@@ -10,7 +10,7 @@
  *
  * Neither desktop client can be opened from a web link, so both buttons download the config as a
  * .featurelinkshare file and then say what happens next. TAKX opens the file by hand (Add Layer ->
- * Open file); the WinTAK 5.6 plugin watches the Downloads folder and asks before adding it. WinTAK
+ * Open file); the WinTAK plugin watches the Downloads folder and asks before adding it. WinTAK
  * is in long-term support, so TAKX is listed first.
  *
  * Contract with the CloudTAK plugin (CloudTAK/plugin/lib/portalHandoff.ts):
@@ -44,8 +44,8 @@
       id: 'wintak',
       label: 'Open in WinTAK',
       legacy: true,
-      title: 'TAKX 5.8 is recommended for new set-ups; WinTAK is in long-term support. Downloads this config for the FeatureLink plugin in WinTAK 5.6',
-      nextStep: 'If FeatureLink is open in WinTAK 5.6 on this computer, it asks before adding the layer. TAKX 5.8 is recommended for new set-ups; WinTAK is in long-term support.',
+      title: 'TAKX 5.8 is recommended for new set-ups; WinTAK is in long-term support. Downloads this config for the FeatureLink plugin in WinTAK',
+      nextStep: 'If FeatureLink is open in WinTAK on this computer, it asks before adding the layer. TAKX 5.8 is recommended for new set-ups; WinTAK is in long-term support.',
     },
   ];
 

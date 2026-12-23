@@ -49,7 +49,9 @@ run this on whichever device you have and note the version.
 | 1.7 | Drop a marker, edit its callsign/remarks, long-press → **Send to Feature Layer**. | `FeatureLinkMenuFactory` → `SEND_TO_LAYER` → `handleSendToLayer()` → `ArcGISRestClient.addPliFeature()` (`applyEdits` adds) | Toast "Sent to Feature Layer: <callsign>"; a new row appears in the PLI layer with that `uid`, `tak_callsign` and position. |
 | 1.8 | Turn PLI auto-send on, move (or set a manual self position) twice. | `sendPliUpdate()` → `addPliFeature()` once, then `updatePliFeature()` | One row for this device that moves; the row count does not grow per send. |
 
-## 2. WinTAK 5.6
+## 2. WinTAK 5.6 and 5.7
+
+Both run the same code. Do every step once in each, with that version's own `.wpk`.
 
 WinTAK has **no QR scanning** (the QR cards are present but disabled). The config reaches it as a
 file.
@@ -63,10 +65,6 @@ file.
 | 2.5 | Home → Join PLI layer by URL (or Create). | `OnJoinPliLayer()` / `OnCreatePliLayerAsync()` | PLI configured. |
 | 2.6 | Place a marker, edit it, then **Send Item to PLI Layer** on that row. | `OnSendItemToLayerAsync()` → `ArcGisFeatureService.AddPliFeatureAsync()` | Status names the new ObjectID; row appears in the PLI layer. |
 | 2.7 | Enable PLI auto-send. | `SendPliUpdateAsync()` → add once, then `UpdatePliFeatureAsync()` | Same as 1.8. |
-
-**WinTAK 5.7** is a pre-parity fork (`0.9.0-pre`). It receives Mission Package shares (2.2,
-`ImportFeatureLinkShareAsync(path)`), downloads (2.3) and sends PLI (2.7), but Upload Display Prefs
-and Send Item to Layer are not wired. Record what you ran; do not report 2.1/2.6 as failures there.
 
 ## 3. TAKX 5.8
 
@@ -123,7 +121,7 @@ Fill one row per run. "Write-back" = 1.7/2.6/3.5/4.6 (add) and 1.8/2.7/3.6/4.7 (
 | ATAK 5.6 | | | | | | | |
 | ATAK 5.7 | | | | | | | |
 | WinTAK 5.6 | | | | | | | |
-| WinTAK 5.7 | | | | | n/a | | pre-parity |
+| WinTAK 5.7 | | | | | | | |
 | TAKX 5.8 | | | | | | | |
 | CloudTAK | | | | | | | |
 | TAK Portal | | 5.2 | 5.1 | n/a | n/a | n/a | config edit: 5.3–5.5 |
@@ -139,7 +137,7 @@ Run these first; they catch most parser regressions without a device.
 | Client | Command | Relevant tests |
 |---|---|---|
 | CloudTAK | `cd CloudTAK/plugin && npm ci && npm run verify` | `importSafety`, `importExclusion`, `cloudtakServerRoutes`, `symbology`, `arcgisRest` |
-| WinTAK 5.6 | `dotnet test WinTAK5.6/Tests/FeatureLink.Tests -f net8.0` | `ShareConfigParsingTests`, `ConfigRoundTripTests`, `SettingsXmlParsingTests`, `ArcGisFeatureServiceTests` |
+| WinTAK 5.6 and 5.7 | `dotnet test WinTAK5.6/Tests/FeatureLink.Tests -f net8.0` | `ShareConfigParsingTests`, `ConfigRoundTripTests`, `SettingsXmlParsingTests`, `ArcGisFeatureServiceTests` |
 | TAKX 5.8 | `cd TAKX5.8 && ./gradlew build` | see docs/testing/takx.md §0 |
 | Config site | `cd ConfigSite && npm ci && npm test` | see docs/testing/server.md |
 | TAK Portal | `cd TAKPortal && npm ci && npm test` | `devicesPage`, `patchPortal` |

@@ -7,8 +7,8 @@
     * "Platforms updated" exists because an auto-symbology change landed in 3 of 7
       components. The four untouched components render the same layer differently, silently.
     * "Fork parity" exists because the same in-flight change landed as +432 lines in ATAK5.6
-      and +436 in ATAK5.7, and because WinTAK5.7 was forked before a feature commit and
-      never caught up — shipping under the same plugin id and version as WinTAK5.6.
+      and +436 in ATAK5.7, and because WinTAK5.7 was once forked before a feature commit and
+      fell behind, under the same plugin id and version as WinTAK5.6. Both pairs now share code.
     * "New files tracked" exists because three load-bearing sources were untracked while
       tracked files imported them.
     * "Version policy" exists because versionCode was frozen at 4 across nine releases.
@@ -48,8 +48,7 @@ must be written down, because a silent partial rollout is the failure mode this 
 
 ## Fork parity
 
-WinTAK 5.6/5.7 are forks of one another. WinTAK 5.7 is a *regressed* fork: 5.6 is the reference.
-ATAK 5.6 and 5.7 share their code in `ATAK-shared/`.
+ATAK 5.6 and 5.7 share their code in `ATAK-shared/`. WinTAK 5.7 builds the code in `WinTAK5.6/`.
 
 - [ ] Change applied identically to both trees of any fork pair it touches, **or** the
       divergence is intentional and explained below

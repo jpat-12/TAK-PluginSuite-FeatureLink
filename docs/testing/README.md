@@ -49,7 +49,7 @@ Report these only if they behave differently from what is described here.
 | CloudTAK | Sessions no longer survive closing the tab | C-20 — refresh token removed from `localStorage` |
 | CloudTAK | Old markers look stale until you Clear All Layers + re-download **once** | Marker UIDs are now OID-stable |
 | ATAK | **You must `adb uninstall` first**, and you are signed out of ArcGIS once | C-15 deferred so `versionCode` is still 5; the new token store discards the old plaintext refresh token rather than reading it one last time |
-| WinTAK | 5.7 now identifies as `FeatureLink.WinTAK57` / `0.9.0-pre` and warns on Release | C-17 — the identity collision with 5.6 is broken deliberately |
+| WinTAK | 5.7 identifies as `FeatureLink.WinTAK57` and, since 2026-12-23, builds the 5.6 source at the suite version | C-17 — the identity collision with 5.6 is broken deliberately |
 | Portal | SVG is no longer an accepted icon type | C-11 hardening |
 
 ---

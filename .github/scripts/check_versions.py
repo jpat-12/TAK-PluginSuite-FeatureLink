@@ -50,13 +50,8 @@ exemptions_applied: list[str] = []
 # ---------------------------------------------------------------------------
 # Documented exemptions.
 #
-# Two of this suite's version-policy deviations are DELIBERATE engineering decisions,
-# each recorded in VERSIONING.md, not defects to be "fixed" by editing a number:
-#
-#   * WinTAK 5.7 is a pre-parity fork (C-17). Stamping it 2.7.0 would advertise parity
-#     with 5.6 that has not been proven by diff — a false claim in Windows file
-#     properties, crash telemetry and support triage. It deliberately stays on its
-#     0.9.0-pre line until parity is proven.
+# One of this suite's version-policy deviations is a DELIBERATE engineering decision,
+# recorded in VERSIONING.md, not a defect to be "fixed" by editing a number:
 #
 #   * ATAK 5.6 and 5.7 share one applicationId on purpose (VERSIONING.md §7). Splitting
 #     them makes the new package a different application to Android, so it installs
@@ -69,11 +64,6 @@ exemptions_applied: list[str] = []
 # WinTAK id collision — still fails the build. Each entry states the condition under
 # which it must be removed. See VERSIONING.md §8.
 EXEMPTIONS: dict[str, dict[str, str]] = {
-    "wintak57-prerelease-version": {
-        "reason": "WinTAK 5.7 is a pre-parity fork (C-17); it deliberately stays on a "
-                  "0.9.0-pre line rather than advertising 2.7.0 parity it has not proven.",
-        "until": "WinTAK 5.7 reaches proven parity with 5.6 — then stamp it to VERSION.",
-    },
     "atak-shared-applicationid": {
         "reason": "ATAK 5.6 and 5.7 share one applicationId on purpose (VERSIONING.md §7): "
                   "splitting it strands saved layers, display configs and PLI settings on "
@@ -111,7 +101,7 @@ def read_xml(path: str) -> str | None:
     As read(), with XML comments stripped.
 
     Every element lookup here is a regex over raw text, and first_group() takes the FIRST
-    match. WinTAK5.7/MANIFEST.xml opens with a comment that quotes the pre-C-17 values
+    match. WinTAK5.7/MANIFEST.xml once opened with a comment that quoted the pre-C-17 values
     verbatim ("previously declared <id>FeatureLink</id> and <version>2.6.9</version>"), so
     the gate read those instead of the live elements below them and reported two violations
     that did not exist: a duplicate <id> when the ids are in fact distinct, and version
@@ -182,21 +172,13 @@ def check_declarations(suite: str) -> None:
                  f'set ext.PLUGIN_VERSION = "{suite}"')
 
     for tree in ("WinTAK5.6", "WinTAK5.7"):
-        # WinTAK 5.7 deliberately stays on its pre-parity 0.9.0 line (C-17). Recognise
-        # exactly that line as an exemption; anything else still fails.
-        prerelease_ok = tree == "WinTAK5.7"
-
         man = read_xml(f"{tree}/MANIFEST.xml")
         declared = first_group(r"<version>\s*([^<\s]+)\s*</version>", man)
         if declared is None:
             fail(tree, f"{tree}/MANIFEST.xml: no <version> element", "add one")
         elif declared != suite:
-            if prerelease_ok and declared.startswith("0.9."):
-                exempt("wintak57-prerelease-version",
-                       f"{tree}/MANIFEST.xml: <version> {declared!r} (< VERSION {suite!r})")
-            else:
-                fail(tree, f"{tree}/MANIFEST.xml: <version> is {declared!r}, VERSION says {suite!r}",
-                     f"set <version>{suite}</version>")
+            fail(tree, f"{tree}/MANIFEST.xml: <version> is {declared!r}, VERSION says {suite!r}",
+                 f"set <version>{suite}</version>")
 
         asm = read(f"{tree}/Properties/AssemblyInfo.cs")
         for attr in ("AssemblyVersion", "AssemblyFileVersion"):
@@ -206,19 +188,15 @@ def check_declarations(suite: str) -> None:
                 continue
             # .NET assembly versions are 4-part; compare the first three components.
             if ".".join(got.split(".")[:3]) != suite:
-                if prerelease_ok and got.startswith("0.9."):
-                    exempt("wintak57-prerelease-version",
-                           f"{tree}/Properties/AssemblyInfo.cs: {attr} {got!r} (< VERSION {suite!r})")
-                else:
-                    fail(tree,
-                         f"{tree}/Properties/AssemblyInfo.cs: {attr} is {got!r}, VERSION says {suite!r}",
-                         f'set [assembly: {attr}("{suite}.0")] -- the package manifest and the '
-                         f"compiled assembly disagreeing by a whole major line means Windows file "
-                         f"properties, crash telemetry and support triage all report the wrong build")
+                fail(tree,
+                     f"{tree}/Properties/AssemblyInfo.cs: {attr} is {got!r}, VERSION says {suite!r}",
+                     f'set the first three parts of {attr} to {suite} -- the package manifest and the '
+                     f"compiled assembly disagreeing by a whole major line means Windows file "
+                     f"properties, crash telemetry and support triage all report the wrong build")
 
         # The text Windows shows as "Product version". It carries the SDK after a "+".
         product = first_group(r'AssemblyInformationalVersion\("([^"+]+)', asm)
-        if product != suite and not (prerelease_ok and (product or "").startswith("0.9.")):
+        if product != suite:
             fail(tree, f"{tree}/Properties/AssemblyInfo.cs: AssemblyInformationalVersion is "
                        f"{product!r}, VERSION says {suite!r}",
                  "run .github/scripts/set_version.py")
@@ -349,9 +327,8 @@ def check_wintak_identity() -> None:
         fail("WinTAK5.6/WinTAK5.7",
              f"both MANIFEST.xml files declare the SAME <id> {next(iter(ids.values()))!r}. "
              f"WinTAK's plugin loader identifies packages by id+version; with the same id and "
-             f"the same version, installing one over the other is undefined behaviour -- and "
-             f"the two trees ship materially different codebases (C-17).",
-             "give 5.7 a distinct id, e.g. <id>FeatureLink-WinTAK57</id>")
+             f"the same version, installing one over the other is undefined behaviour (C-17).",
+             "give 5.7 its own id: <id>FeatureLink.WinTAK57</id>")
 
 
 # ---------------------------------------------------------------------------

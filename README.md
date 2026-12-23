@@ -113,7 +113,7 @@ or when each user needs a different set of layers without an admin in the loop.
 | [`ConfigSite/`](ConfigSite/) | FeatureLink's own website at `featurelink.<your domain>`: sign in with Authentik, make your own layer configs, and share them if you're an admin | New, not yet run on a live server - see [`ConfigSite/README.md`](ConfigSite/README.md) |
 | [`TAKPortal/`](TAKPortal/) | The TAK Portal page where people add configs to their device | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
-| [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | In development, build it yourself - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
+| [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | Same code and features as 5.6, not yet loaded in a real WinTAK 5.7. New set-ups: use TAKX 5.8 - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
 | [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API, with a Windows installer | Available - confirmed in TAKX 5.8. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
 | [`WebTAK/`](WebTAK/) | FeatureLink viewer for WebTAK: see one layer in a side panel, read-only | Small viewer, kept for teams that only have WebTAK. Not yet run in a real WebTAK. For daily work use CloudTAK - see [`WebTAK/README.md`](WebTAK/README.md) |
 | [`Infra-TAK/`](Infra-TAK/) | Display Configurator - infra-TAK console module for building FeatureLink display configs (symbology/labels/popups) with QR export | **Deprecated & not supported** - see [`Infra-TAK/README.md`](Infra-TAK/README.md) |
@@ -270,7 +270,8 @@ sync pass - ArcGIS OAuth2 PKCE sign-in, layer browse/download-as-CoT, and PLI au
 implemented, with the 3-tab UI laid out to match the ATAK plugin. QR sharing, radial-menu
 "send to layer", deep-link import, and display-config symbology mapping are deferred - see
 [`WinTAK5.6/README.md`](WinTAK5.6/README.md) for what's included, what's
-deferred, and build/deploy instructions. WinTAK 5.7.x port planned after 5.6.x stabilizes.
+deferred, and build/deploy instructions. WinTAK 5.7 has its own package, built from the same code: see
+[`WinTAK5.7/README.md`](WinTAK5.7/README.md). For new desktop set-ups use [TAKX 5.8](TAKX5.8/README.md).
 
 </details>
 
