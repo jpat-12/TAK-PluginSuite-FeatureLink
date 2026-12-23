@@ -35,7 +35,7 @@ either policy, editing or deleting an existing config is still restricted to who
 created it (`created_by`, stamped server-side) or an admin. The Administration hub page
 (`/featurelink-configs` itself, the list view) still requires `page.featurelink_configs`.
 
-## Sharing a config: QR and Open in CloudTAK
+## Sharing a config: QR, Open in TAKX, CloudTAK or WinTAK
 
 - **Config QR** (hub rows and the Onboarding cards): a QR code carrying the config itself, the
   same plugin-ready JSON as Download and the configurator's "URL + Config" QR mode, for the
@@ -50,6 +50,16 @@ created it (`created_by`, stamped server-side) or an admin. The Administration h
   environment, or write `{"cloudtakUrl": "https://<your-cloudtak-host>"}` to
   `data/featurelink-configs/client-links.json` (inside the `tak_portal_data` volume, so no
   compose edit is needed). Only `https://` addresses are accepted.
+- **Open in TAKX** (same three places) is the recommended desktop hand-off. A web page can't open
+  TAKX itself, so the button downloads the config as a `.featurelinkshare` file and shows the next
+  step: in TAKX, **FeatureLink → Layers → + Add Layer → Open file…** and pick the file.
+- **Open in WinTAK (legacy)** downloads the same file. The WinTAK 5.6 plugin watches the Downloads
+  folder and asks before it adds the layer; WinTAK 5.7 has no receiver. WinTAK is end of life, so
+  use TAKX where you can.
+
+  Both use `GET /api/featurelink/configs/:id/download?as=featurelinkshare`, the same JSON and the
+  same sign-in as Download under a different file name. On a computer running both clients, either
+  button also triggers WinTAK's prompt, because the file is the same.
 
 ## Why a module instead of a fork
 
@@ -153,14 +163,16 @@ network call it has to authenticate on its own.
   run, `portalAuth.middleware.js` has already verified the request and set
   `req.authentikUser`. Serves each dataset's `exported_config` verbatim.
 - **`views/featurelink-configs.ejs`** — the Administration hub (list saved
-  dataset configs, Open/Link QR/Config QR/Open in CloudTAK/Copy-link/Delete, "+ Add Data
+  dataset configs, Open/Open in TAKX/Link QR/Config QR/Open in CloudTAK/Open in WinTAK
+  (legacy)/Copy-link/Delete, "+ Add Data
   Layer(s)"). That button opens the configurator's Add Data source picker: Web Map (resolves
   every FeatureLayer it contains — one becomes a normal single-dataset session; several are
   listed with a checkbox each so you pick which ones to bring over, then "keep together"
   (tagged with a shared `group`, still independent datasets) vs. "display separately") or a single
   FeatureLayer, with or without setting up its symbology up front.
 - **`views/featurelink.ejs`** — the Onboarding page (list configs; Download, QR,
-  Open in ATAK and, when configured, Open in CloudTAK for any dataset with a live
+  Open in ATAK, Open in TAKX, Open in WinTAK (legacy) and, when configured, Open in CloudTAK
+  for any dataset with a live
   FeatureLayer configured).
 - Patches (idempotent) to:
   - **`services/permissions.registry.js`** — `page.featurelink_configs`

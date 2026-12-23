@@ -684,6 +684,8 @@ Work through these; they are the paths most likely to have been damaged by the s
 | 10.7 | Delete an in-use icon set | 409 naming the configs; force works |
 | 10.8 | Field user: Onboarding → FeatureLink → Open in ATAK | config loads on device |
 | 10.9 | Field user: Download | file downloads |
+| 10.9a | Field user: Open in TAKX, then in TAKX **+ Add Layer → Open file…** | a `.featurelinkshare` file downloads; the layer is added with its styling |
+| 10.9b | Field user: Open in WinTAK (legacy) with the WinTAK 5.6 FeatureLink pane open | a `.featurelinkshare` file downloads; WinTAK asks, then adds the layer |
 | 10.10 | Admin deletes another user's config | still permitted |
 | 10.11 | Save a dataset with a ~5 MB Excel file | works (or a clear size error, not a silent 413) |
 | 10.12 | Uninstall, then reinstall | portal boots both times |

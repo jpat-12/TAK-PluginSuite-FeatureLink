@@ -6,9 +6,12 @@
   <p class="muted">
     On the device running ATAK, tap <strong>Open in ATAK</strong> to load a
     config with its styling directly into the FeatureLink plugin — no QR scan
-    needed. On WinTAK (or any other device), use <strong>Download</strong> and
-    import the file into the plugin manually, or scan its <strong>QR</strong> with the
-    plugin's QR import. <strong>Open in CloudTAK</strong> (when your admin has set it up)
+    needed. On a desktop, use <strong>Open in TAKX</strong>: it downloads the config,
+    which you then open in the FeatureLink plugin with <strong>+ Add Layer &gt; Open
+    file…</strong>. WinTAK is end of life; <strong>Open in WinTAK (legacy)</strong> is there
+    for computers that haven't moved to TAKX yet. On any other device, use
+    <strong>Download</strong> and import the file into the plugin manually, or scan its
+    <strong>QR</strong> with the plugin's QR import. <strong>Open in CloudTAK</strong> (when your admin has set it up)
     opens CloudTAK and offers the config to its FeatureLink plugin. You're already signed
     in to TAK Portal, so no separate login is needed on the device.
   </p>
@@ -57,6 +60,8 @@
   }
   .fl-card .fl-card-name { font-weight: 600; font-size: 15px; }
   .fl-card .fl-card-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+  .fl-card .fl-legacy { opacity: 0.7; }
+  .fl-card .fl-next-step { font-size: 12px; }
   .openAtakBtn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
 </style>
 
@@ -108,6 +113,9 @@
     qrOverlay.style.display = 'flex';
   }
 
+  // Empty when the browser still has a cached copy of the script from before these existed.
+  const desktopClients = (window.FeatureLinkLinks && window.FeatureLinkLinks.DESKTOP_CLIENTS) || [];
+
   function span(cls, text) {
     const el = document.createElement('span');
     if (cls) el.className = cls;
@@ -151,6 +159,20 @@
     });
     actions.appendChild(openLink);
 
+    // T-53: hand the config to a desktop client as a .featurelinkshare download.
+    const nextStep = span('muted fl-next-step', '');
+    nextStep.setAttribute('role', 'status');
+    const desktopLinks = desktopClients.map((client) => {
+      const a = document.createElement('a');
+      a.className = client.legacy ? 'btn fl-legacy' : 'btn';
+      a.href = window.FeatureLinkLinks.shareDownloadUrl(c.id);
+      a.textContent = client.label;
+      a.title = client.title;
+      a.addEventListener('click', () => { nextStep.textContent = 'Config download started. ' + client.nextStep; });
+      return a;
+    });
+    if (desktopLinks.length) actions.appendChild(desktopLinks[0]);
+
     const dl = document.createElement('a');
     dl.className = 'btn';
     dl.href = '/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download';
@@ -175,6 +197,8 @@
       cloudtakLink.textContent = 'Open in CloudTAK';
       actions.appendChild(cloudtakLink);
     }
+    desktopLinks.slice(1).forEach((a) => actions.appendChild(a));
+    div.appendChild(nextStep);
 
     div.__prefetch = () =>
       fetch('/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download', { credentials: 'same-origin' })

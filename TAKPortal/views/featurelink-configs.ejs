@@ -211,6 +211,9 @@
     return td;
   }
 
+  // Empty when the browser still has a cached copy of the script from before these existed.
+  const desktopClients = (window.FeatureLinkLinks && window.FeatureLinkLinks.DESKTOP_CLIENTS) || [];
+
   function renderRow(d) {
     const tr = document.createElement('tr');
 
@@ -256,6 +259,22 @@
     open.textContent = 'Open';
     actions.appendChild(open);
 
+    // T-53: hand the config to a desktop client as a .featurelinkshare download.
+    const desktopLinks = !d.has_export ? [] : desktopClients.map((client) => {
+      const a = document.createElement('a');
+      a.className = 'btn';
+      if (client.legacy) a.style.opacity = '0.7';
+      a.href = window.FeatureLinkLinks.shareDownloadUrl(d.id);
+      a.textContent = client.label;
+      a.title = client.title;
+      a.addEventListener('click', () => {
+        msgEl.textContent = 'Config download started. ' + client.nextStep;
+        msgEl.scrollIntoView({ block: 'nearest' });
+      });
+      return a;
+    });
+    if (desktopLinks.length) actions.appendChild(desktopLinks[0]);
+
     [
       { action: 'qr', label: 'Link QR', cls: 'btn', title: 'QR of a link to this config in the configurator (needs a portal sign-in)' },
       // T-630 / T-607: only meaningful once a plugin-ready config has been exported (URL sources).
@@ -272,6 +291,8 @@
       b.dataset.name = d.name == null ? '' : String(d.name);
       b.textContent = spec.label;
       if (spec.title) b.title = spec.title;
+      // The legacy client goes after every current one, just before Copy link / Delete.
+      if (spec.action === 'copy') desktopLinks.slice(1).forEach((a) => actions.appendChild(a));
       actions.appendChild(b);
     });
 
