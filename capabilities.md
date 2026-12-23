@@ -70,7 +70,7 @@ draws without a WebTAK map API: [`WebTAK/README.md`](WebTAK/README.md#how-it-dra
 - **CloudTAK's gap list is a mix of by-design adaptations** (QR → JSON paste/download, radial → in-panel picker — these are *done*, not gaps) **and real blockers** (self-position API, contact-send auto-import).
 - **Auto-iconset is the newest cross-cutting feature** (not yet field-tested anywhere) — live on ATAK + TAK Portal, explicitly not yet on CloudTAK/WinTAK. It's the one feature actively rolling out suite-wide right now.
 - **TAKX 5.8 is the newest platform** and the only one besides ATAK confirmed in the real host app; it shows ArcGIS symbology by drawing the renderer's own symbols instead of building an iconset.
-- **TAK Portal has effectively superseded Infra-TAK** as the config-authoring surface — Infra-TAK is flagged deprecated/unsupported in the root README, kept only for teams not running TAK Portal.
+- **The FeatureLink config site (`ConfigSite/`) is where configs are made.** The TAK Portal column covers it together with TAK Portal's "add to my device" page, which replaced the portal's own configurator — Infra-TAK is flagged deprecated/unsupported in the root README, kept only for teams not running TAK Portal.
 
 ---
 

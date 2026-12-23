@@ -26,8 +26,11 @@ PLACES = {
     "cloudtak": {"CloudTAK/plugin/package.json": (r'^    "version": "', 1),
                  "CloudTAK/plugin/lib/updateCheck.ts": (r"\bVERSION = '", 1),
                  "CloudTAK/plugin/package-lock.json": (r'"name": "cloudtak-plugin-featurelink",\s*"version": "', 2)},
+    "configsite": {"ConfigSite/package.json": (r'^  "version": "', 1),
+                   "ConfigSite/public/home.js": (r"\bVERSION = '", 1),
+                   "ConfigSite/package-lock.json": (r'"name": "featurelink-config-site",\s*"version": "', 2)},
     "takportal": {"TAKPortal/package.json": (r'^  "version": "', 1),
-                  "TAKPortal/views/featurelink-configs.ejs": (r"\bVERSION = '", 1),
+                  "TAKPortal/views/featurelink.ejs": (r"\bVERSION = '", 1),
                   "TAKPortal/package-lock.json": (r'"name": "featurelink-takportal-module",\s*"version": "', 2)},
     "infratak": {"Infra-TAK/featurelink_displayconfig.py": (r"^__version__ = '", 1)},
     "webtak": {},       # build.js writes it into dist/

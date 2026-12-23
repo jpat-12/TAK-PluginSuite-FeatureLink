@@ -4,24 +4,24 @@
 <main class="main">
   <h1>FeatureLink</h1>
   <p class="muted">
-    On the device running ATAK, tap <strong>Open in ATAK</strong> to load a
-    config with its styling directly into the FeatureLink plugin — no QR scan
-    needed. On a desktop, use <strong>Open in TAKX</strong>: it downloads the config,
-    which you then open in the FeatureLink plugin with <strong>+ Add Layer &gt; Open
-    file…</strong>. WinTAK is in long-term support; <strong>Open in WinTAK</strong> is there
-    for computers that haven't moved to TAKX yet. On any other device, use
-    <strong>Download</strong> and import the file into the plugin manually, or scan its
-    <strong>QR</strong> with the plugin's QR import. <strong>Open in CloudTAK</strong> (when your admin has set it up)
-    opens CloudTAK and offers the config to its FeatureLink plugin. You're already signed
-    in to TAK Portal, so no separate login is needed on the device.
+    Add a config to this device. In ATAK, tap <strong>Open in ATAK</strong>. On a desktop, use
+    <strong>Open in TAKX</strong> or <strong>Open in WinTAK</strong>. On another device, scan the
+    <strong>QR</strong> with the plugin's QR import, or <strong>Download</strong> the file and
+    import it.
   </p>
+  <p id="siteLink" style="display: none;">
+    <a class="btn" id="siteHref" target="_blank" rel="noopener">Make or change configs</a>
+    <span class="muted">Opens the FeatureLink site. Your sign-in is the same.</span>
+  </p>
+
+  <a id="featurelinkUpdate" class="card" target="_blank" rel="noopener noreferrer" style="display: none; margin-bottom: 16px;"></a>
 
   <div class="card">
     <div id="configsMsg" class="msg"></div>
     <div id="configsLoading" class="muted">Loading...</div>
     <div id="configCards" class="fl-cards" style="display: none;"></div>
     <div id="configsEmpty" class="muted" style="display: none; margin-top: 16px;">
-      No configs are available yet — check back once your admin has added some.
+      No configs yet. Make your own on the FeatureLink site, or ask your admin to share one.
     </div>
   </div>
 </main>
@@ -40,8 +40,8 @@
 </div>
 
 <!-- Vendored QR library (C-38) and the shared hand-off helpers (T-607 / T-630). -->
-<script src="/featurelink-configs/configurator/vendor/qrcode-1.4.4.min.js"></script>
-<script src="/featurelink-configs/configurator/featurelink-links.js"></script>
+<script src="/featurelink/assets/qrcode-1.4.4.min.js"></script>
+<script src="/featurelink/assets/featurelink-links.js"></script>
 
 <style>
   .fl-cards {
@@ -79,12 +79,7 @@
     return 'featurelink://import?config=' + encodeURIComponent(JSON.stringify(config));
   }
 
-  // Capabilities: is a CloudTAK address configured (T-607)? Cards are rendered after this settles.
-  let caps = { cloudtakUrl: null };
-  const capsReady = fetch('/api/featurelink/configs/capabilities', { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => { if (d && d.ok) caps = d; })
-    .catch(() => {});
+  let cloudtakUrl = null;
 
   const qrOverlay = document.getElementById('qrModalOverlay');
   function closeQr() { qrOverlay.style.display = 'none'; }
@@ -134,9 +129,7 @@
     div.className = 'fl-card';
 
     div.appendChild(span('fl-card-name', c.name == null ? '' : String(c.name)));
-    const fields = Number(c.fieldCount) || 0;
-    const features = Number(c.featureCount) || 0;
-    div.appendChild(span('muted', fields + ' fields · ' + features.toLocaleString() + ' features'));
+    div.appendChild(span('muted', c.mine ? 'Made by you' : 'Shared with you'));
     div.appendChild(span('muted', 'Updated ' + (c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : '—')));
 
     const actions = document.createElement('div');
@@ -144,7 +137,7 @@
     div.appendChild(actions);
 
     if (!c.hasLiveLayer) {
-      actions.appendChild(span('muted', 'No display styling exported yet'));
+      actions.appendChild(span('muted', 'Not ready for devices yet. Open it on the FeatureLink site and save it there.'));
       return div;
     }
 
@@ -187,7 +180,7 @@
     actions.appendChild(qrBtn);
 
     let cloudtakLink = null;
-    if (caps.cloudtakUrl) {
+    if (cloudtakUrl) {
       cloudtakLink = document.createElement('a');
       cloudtakLink.className = 'btn openAtakBtn';
       cloudtakLink.href = '#';
@@ -202,14 +195,17 @@
 
     div.__prefetch = () =>
       fetch('/api/featurelink/configs/' + encodeURIComponent(c.id) + '/download', { credentials: 'same-origin' })
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
         .then((config) => {
           openLink.href = buildImportUri(config);
           openLink.textContent = 'Open in ATAK';
           openLink.removeAttribute('aria-disabled');
           qrBtn.disabled = false;
           qrBtn.addEventListener('click', () => showConfigQr(c.name == null ? 'Config' : String(c.name), config));
-          const ctHref = cloudtakLink && window.FeatureLinkLinks.cloudtakImportUrl(caps.cloudtakUrl, config);
+          const ctHref = cloudtakLink && window.FeatureLinkLinks.cloudtakImportUrl(cloudtakUrl, config);
           if (ctHref) {
             cloudtakLink.href = ctHref;
             cloudtakLink.removeAttribute('aria-disabled');
@@ -237,24 +233,54 @@
     pump();
   }
 
-  capsReady
-    .then(() => fetch('/api/featurelink/configs', { credentials: 'same-origin' }))
-    .then((r) => r.json())
+  function showSiteLink(url) {
+    if (!/^https:\/\//.test(url || '')) return;
+    document.getElementById('siteHref').href = url;
+    document.getElementById('siteLink').style.display = '';
+  }
+
+  fetch('/api/featurelink/configs', { credentials: 'same-origin' })
+    .then((r) => r.json().then((d) => {
+      if (!r.ok) throw new Error(d.error);
+      return d;
+    }))
     .then((d) => {
       loadingEl.style.display = 'none';
-      const configs = (d && d.configs) || [];
-      if (!configs.length) {
+      showSiteLink(d.siteUrl);
+      cloudtakUrl = d.cloudtakUrl;
+      if (!d.configs.length) {
         emptyEl.style.display = '';
         return;
       }
-      const cards = configs.map(renderCard);
+      const cards = d.configs.map(renderCard);
       cards.forEach((el) => cardsEl.appendChild(el));
       cardsEl.style.display = 'grid';
       prefetchAll(cards);
     })
-    .catch(() => {
+    .catch((err) => {
       loadingEl.style.display = 'none';
-      msgEl.textContent = 'Failed to load configs.';
+      msgEl.textContent = (err && err.message) || 'Failed to load configs.';
     });
+})();
+</script>
+<script>
+// Says when a newer FeatureLink is out (VERSIONING.md section 4). Reads the version list of the latest
+// release on GitHub, so a release that did not change this app says nothing here. The request holds nothing
+// about the user. Offline, nothing is shown.
+(function () {
+  const APP = 'takportal', VERSION = '2.12.14', REPO = 'jpat-12/TAK-PluginSuite-FeatureLink';
+  fetch('https://api.github.com/repos/' + REPO + '/releases/latest')
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((release) => {
+      const newest = [...release.matchAll(new RegExp('`' + APP + ' (\\d+\\.\\d+\\.\\d+)`', 'g'))]
+        .map((m) => m[1])
+        .reduce((a, b) => (b.localeCompare(a, 'en', { numeric: true }) > 0 ? b : a), VERSION);
+      if (newest === VERSION) return;
+      const link = document.getElementById('featurelinkUpdate');
+      link.textContent = 'FeatureLink ' + newest + ' is out for TAK Portal. You have ' + VERSION + '. Your admin can install it.';
+      link.href = 'https://github.com/' + REPO + '/releases/latest';
+      link.style.display = 'block';
+    })
+    .catch(() => {});
 })();
 </script>

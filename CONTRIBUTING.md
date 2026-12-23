@@ -10,7 +10,7 @@ place recording build prerequisites, branch conventions or review requirements.
 
 ## 1. The shape of the repository
 
-Eight components, four languages, one fork pair:
+Nine components, four languages, one fork pair:
 
 | Directory | Component | Toolchain |
 |---|---|---|
@@ -18,7 +18,8 @@ Eight components, four languages, one fork pair:
 | `WinTAK5.6/`, `WinTAK5.7/` | WinTAK plugin | C# / .NET Framework 4.8 / WPF |
 | `CloudTAK/` | CloudTAK plugin | TypeScript / Vue 3 / Vite |
 | `TAKX5.8/` | TAKX plugin | Java 17 / Gradle / Swing, NSIS for the Windows installer |
-| `TAKPortal/` | TAK Portal module | Node / Express / EJS |
+| `ConfigSite/` | FeatureLink config site (Authentik sign-in) | Node / Express, Docker |
+| `TAKPortal/` | TAK Portal's "add to my device" page | Node / Express / EJS |
 | `Infra-TAK/` | Display Configurator | Python / Flask |
 
 The two ATAK plugins build the same code from `ATAK-shared/`. Each `ATAK5.x/` folder holds only its
@@ -58,6 +59,9 @@ git clone <repo> && cd TAK-PluginSuite-FeatureLink
 # CloudTAK
 cd CloudTAK/plugin && npm ci && npm run verify && cd ../..
 
+# Config site
+cd ConfigSite && npm ci && npm run lint && npm test && cd ..
+
 # TAK Portal
 cd TAKPortal && npm ci && npm run lint && npm test && cd ..
 
@@ -93,6 +97,7 @@ Run the same gates CI runs. All four work with no SDK and no network:
 python .github/scripts/check_versions.py        # VERSIONING.md conformance
 python .github/scripts/check_icon_corpora.py    # the two icon corpora must stay identical
 cd CloudTAK/plugin && npm run verify            # vue-tsc + eslint + vitest
+cd ConfigSite && npm run lint && npm test
 cd TAKPortal && npm run lint && npm test
 ruff check Infra-TAK/
 cd TAKX5.8 && ./gradlew build                 # unit tests + jar + zip

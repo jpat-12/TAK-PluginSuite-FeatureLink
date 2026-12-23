@@ -245,10 +245,10 @@ divergence, and a divergence would break the frozen cross-platform iconset contr
 Prove the gate actually detects divergence:
 
 ```bash
-cp TAKPortal/assets/featurelink-configurator/icons/manifest.json /tmp/m.bak
-printf '\n' >> TAKPortal/assets/featurelink-configurator/icons/manifest.json
+cp ConfigSite/assets/configurator/icons/manifest.json /tmp/m.bak
+printf '\n' >> ConfigSite/assets/configurator/icons/manifest.json
 python .github/scripts/check_icon_corpora.py     # EXPECT exit 1, names manifest.json
-cp /tmp/m.bak TAKPortal/assets/featurelink-configurator/icons/manifest.json
+cp /tmp/m.bak ConfigSite/assets/configurator/icons/manifest.json
 python .github/scripts/check_icon_corpora.py     # EXPECT exit 0 again
 ```
 

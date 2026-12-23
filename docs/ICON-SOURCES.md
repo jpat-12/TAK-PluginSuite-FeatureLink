@@ -3,7 +3,7 @@
 The display configurator ships 11 icon sets, so a layer can use the same markers people already
 have in TAK. There are two identical copies:
 
-- `TAKPortal/assets/featurelink-configurator/icons/`
+- `ConfigSite/assets/configurator/icons/`
 - `Infra-TAK/featurelink_displayconfig_assets/icons/`
 
 **Source:** they are the default icon sets that come with the TAK apps, as stated by the repo owner

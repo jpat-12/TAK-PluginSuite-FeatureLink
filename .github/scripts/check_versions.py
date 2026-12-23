@@ -137,7 +137,7 @@ def first_group(pattern: str, text: str | None, flags: int = 0) -> str | None:
 # ---------------------------------------------------------------------------
 
 APPS = ("atak5.6", "atak5.7", "wintak5.6", "wintak5.7", "takx5.8",
-        "cloudtak", "takportal", "infratak", "webtak")
+        "cloudtak", "configsite", "takportal", "infratak", "webtak")
 
 
 def number(version: str) -> tuple[int, ...]:
@@ -227,6 +227,7 @@ def check_declarations(versions: dict[str, str]) -> None:
                  "run .github/scripts/set_version.py")
 
     for path, key, app in (("CloudTAK/plugin/package.json", "CloudTAK", "cloudtak"),
+                           ("ConfigSite/package.json", "Config site", "configsite"),
                            ("TAKPortal/package.json", "TAK Portal", "takportal")):
         suite = versions[app]
         raw = read(path)
@@ -244,7 +245,8 @@ def check_declarations(versions: dict[str, str]) -> None:
 
     # The version each update check compares with.
     for path, app in (("CloudTAK/plugin/lib/updateCheck.ts", "cloudtak"),
-                      ("TAKPortal/views/featurelink-configs.ejs", "takportal")):
+                      ("ConfigSite/public/home.js", "configsite"),
+                      ("TAKPortal/views/featurelink.ejs", "takportal")):
         declared = first_group(r"\bVERSION = '([^']+)'", read(path))
         if declared != versions[app]:
             fail(app, f"{path}: VERSION is {declared!r}, versions/ says {versions[app]!r}",

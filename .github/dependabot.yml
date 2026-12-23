@@ -56,6 +56,17 @@ updates:
         versions: [">=6.1.0"]
 
   - package-ecosystem: npm
+    directory: "/ConfigSite"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, configsite]
+    commit-message:
+      prefix: "deps(configsite)"
+
+  - package-ecosystem: npm
     directory: "/TAKPortal"
     target-branch: dev
     schedule:

@@ -1,5 +1,10 @@
 # Server-Side Test Plan — TAK Portal + Infra-TAK + the OAuth Relay (WP4)
 
+> Written for the older TAK Portal module. Its configurator, API and tests now live in `ConfigSite/`, at
+> `featurelink.<your domain>`: read "Administration → FeatureLink Configs" as that site's home page,
+> `/featurelink-configs/configurator` as `/configurator`, and "admin" as a member of
+> `FEATURELINK_ADMIN_GROUPS`. Any signed-in user can now save configs.
+
 Covers everything changed by work package WP4: `TAKPortal/**`, `Infra-TAK/**` and
 `docs/featurelink-oauth-relay.html`.
 
@@ -183,7 +188,7 @@ Against commit `a8f6f4a` the same steps deliver `code=TEST_AUTH_CODE_12345` to
 `https://attacker.invalid`. Automated equivalent:
 
 ```bash
-cd TAKPortal && node --test test/oauthRelay.test.js
+cd ConfigSite && node --test test/oauthRelay.test.js
 ```
 
 9 tests; 7 of them fail against `a8f6f4a`, including
@@ -388,7 +393,7 @@ re-validated; there is a 3-hop cap.
 ### 4.6 Automated equivalent
 
 ```bash
-cd TAKPortal && node --test test/ssrf.test.js
+cd ConfigSite && node --test test/ssrf.test.js
 ```
 18 tests covering the full matrix plus the timeout, the size cap, the redirect cap, the Bearer
 token (C-21) and the ArcGIS-200-with-error-body guard (C-22).
@@ -467,7 +472,7 @@ set must not change an already-linked uid.
 ### 5.5 Automated equivalent
 
 ```bash
-cd TAKPortal && node --test test/zipbomb.test.js
+cd ConfigSite && node --test test/zipbomb.test.js
 ```
 
 ---
@@ -583,7 +588,7 @@ was malformed and **the QR button was functionally broken for every dataset**, h
 ### 7.5 Automated equivalent
 
 ```bash
-cd TAKPortal && node --test test/configuratorXss.test.js
+cd ConfigSite && node --test test/configuratorXss.test.js
 ```
 
 ---
@@ -601,7 +606,7 @@ Both browser libraries are now served from the portal's own origin.
    not just a supply-chain one.
 3. Verify integrity if you wish:
    ```bash
-   sha256sum TAKPortal/assets/featurelink-configurator/vendor/*.js
+   sha256sum ConfigSite/assets/configurator/vendor/*.js
    ```
    must match the digests in that directory's `VENDOR.md`.
 
@@ -653,10 +658,10 @@ whether the name looks cut off mid-word.
 ### 9.4 Automated equivalent
 
 ```bash
-cd TAKPortal && node --test test/goldenVectors.test.js
+cd ConfigSite && node --test test/goldenVectors.test.js
 ```
 
-Shared fixture: **`TAKPortal/test/fixtures/auto-iconset-golden-vectors.json`** — also consumed by
+Shared fixture: **`ConfigSite/test/fixtures/auto-iconset-golden-vectors.json`** — also consumed by
 the ATAK, WinTAK and CloudTAK conformance suites. All four must agree byte for byte.
 
 ---
