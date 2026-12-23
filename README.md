@@ -37,7 +37,7 @@ The version in the file name must match your app's version, or the plugin won't 
 | Your app | What to do |
 |---|---|
 | ATAK 5.6 or 5.7 | Download the APK with `ATAK-5.6` or `ATAK-5.7` in its name, then follow [ATAK Plugin](#atak-plugin) |
-| WinTAK 5.6 | **Don't use the 2.6.9 `.wpk`:** a file is missing from it, so it probably won't load. Use a newer one if the Releases page has it, or [build it](WinTAK5.6/README.md#releasing-a-new-version). Import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is end of life, so use TAKX for new desktop set-ups |
+| WinTAK 5.6 | **Don't use the 2.6.9 `.wpk`:** a file is missing from it, so it probably won't load. Use a newer one if the Releases page has it, or [build it](WinTAK5.6/README.md#releasing-a-new-version). Import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is in long-term support: FeatureLink still gets updates there, but use TAKX 5.8 for new desktop set-ups |
 | TAKX 5.8 | No download on the Releases page yet. Build the installer from [`TAKX5.8/`](TAKX5.8/README.md) |
 | CloudTAK | Your server's administrator installs it: see [CloudTAK Plugin](#cloudtak-plugin) |
 
@@ -133,7 +133,7 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 |---|---|---|---|
 | 1 | **Sign into ArcGIS** | Sign into your ArcGIS Portal account in the plugin - every layer you own, public or private, shows up automatically on the **Layers** page. | Simplest option - no config building required. |
 | 2 | **QR Code Config** | Build a styled config in TAK Portal or an Infra-TAK module, then scan the QR from **Layers > + Add Layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
-| 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Needs an admin to set up the FeatureLayer config once - after that it's the same for every field user. WinTAK is end of life: TAKX is the recommended desktop client, and **Open in WinTAK (legacy)** is there for computers that haven't moved yet. |
+| 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Needs an admin to set up the FeatureLayer config once - after that it's the same for every field user. TAKX 5.8 is the recommended desktop client. **Open in WinTAK** is there for computers that still use it (WinTAK is in long-term support). |
 | 4 | **Map-Based Config** | Styling is read directly from a saved Web Map. | |
 | 5 | **Single FeatureLayer Import** | Styling is read directly from the feature layer, or the user is prompted for it. | Picture-marker (`esriPMS`) icons in the layer's renderer are auto-generated into a matching ATAK iconset **on-device, no server round-trip** — so custom marker icons render without any manual icon work, and match across platforms. *New; not yet field-tested. See [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md).* On **TAKX** the layer's symbols are drawn on the markers directly, no iconset needed. |
 

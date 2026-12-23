@@ -6,12 +6,12 @@
  *                                    offers the config to the FeatureLink plugin there.
  *   configQrPayload(config)          T-630 "Config QR": the exact text a config QR carries.
  *   DESKTOP_CLIENTS, shareDownloadUrl(id), shareFileName(name)
- *                                    T-53 "Open in TAKX" / "Open in WinTAK (legacy)".
+ *                                    T-53 "Open in TAKX" / "Open in WinTAK".
  *
  * Neither desktop client can be opened from a web link, so both buttons download the config as a
  * .featurelinkshare file and then say what happens next. TAKX opens the file by hand (Add Layer ->
  * Open file); the WinTAK 5.6 plugin watches the Downloads folder and asks before adding it. WinTAK
- * is end of life, so TAKX is listed first and WinTAK is marked legacy.
+ * is in long-term support, so TAKX is listed first.
  *
  * Contract with the CloudTAK plugin (CloudTAK/plugin/lib/portalHandoff.ts):
  *   <cloudtak base>/#featurelink-import=<base64url(UTF-8 JSON of the plugin-ready config)>
@@ -42,10 +42,10 @@
     },
     {
       id: 'wintak',
-      label: 'Open in WinTAK (legacy)',
+      label: 'Open in WinTAK',
       legacy: true,
-      title: 'WinTAK is end of life; use TAKX if you can. Downloads this config for the FeatureLink plugin in WinTAK 5.6',
-      nextStep: 'If FeatureLink is open in WinTAK 5.6 on this computer, it asks before adding the layer. WinTAK is end of life; use TAKX if you can.',
+      title: 'TAKX 5.8 is recommended for new set-ups; WinTAK is in long-term support. Downloads this config for the FeatureLink plugin in WinTAK 5.6',
+      nextStep: 'If FeatureLink is open in WinTAK 5.6 on this computer, it asks before adding the layer. TAKX 5.8 is recommended for new set-ups; WinTAK is in long-term support.',
     },
   ];
 

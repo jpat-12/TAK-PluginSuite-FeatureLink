@@ -55,9 +55,7 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   adding a uid discriminator to the filename **and** changing `sendLayerShare()`'s lookup in the
   same commit; under the narrowed scope that was judged too risky to half-apply. **Default
   taken:** leave as-is, documented in `docs/remediation/wp1-atak.md`.
-- **WP1 (ATAK) — C-37 resolution recommendation.** The API-24/26 calls were replaced with
-  plain-Java equivalents, but `build.gradle` was descoped so `minSdkVersion 21` still stands.
-  When resumed we recommend **raising `minSdk` to 26** rather than enabling
+- **WP1 (ATAK) — C-37. ANSWERED 2026-12-23:** `minSdkVersion` is now 26 (Android 8), instead of enabling
   `coreLibraryDesugaring`: ATAK 5.x already requires Android 8 so no real device is lost, and
   desugared library classes interact badly with the plugin classloader and the
   `-repackageclasses` ProGuard step.
@@ -125,10 +123,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   layer supplies no CoT type defaulted to `a-f-G` (friendly ground), i.e. an unclassified feature
   was presented to the operator as a friendly unit on a tactical display. **Default taken:** `a-u-G`
   (unknown). This visibly changes every existing unclassified layer — confirm before fielding.
-- **WP2 (CloudTAK) — plain-HTTP ArcGIS service URLs are now rejected outright.** `http://` is mixed
-  content inside CloudTAK and previously failed with an opaque "Failed to fetch". **Default taken:**
-  refuse with an explanatory message. Confirm no fielded deployment relies on a plain-HTTP ArcGIS
-  Enterprise on a trusted LAN.
+- **WP2 (CloudTAK) — plain-HTTP ArcGIS service URLs. ANSWERED 2026-12-23: allow them.** From an https
+  CloudTAK they go through CloudTAK 14's Plugin Proxy, which an admin must turn on and give the
+  server's address. The ArcGIS token is never sent over http, and position reports still need https.
 - **WP2 (CloudTAK) — minimum auto-refresh interval clamped to 30 s (max 24 h).** An imported config
   could previously install a 1-second refresh loop against the org's ArcGIS service — a
   self-inflicted DoS and a fast route to API-credit exhaustion. **Default taken:** clamp to
@@ -161,13 +158,7 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   indistinguishable in a sorted release list). **Default taken: `2.7.0`**, because the policy
   requires a MINOR bump to reset PATCH to 0. If you would rather the auto-symbology work be a
   patch on the 2.6 line, set `VERSION` to `2.6.25` instead — the CI gate follows the file.
-- **WP5 — `CODEOWNERS` owner handles are placeholders and the file is currently inert.**
-  `@featurelink-maintainers`, `@featurelink-security`, `@featurelink-atak`, `@featurelink-wintak`,
-  `@featurelink-cloudtak`, `@featurelink-server` and `@featurelink-contract-owners` do not exist.
-  **GitHub silently ignores an unresolvable code owner**, so the file enforces nothing until real
-  accounts or teams are substituted — and "require review from Code Owners" branch protection will
-  appear satisfied while reviewing nobody. **Default taken:** placeholders committed with a
-  prominent in-file warning, so the intent is recorded and substitution is a one-line edit.
+- **WP5 — `CODEOWNERS`. ANSWERED 2026-12-23:** every line now names `@jpat-12`.
 - **WP5 — `SECURITY.md` has no monitored security contact address.** The document currently routes
   reporters to GitHub private vulnerability reporting only. A public-safety project should publish
   a monitored address. **Default taken:** GitHub PVR as the primary channel, with the gap flagged
