@@ -216,7 +216,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 21
+        minSdkVersion 26
         targetSdkVersion 34
         // Derived, never hand-edited (VERSIONING.md §3). The literal 5 sat here across nine
         // releases, freezing Android's only upgrade discriminator so no fielded device ever

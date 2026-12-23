@@ -15,7 +15,8 @@
 // typed error is thrown, the token travels in a header and only to a host on the signed-in
 // portal's own deployment, and every request has a deadline.
 
-import { isTokenTrustedHost, redactUrl } from './arcgisUrl.ts';
+import { isPlainHttp, isTokenTrustedHost, redactUrl } from './arcgisUrl.ts';
+import { getCloudTakToken } from './cloudtakInternals.ts';
 import { invalidateAccessToken } from './arcgisAuth.ts';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
@@ -129,6 +130,52 @@ function combineSignals(timeoutMs: number, external: AbortSignal | undefined): A
     return AbortSignal.any([timeout, external]);
 }
 
+/** CloudTAK 14's server-side proxy. It only reaches origins the CloudTAK admin has listed. */
+const PLUGIN_PROXY_PATH = '/api/proxy';
+
+/** A browser refuses http:// from an https page, so those requests have to go through CloudTAK. */
+function needsPluginProxy(url: string): boolean {
+    return isPlainHttp(url) && globalThis.location?.protocol === 'https:';
+}
+
+/**
+ * Sends one request through CloudTAK's plugin proxy and rebuilds the upstream response, so the
+ * caller checks it exactly like a direct one. Failures of the proxy itself throw here, because they
+ * need a different fix (a CloudTAK setting) from an ArcGIS failure.
+ */
+async function fetchViaPluginProxy(
+    url: string, method: string, headers: Record<string, string>, body: BodyInit | undefined, signal: AbortSignal,
+): Promise<Response> {
+    const origin = new URL(url).origin;
+    if (body !== undefined && typeof body !== 'string') {
+        throw new ArcGISError('network', 'files cannot be sent to a plain http:// layer from CloudTAK', { url });
+    }
+    const session = getCloudTakToken();
+    if (!session) throw new ArcGISError('network', 'sign in to CloudTAK again to use an http:// layer', { url });
+
+    const res = await fetch(PLUGIN_PROXY_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
+        body: JSON.stringify({ url, method, headers, ...(body === undefined ? {} : { body }) }),
+        signal,
+    });
+    if (!res.ok) {
+        const reason = await res.json().then((j: { message?: string }) => j?.message, () => undefined);
+        if (res.status === 403 || res.status === 404) {
+            throw new ArcGISError('network',
+                `${origin} is plain http://, so it has to go through CloudTAK's plugin proxy. Ask your CloudTAK `
+                + `admin to turn on Plugin Proxy (CloudTAK 14) and add ${origin} to its allowed origins`
+                + (reason ? ` (CloudTAK said: ${reason})` : ''), { url, status: res.status });
+        }
+        throw new ArcGISError('network', reason ?? `CloudTAK's plugin proxy returned HTTP ${res.status}`, { url, status: res.status });
+    }
+    const upstream = await res.json() as { status: number; body: unknown; encoding?: string };
+    const text = typeof upstream.body === 'string' ? upstream.body : JSON.stringify(upstream.body);
+    // A Response may not carry a body on these statuses.
+    const empty = [204, 205, 304].includes(upstream.status);
+    return new Response(empty ? null : text, { status: upstream.status });
+}
+
 /**
  * Performs one ArcGIS request and returns its parsed JSON, throwing an `ArcGISError` for every
  * failure mode — transport, envelope, or malformed body. This is the ONLY place in the plugin
@@ -158,13 +205,12 @@ export async function arcgisJson<T>(baseUrl: string, opts: ArcGISRequestOptions 
 
     let res: Response;
     try {
-        res = await fetch(url, {
-            method,
-            headers,
-            ...(body === undefined ? {} : { body }),
-            signal: combineSignals(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, opts.signal),
-        });
+        const signal = combineSignals(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, opts.signal);
+        res = needsPluginProxy(url)
+            ? await fetchViaPluginProxy(url, method, headers, body, signal)
+            : await fetch(url, { method, headers, ...(body === undefined ? {} : { body }), signal });
     } catch (e) {
+        if (e instanceof ArcGISError) throw e;
         const msg = e instanceof Error ? e.message : String(e);
         throw new ArcGISError('network', msg, { url });
     }
