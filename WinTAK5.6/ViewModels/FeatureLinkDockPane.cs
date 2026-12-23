@@ -679,6 +679,7 @@ namespace FeatureLink.ViewModels
             StartShareFileWatcher();
             StartHandoffWatcher();   // T-617: TAK Portal "Open in WinTAK" downloads
             _communicationService.PreviewCotBroadcast += OnPreviewCotBroadcast;
+            _authService.SessionExpired += () => RunOnUi(RaiseAuthDependentPropertiesChanged);
 
             if (IsAuthenticated)
                 RunGuarded(OnRefreshLayersAsync(), "startup layer refresh");

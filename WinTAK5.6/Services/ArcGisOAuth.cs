@@ -3,12 +3,26 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using FeatureLink.Models;
+using Newtonsoft.Json.Linq;
 
 namespace FeatureLink.Services
 {
+    /// <summary>ArcGIS refused a token request and said why.</summary>
+    internal sealed class OAuthErrorException : InvalidOperationException
+    {
+        /// <summary>The refresh token is expired or revoked: only signing in again helps.</summary>
+        internal bool SessionExpired { get; }
+
+        internal OAuthErrorException(string message, bool sessionExpired) : base(message)
+        {
+            SessionExpired = sessionExpired;
+        }
+    }
+
     /// <summary>
     /// The stateless half of ArcGIS Online / Portal OAuth2 PKCE sign-in — PKCE derivation, the
     /// state nonce, authorize-URL construction and the two token-endpoint calls. Ported from the
@@ -168,33 +182,64 @@ namespace FeatureLink.Services
             {
                 string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
-                if (!response.IsSuccessStatusCode)
-                {
-                    // A 500 with an HTML body used to make the deserializer return null or throw a
-                    // JsonReaderException, surfacing as an opaque message with no status code.
-                    throw new InvalidOperationException(
-                        $"The ArcGIS token endpoint returned HTTP {(int)response.StatusCode} "
-                        + $"({response.ReasonPhrase}).");
-                }
-
-                OAuthTokens tokens;
-                try
-                {
-                    tokens = SafeJson.Deserialize<OAuthTokens>(json);
-                }
-                catch (Exception ex)
-                {
-                    throw new InvalidOperationException(
-                        "The ArcGIS token endpoint returned a response that was not JSON.", ex);
-                }
-
-                if (tokens == null) throw new InvalidOperationException("Token exchange returned no data");
-                if (!string.IsNullOrEmpty(tokens.Error))
-                    throw new InvalidOperationException(
-                        "OAuth error: " + (tokens.ErrorDescription ?? tokens.Error));
-                return tokens;
+                return ParseTokenResponse((int)response.StatusCode, response.ReasonPhrase, json);
             }
         }
+
+        /// <summary>
+        /// Reads a token-endpoint answer. ArcGIS reports a dead refresh token two ways: as an
+        /// object, <c>{"error":{"code":498,"message":"Invalid refresh_token"}}</c>, usually with
+        /// HTTP 200, and as the plain OAuth text <c>{"error":"invalid_grant"}</c>. The object form
+        /// used to fail to deserialize, so an expired session was reported as "not JSON" and
+        /// retried forever while the panel still said "Signed In".
+        /// </summary>
+        internal static OAuthTokens ParseTokenResponse(int status, string reason, string json)
+        {
+            JObject body = null;
+            Exception parseError = null;
+            try { body = SafeJson.ParseObject(json); }
+            catch (Exception ex) { parseError = ex; }
+
+            var error = body?["error"];
+            if (error != null && error.Type != JTokenType.Null)
+            {
+                var detail = error as JObject;
+                string code = detail == null ? null : Text(detail["code"]);
+                string kind = detail == null ? Text(error) : Text(detail["error"]);
+                string message = detail == null
+                    ? Text(body["error_description"]) ?? kind
+                    : Text(detail["message"]) ?? Text(detail["error_description"]) ?? kind;
+                throw new OAuthErrorException("OAuth error: " + (message ?? "no reason given"),
+                    IsDeadSession(code, kind, message));
+            }
+
+            if (status < 200 || status > 299)
+                // A 500 with an HTML body used to surface as an opaque message with no status code.
+                throw new InvalidOperationException(
+                    $"The ArcGIS token endpoint returned HTTP {status} ({reason}).");
+            if (body == null)
+                throw new InvalidOperationException(
+                    "The ArcGIS token endpoint returned a response that was not JSON.", parseError);
+
+            var tokens = SafeJson.Deserialize<OAuthTokens>(json);
+            if (tokens == null || string.IsNullOrEmpty(tokens.AccessToken))
+                throw new InvalidOperationException("The ArcGIS token endpoint returned no access token.");
+            return tokens;
+        }
+
+        private static string Text(JToken value)
+        {
+            string text = value is JValue ? value.ToString() : null;
+            return string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+
+        /// <summary>True only when ArcGIS says the refresh token itself is no good. Anything else
+        /// (a bad client id, a server fault) must not sign the user out.</summary>
+        private static bool IsDeadSession(string code, string kind, string message) =>
+            code == "498"
+            || string.Equals(kind, "invalid_grant", StringComparison.OrdinalIgnoreCase)
+            || (message != null && Regex.IsMatch(message, "(invalid|expired|revoked).{0,20}refresh[_ ]token",
+                RegexOptions.IgnoreCase));
 
         internal static string NormalizePortal(string url) =>
             string.IsNullOrWhiteSpace(url) ? ArcGisFeatureService.DefaultPortalUrl : url.Trim().TrimEnd('/');
