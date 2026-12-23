@@ -1,7 +1,8 @@
 // FeatureLink CloudTAK plugin — entry point.
 //
-// When installed, this file lands at: CloudTAK/api/web/plugins/featurelink/index.ts
-// CloudTAK discovers it at build time via: plugins/*/index.ts
+// When installed (../install.sh), this file lands at:
+//   CloudTAK 14: app/plugins-local/featurelink/index.ts, loaded through app/plugins/featurelink.ts
+//   older 13.x:  api/web/plugins/featurelink/index.ts, loaded through plugins/*/index.ts
 //
 // Lifecycle:
 //   install()  — once at startup; register routes here.
