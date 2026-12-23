@@ -500,6 +500,34 @@ public class ArcGISRestClient {
     }
 
     /**
+     * Deletes every row this device wrote to the layer, including ones left behind by a failed send.
+     * Returns how many were deleted. Throws with the reason if the layer refuses.
+     */
+    public int deletePliFeatures(String serviceUrl, String token, String uid) throws Exception {
+        if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("no device ID");
+        token = gate(serviceUrl, token);
+        String where = "uid = '" + uid.replace("'", "''") + "'";
+        String response = httpPost(ensureLayerIndex(serviceUrl) + "/deleteFeatures", "where=" + enc(where) + "&f=json"
+                + (token != null ? "&token=" + enc(token) : ""), null);
+        if (response == null) throw new java.io.IOException("no answer from ArcGIS");
+        JSONObject json = new JSONObject(response);
+        JSONObject error = json.optJSONObject("error");
+        if (error != null) throw new java.io.IOException(error.optString("message", "ArcGIS refused"));
+        JSONArray results = json.optJSONArray("deleteResults");
+        int deleted = 0;
+        for (int i = 0; results != null && i < results.length(); i++) {
+            JSONObject result = results.getJSONObject(i);
+            if (!result.optBoolean("success", false)) {
+                JSONObject err = result.optJSONObject("error");
+                throw new java.io.IOException(err != null ? err.optString("description", "ArcGIS refused")
+                        : "ArcGIS refused");
+            }
+            deleted++;
+        }
+        return deleted;
+    }
+
+    /**
      * Updates an existing PLI feature (by objectId, from a prior {@link #addPliFeature} call)
      * in place instead of adding a new row every send. Returns false if the server reports the
      * update didn't succeed (e.g. the feature no longer exists) — callers should treat that as

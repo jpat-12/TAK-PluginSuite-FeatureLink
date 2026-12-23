@@ -1147,6 +1147,26 @@ namespace FeatureLink.Services
             return ok;
         }
 
+        /// <summary>Deletes every row this device wrote to the layer, including ones left behind by a
+        /// failed send. Returns how many were deleted; throws with the reason if the layer refuses.</summary>
+        public async Task<int> DeletePliFeaturesAsync(string serviceUrl, string token, string uid,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (string.IsNullOrWhiteSpace(uid)) throw new ArgumentException("no device ID", nameof(uid));
+            var form = new Dictionary<string, string>
+            {
+                ["where"] = "uid = '" + uid.Replace("'", "''") + "'",
+                ["f"] = "json",
+            };
+            var json = await ArcGisHttp.PostFormJsonAsync(_http, EnsureLayerIndex(serviceUrl) + "/deleteFeatures",
+                form, token, cancellationToken).ConfigureAwait(false);
+            var results = json["deleteResults"] as JArray ?? new JArray();
+            foreach (var result in results.OfType<JObject>())
+                if (!((bool?)result["success"] ?? false))
+                    throw new ArcGisServiceException("ArcGIS refused the delete: " + DescribeEditError(result));
+            return results.Count;
+        }
+
         /// <summary>ArcGIS returns the only actionable diagnostic for a failed edit (schema
         /// mismatch, missing field, invalid geometry) inside <c>error.description</c>; it used to
         /// be discarded entirely.</summary>

@@ -3,12 +3,11 @@
 **Applies to:** the FeatureLink plugin suite — ATAK 5.6/5.7, WinTAK 5.6/5.7, CloudTAK,
 TAKX 5.8, TAK Portal, Infra-TAK.
 **Status of this document:** it describes the software **as it actually behaves today**,
-including behaviour that is a problem. §6 records a retention gap that is unresolved in
-code. Nothing here is aspirational.
+including behaviour that is a problem. Nothing here is aspirational.
 
 > **Read §2 and §6 before you enable PLI auto-send.** This software transmits a responder's
-> real-time position to a third-party commercial cloud service, and there is currently no
-> way to delete it from within any FeatureLink client.
+> real-time position to a third-party commercial cloud service, where it stays until someone
+> deletes it.
 
 Audit provenance: this document closes **C-35** (adjudicated CRITICAL, governance) and
 records the PLI-retention coverage gap from checklist Appendix F §5.
@@ -217,49 +216,38 @@ That is the design intent. Three things break it:
 
 ---
 
-## 6. ⚠️ Known gap: there is no way to delete PLI data from any FeatureLink client
+## 6. Keeping or deleting what you sent
 
-**This is an unresolved defect, stated plainly because a privacy notice that omitted it
-would be false.**
+ATAK, WinTAK, TAKX and CloudTAK have **Keep or Delete My Position** on the PLI tab. Both choices stop
+sending.
 
-Verified by inspection of every client
-(`grep -rniE "deletes=|deleteFeatures|purge|retention|ttl"` across the ATAK, WinTAK and
-CloudTAK sources returns **no PLI deletion path**):
+- **Keep** leaves your last position on the layer. Incident command may need to see it, or use it in the
+  after action review.
+- **Delete** removes every row with this device's ID from the current layer, including rows left behind by
+  a failed send. It can't be undone.
 
-- There is **no purge command**, in any client, at any privilege level.
-- There is **no TTL or expiry** applied to written features. The `stale_time` attribute is a
-  Cursor-on-Target *display* hint consumed by TAK clients — it does **not** cause ArcGIS to
-  delete or expire anything.
-- There is **no delete path** — no "stop sharing and remove my position", no end-of-incident
-  cleanup, no "forget me".
-- There is **no operator-visible control** over what has already been transmitted, and no way
-  to see it from within the plugin.
+What Delete does **not** do:
 
-**Consequence.** Once a responder's position has been written to a hosted feature layer, the
-only way to remove it is for an **ArcGIS administrator** to delete the feature (or the layer)
-using ArcGIS tooling outside FeatureLink. A responder cannot remove their own data. A team
-lead cannot clear an incident. If editor tracking is on, the accumulated history may not be
-removable at all without deleting the layer.
+- It works on the layer FeatureLink is set to now. Switch back to an older layer first to clear that one.
+- It removes this device's rows only. A team lead can't clear everyone else's from FeatureLink.
+- It doesn't remove items sent with "Send item to layer", or copies other people already downloaded.
+- If the layer has editor tracking or archiving on, ArcGIS may keep the old positions in its history.
+- The layer must allow deleting. Layers made by FeatureLink do. If yours doesn't, FeatureLink says that
+  your position was not deleted.
 
-For CAP and SAR this is a **records-retention and personal-safety exposure**, not merely a
-missing document.
+There is still no automatic expiry. The `stale_time` attribute is a display hint for TAK apps, and does not
+make ArcGIS delete anything.
 
-**Interim mitigations, until a purge capability ships:**
+**For an organisation:**
 
-1. Use a **dedicated PLI layer per incident**, and delete the layer when the incident closes.
-   Deleting the layer is currently the only reliable erasure mechanism.
+1. Use a **dedicated PLI layer per incident**. After the review, delete the layer to remove everything.
 2. **Do not enable editor tracking or archiving** on a PLI layer unless your organisation has
    consciously decided to retain responder movement history and has a written retention
    schedule for it.
 3. Assign an owner responsible for post-incident deletion, with a deadline, in the incident
-   action plan.
+   action plan. Decide with them who keeps positions for the review.
 4. Disable PLI auto-send when it is not operationally needed. It is off by default and
    requires deliberate configuration.
-
-**Planned remediation** (specified, not implemented — see
-`docs/remediation/wp5-crosscutting.md`): a `purgePliFeatures()` operation in the shared REST
-client on all three platforms, exposed as an explicit operator action, plus an
-end-of-session prompt and a documented ArcGIS-side retention configuration.
 
 ---
 
@@ -270,7 +258,7 @@ end-of-session prompt and a documented ArcGIS-side retention configuration.
 - Sign-in uses **OAuth 2.0 with PKCE**. FeatureLink never sees or stores the operator's
   ArcGIS password.
 - An operator can stop transmission at any time by disabling auto-send or signing out.
-  **Stopping transmission does not remove data already sent** (§6).
+  **Stopping transmission does not remove data already sent**; §6 says how to.
 - Configuration can arrive from a QR code, a deep link or a shared config file. Any config
   that sets a PLI endpoint changes **where a responder's position is sent** — treat an
   unexpected FeatureLink config exactly as you would treat an unexpected link, and never
@@ -285,8 +273,8 @@ Before an operational deployment:
 1. Decide **ArcGIS Online vs ArcGIS Enterprise** on the basis of whether responder location
    may reside on Esri-controlled infrastructure. Record the decision.
 2. Set and verify the PLI layer sharing level (§3.1). Verify with the logged-out check.
-3. Decide and record a **retention period**, and name the person responsible for deletion —
-   noting §6, that deletion is currently an ArcGIS-side administrator task.
+3. Decide and record a **retention period**, and name the person responsible for deletion:
+   each person can delete their own rows (§6), but clearing the whole layer is an ArcGIS task.
 4. Decide whether editor tracking / archiving is enabled, and record why.
 5. Tell responders, before they enable it, what is transmitted and to whom. §2.1 is written
    to be usable directly in a briefing.

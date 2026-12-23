@@ -661,6 +661,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             refreshHomeStatusCard();
         });
 
+        pliPageView.findViewById(R.id.pli_finish_btn).setOnClickListener(v -> askKeepOrDeletePosition());
     }
 
     // -------------------------------------------------------------------------
@@ -3084,6 +3085,57 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             pliScheduler.shutdownNow();
             pliScheduler = null;
         }
+    }
+
+    /** Stops sending, then keeps or deletes what this device already sent. Keeping is a real choice:
+     * incident command may need the last position, now or for the after action review. */
+    private void askKeepOrDeletePosition() {
+        Context ctx = getMapView().getContext();
+        if (pliLayerUrl == null || pliLayerUrl.isEmpty()) {
+            Toast.makeText(ctx, "No PLI layer is set up", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(ctx)
+                .setTitle("Keep or delete your position?")
+                .setMessage("Both stop sending your position.\n\nKeep: your last position stays on the "
+                        + "layer, so incident command can still see it or use it in the after action "
+                        + "review.\n\nDelete: every position this device sent to the current layer is removed. "
+                        + "This can't be undone.")
+                .setPositiveButton("Keep", (d, w) -> {
+                    pliAutoSendCheckbox.setChecked(false);
+                    Toast.makeText(ctx, "Sending stopped. Your last position stays on the layer.",
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Delete", (d, w) -> deleteMyPosition())
+                .setNeutralButton("Cancel", null)
+                .show();
+    }
+
+    private void deleteMyPosition() {
+        ScheduledExecutorService sending = pliScheduler;
+        pliAutoSendCheckbox.setChecked(false);
+        String url = pliLayerUrl;
+        PointMapItem self = getMapView().getSelfMarker();
+        submit(executor, () -> {
+            String message;
+            try {
+                // A send already on its way would put the row back after the delete.
+                if (sending != null && !sending.awaitTermination(60, TimeUnit.SECONDS)) {
+                    throw new java.io.IOException("the last send is still running, try again");
+                }
+                String token = authManager.getToken();
+                if (token == null) throw new java.io.IOException("sign in to ArcGIS first");
+                int deleted = restClient.deletePliFeatures(url, token, self == null ? null : self.getUID());
+                if (url.equals(pliLayerUrl)) prefs.edit().remove(PREF_PLI_OBJECT_ID).apply();
+                message = deleted == 0 ? "This device has no position on the layer."
+                        : "Your position was deleted from the layer.";
+            } catch (Exception e) {
+                Log.e(TAG, "deleting the PLI rows failed", e);
+                message = "Your position was NOT deleted: " + e.getMessage();
+            }
+            String text = message;
+            postToUi(() -> Toast.makeText(getMapView().getContext(), text, Toast.LENGTH_LONG).show());
+        });
     }
 
     private void sendPliUpdate() {

@@ -122,6 +122,28 @@ function deviceId(): string {
     }
 }
 
+function selfUid(): string {
+    return `cloudtak-self-${auth.getUsername() ?? 'unknown'}-${deviceId()}`;
+}
+
+/** Stops sending and deletes what this browser sent to the current layer. Returns how many rows. */
+export async function deleteMyPositions(): Promise<number> {
+    store.pliAutoSend = false;
+    stopPliScheduler();
+    // A send already on its way would put the row back after the delete.
+    while (pliRunning) await new Promise(resolve => setTimeout(resolve, 100));
+    pliRunning = true;
+    try {
+        const token = await auth.getToken();
+        if (!token) throw new Error('Sign in to ArcGIS first.');
+        const deleted = await rest.deletePliFeatures(store.pliLayerUrl, token, selfUid());
+        store.pliObjectId = -1;
+        return deleted;
+    } finally {
+        pliRunning = false;
+    }
+}
+
 export async function sendPliUpdate(): Promise<void> {
     if (pliRunning) return;
     pliRunning = true;
@@ -140,7 +162,7 @@ export async function sendPliUpdate(): Promise<void> {
 
         const now = Date.now();
         const input: PliFeatureInput = {
-            uid: `cloudtak-self-${auth.getUsername() ?? 'unknown'}-${deviceId()}`,
+            uid: selfUid(),
             cotType: 'a-f-G-U-C',
             callsign: self.callsign,
             iconPath: '',

@@ -896,6 +896,29 @@ public class ArcGISRestClient {
     }
 
     /**
+     * Deletes every row this device wrote to the layer, including ones left behind by a failed send.
+     * Returns how many were deleted. Throws with the reason if the layer refuses.
+     */
+    public int deletePliFeatures(String serviceUrl, String token, String uid) throws Exception {
+        if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("no device ID");
+        String where = "uid = '" + uid.replace("'", "''") + "'";
+        JSONObject json = parseChecked(httpPost(ensureLayerIndex(serviceUrl) + "/deleteFeatures",
+                "where=" + enc(where) + "&f=json", token));
+        JSONArray results = json.optJSONArray("deleteResults");
+        int deleted = 0;
+        for (int i = 0; results != null && i < results.length(); i++) {
+            JSONObject result = results.getJSONObject(i);
+            if (!result.optBoolean("success", false)) {
+                JSONObject err = result.optJSONObject("error");
+                throw new java.io.IOException(err != null ? err.optString("description", "ArcGIS refused")
+                        : "ArcGIS refused");
+            }
+            deleted++;
+        }
+        return deleted;
+    }
+
+    /**
      * Layer's actual ObjectID field name (usually "OBJECTID", but not guaranteed) — needed to
      * key an applyEdits "updates" entry correctly.
      *
