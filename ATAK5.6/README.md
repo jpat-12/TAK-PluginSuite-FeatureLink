@@ -25,7 +25,7 @@ An ATAK plugin that bridges ATAK and ArcGIS Feature Services, enabling operators
 | Android Min SDK | 21 (Android 5.0) |
 | Android Target SDK | 34 |
 | Java | 17 |
-| Gradle | 8.13.0 |
+| Gradle | 8.14.9 |
 
 ---
 
