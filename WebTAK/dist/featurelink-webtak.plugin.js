@@ -201,13 +201,13 @@ function canonicalizeLayerUrl(sourceUrl        )                 {
     try { u = new URL(raw); }
     catch { throw new Error(`Not a valid URL: ${raw}`); }
 
-    if (u.protocol.toLowerCase() !== 'https:') {
-        // http:// is mixed content inside CloudTAK and fails opaquely in the browser; refusing it
-        // here turns "Failed to fetch" in the console into a message the operator can act on.
-        throw new Error(`Only https:// service URLs are supported (got ${u.protocol.replace(/:$/, '')}://).`);
+    // http:// is allowed (owner decision, 2026-12-23). A browser blocks it as mixed content inside an
+    // https CloudTAK, so arcgisHttp.ts sends those requests through CloudTAK's own plugin proxy.
+    const scheme = u.protocol.toLowerCase().replace(/:$/, '');
+    if (scheme !== 'https' && scheme !== 'http') {
+        throw new Error(`Only http:// and https:// service URLs are supported (got ${scheme}://).`);
     }
 
-    const scheme = 'https';
     const host = u.host.toLowerCase();
     const path = u.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
 
@@ -248,6 +248,11 @@ function serviceRootOf(sourceUrl        )                {
 
 // ── Request-target trust ─────────────────────────────────────────────────────
 
+/** True for a plain-HTTP URL: nothing sent to or read from it is encrypted. */
+function isPlainHttp(url        )          {
+    try { return new URL(url).protocol === 'http:'; } catch { return false; }
+}
+
 function hostOf(url        )                {
     try { return new URL(url).host.toLowerCase(); } catch { return null; }
 }
@@ -277,6 +282,8 @@ function isTokenTrustedHost(targetUrl        , portalUrl        )          {
     const target = hostOf(targetUrl);
     const portal = hostOf(portalUrl) ?? 'www.arcgis.com';
     if (!target) return false;
+    // Never over plain HTTP, even to the portal's own host: the token would be readable in transit.
+    if (new URL(targetUrl).protocol !== 'https:') return false;
     return registrableSuffixMatch(target, portal);
 }
 
@@ -285,7 +292,7 @@ function redactUrl(url        )         {
     return url
         .replace(/([?&](?:token|code|refresh_token|access_token)=)[^&#]*/gi, '$1[REDACTED]');
 }
-return { canonicalizeLayerUrl, layerQueryUrl, serviceRootOf, isTokenTrustedHost, redactUrl };
+return { canonicalizeLayerUrl, layerQueryUrl, serviceRootOf, isPlainHttp, isTokenTrustedHost, redactUrl };
 })();
 
 // CloudTAK/plugin/lib/oauth.ts
@@ -541,7 +548,12 @@ async function signIn({ portalUrl, clientId } = {}) {
     if (!popup.closed) popup.close();
   }
 }
-return { getPortalUrl, currentUser, signOut, invalidateAccessToken, getToken, waitForRelay, signIn };
+
+/** CloudTAK relays plain http:// layers through its own server. WebTAK has no such relay. */
+function getCloudTakToken() {
+  throw new Error('WebTAK can only use layers with an https:// address.');
+}
+return { getPortalUrl, currentUser, signOut, invalidateAccessToken, getToken, waitForRelay, signIn, getCloudTakToken };
 })();
 
 // CloudTAK/plugin/lib/arcgisHttp.ts
@@ -563,7 +575,8 @@ const $lib_arcgisHttp = (() => {
 // typed error is thrown, the token travels in a header and only to a host on the signed-in
 // portal's own deployment, and every request has a deadline.
 
-const { isTokenTrustedHost, redactUrl } = $lib_arcgisUrl;
+const { isPlainHttp, isTokenTrustedHost, redactUrl } = $lib_arcgisUrl;
+const { getCloudTakToken } = $auth;
 const { invalidateAccessToken } = $auth;
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -654,6 +667,52 @@ function combineSignals(timeoutMs        , external                         )   
     return AbortSignal.any([timeout, external]);
 }
 
+/** CloudTAK 14's server-side proxy. It only reaches origins the CloudTAK admin has listed. */
+const PLUGIN_PROXY_PATH = '/api/proxy';
+
+/** A browser refuses http:// from an https page, so those requests have to go through CloudTAK. */
+function needsPluginProxy(url        )          {
+    return isPlainHttp(url) && globalThis.location?.protocol === 'https:';
+}
+
+/**
+ * Sends one request through CloudTAK's plugin proxy and rebuilds the upstream response, so the
+ * caller checks it exactly like a direct one. Failures of the proxy itself throw here, because they
+ * need a different fix (a CloudTAK setting) from an ArcGIS failure.
+ */
+async function fetchViaPluginProxy(
+    url        , method        , headers                        , body                      , signal             ,
+)                    {
+    const origin = new URL(url).origin;
+    if (body !== undefined && typeof body !== 'string') {
+        throw new ArcGISError('network', 'files cannot be sent to a plain http:// layer from CloudTAK', { url });
+    }
+    const session = getCloudTakToken();
+    if (!session) throw new ArcGISError('network', 'sign in to CloudTAK again to use an http:// layer', { url });
+
+    const res = await fetch(PLUGIN_PROXY_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session}` },
+        body: JSON.stringify({ url, method, headers, ...(body === undefined ? {} : { body }) }),
+        signal,
+    });
+    if (!res.ok) {
+        const reason = await res.json().then((j                      ) => j?.message, () => undefined);
+        if (res.status === 403 || res.status === 404) {
+            throw new ArcGISError('network',
+                `${origin} is plain http://, so it has to go through CloudTAK's plugin proxy. Ask your CloudTAK `
+                + `admin to turn on Plugin Proxy (CloudTAK 14) and add ${origin} to its allowed origins`
+                + (reason ? ` (CloudTAK said: ${reason})` : ''), { url, status: res.status });
+        }
+        throw new ArcGISError('network', reason ?? `CloudTAK's plugin proxy returned HTTP ${res.status}`, { url, status: res.status });
+    }
+    const upstream = await res.json()                                                        ;
+    const text = typeof upstream.body === 'string' ? upstream.body : JSON.stringify(upstream.body);
+    // A Response may not carry a body on these statuses.
+    const empty = [204, 205, 304].includes(upstream.status);
+    return new Response(empty ? null : text, { status: upstream.status });
+}
+
 /**
  * Performs one ArcGIS request and returns its parsed JSON, throwing an `ArcGISError` for every
  * failure mode — transport, envelope, or malformed body. This is the ONLY place in the plugin
@@ -683,13 +742,12 @@ async function arcgisJson   (baseUrl        , opts                       = {})  
 
     let res          ;
     try {
-        res = await fetch(url, {
-            method,
-            headers,
-            ...(body === undefined ? {} : { body }),
-            signal: combineSignals(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, opts.signal),
-        });
+        const signal = combineSignals(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, opts.signal);
+        res = needsPluginProxy(url)
+            ? await fetchViaPluginProxy(url, method, headers, body, signal)
+            : await fetch(url, { method, headers, ...(body === undefined ? {} : { body }), signal });
     } catch (e) {
+        if (e instanceof ArcGISError) throw e;
         const msg = e instanceof Error ? e.message : String(e);
         throw new ArcGISError('network', msg, { url });
     }
@@ -2519,6 +2577,7 @@ const $arcgis = (() => {
 // Reads one ArcGIS feature layer. Searching, creating layers and the request rules (token only to
 // the signed-in portal, errors inside a 200 answer, time-outs) are CloudTAK's.
 const { arcgisJson } = $lib_arcgisHttp;
+const { canonicalizeLayerUrl, isPlainHttp } = $lib_arcgisUrl;
 const { getPortalUrl } = $auth;
 const { MAX_FEATURES } = $config;
 
@@ -2531,6 +2590,16 @@ function editing(info) {
     remove: any || can.includes('delete'),
     move: info.allowGeometryUpdates !== false,
   };
+}
+
+/**
+ * The one form of a layer's address used everywhere here. Throws a readable error for anything else.
+ * CloudTAK also takes http://, which it reads through its own server; a browser blocks that in WebTAK.
+ */
+function layerAddress(address) {
+  const { url } = canonicalizeLayerUrl(address);
+  if (isPlainHttp(url)) throw new Error('WebTAK can only use layers with an https:// address.');
+  return url;
 }
 
 /** Downloads a layer's description and its features in WGS84, page by page, up to `max`. */
@@ -2579,7 +2648,7 @@ async function readLayer(url, { token = null, signal, max = MAX_FEATURES } = {})
     truncated: more || features.length > max,
   };
 }
-return { readLayer };
+return { layerAddress, readLayer };
 })();
 
 // src/edits.js
@@ -3173,11 +3242,10 @@ const $app = (() => {
 // layers on the map.
 const { ArcGISError, arcgisJson, describeError } = $lib_arcgisHttp;
 const { fetchItemRenderer, fetchServiceLayers } = $lib_arcgisRest;
-const { canonicalizeLayerUrl } = $lib_arcgisUrl;
 const { cotMappingOf, parseDisplayConfig } = $lib_displayConfig;
 const { readPackageContents } = $lib_packageContents;
 const { clampRecurrenceSeconds, freqToSeconds } = $lib_types;
-const { readLayer } = $arcgis;
+const { layerAddress, readLayer } = $arcgis;
 const { currentUser, getPortalUrl, getToken, signIn, signOut } = $auth;
 const { DEFAULT_REFRESH_SECONDS, STORAGE_KEY } = $config;
 const { addPoint, deleteFeature, placeColumns, takAttributes, updateFeature } = $edits;
@@ -3266,7 +3334,7 @@ class App {
   // ── the layer list ──
 
   makeLayer(raw) {
-    const { url } = canonicalizeLayerUrl(raw.url);
+    const url = layerAddress(raw.url);
     return {
       url,
       name: String(raw.name || 'Layer'),
@@ -3294,7 +3362,7 @@ class App {
 
   /** The map layers an address stands for: one, or every layer of a service. */
   async lookUp(address, itemId = '') {
-    canonicalizeLayerUrl(address); // throws a readable error
+    layerAddress(address); // throws a readable error
     const found = await fetchServiceLayers(address, await getToken());
     return found.map(({ url, name }) => ({ url, name, itemId }));
   }
@@ -3453,7 +3521,7 @@ class App {
     const config = parseDisplayConfig(text.trim());
     if (config) {
       if (!config.url) return { styleOnly: config };
-      const { url } = canonicalizeLayerUrl(config.url);
+      const url = layerAddress(config.url);
       const had = this.layerAt(url);
       const layer = await this.addLayer({
         url,
@@ -3468,7 +3536,7 @@ class App {
     }
     let other;
     try { other = JSON.parse(text); } catch { throw new Error('That is not a FeatureLink config.'); }
-    if (other?.type === 'pli_endpoint') return { positionLayer: canonicalizeLayerUrl(other.url).url };
+    if (other?.type === 'pli_endpoint') return { positionLayer: layerAddress(other.url) };
     if (other?.type === 'layer_config') {
       const layer = await this.addLayer({ url: other.url, name: other.name });
       return { message: `Added ${layer.name}.` };
@@ -3533,7 +3601,7 @@ const { describeError } = $lib_arcgisHttp;
 const { currentUser, getToken } = $auth;
 const { STORAGE_KEY } = $config;
 const { addPoint, takAttributes, updateFeature } = $edits;
-const { readLayer } = $arcgis;
+const { layerAddress, readLayer } = $arcgis;
 
 const EVERY_MS = 30000;
 const MAX_ERROR_M = 1000;
@@ -3574,8 +3642,8 @@ class PositionSharing {
   }
 
   async start(place = null) {
-    const url = this.app.settings.positionLayer;
-    if (!url) throw new Error('Choose a layer for positions first.');
+    if (!this.app.settings.positionLayer) throw new Error('Choose a layer for positions first.');
+    const url = layerAddress(this.app.settings.positionLayer);
     const token = await getToken();
     if (!token) throw new Error('Sign in to ArcGIS first.');
     const check = await validatePliEndpoint(url, token);

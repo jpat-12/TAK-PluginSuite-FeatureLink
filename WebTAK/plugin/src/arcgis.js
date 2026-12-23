@@ -1,6 +1,7 @@
 // Reads one ArcGIS feature layer. Searching, creating layers and the request rules (token only to
 // the signed-in portal, errors inside a 200 answer, time-outs) are CloudTAK's.
 import { arcgisJson } from '../../../CloudTAK/plugin/lib/arcgisHttp.ts';
+import { canonicalizeLayerUrl, isPlainHttp } from '../../../CloudTAK/plugin/lib/arcgisUrl.ts';
 import { getPortalUrl } from './auth.js';
 import { MAX_FEATURES } from './config.js';
 
@@ -13,6 +14,16 @@ function editing(info) {
     remove: any || can.includes('delete'),
     move: info.allowGeometryUpdates !== false,
   };
+}
+
+/**
+ * The one form of a layer's address used everywhere here. Throws a readable error for anything else.
+ * CloudTAK also takes http://, which it reads through its own server; a browser blocks that in WebTAK.
+ */
+export function layerAddress(address) {
+  const { url } = canonicalizeLayerUrl(address);
+  if (isPlainHttp(url)) throw new Error('WebTAK can only use layers with an https:// address.');
+  return url;
 }
 
 /** Downloads a layer's description and its features in WGS84, page by page, up to `max`. */

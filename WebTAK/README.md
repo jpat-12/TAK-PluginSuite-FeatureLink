@@ -60,6 +60,7 @@ whenever WebTAK reports a new centre or zoom.
   vaguer than 1 km is not sent.
 - Show icons from ATAK icon sets that did not come in a data package. Those features get the layer's own
   symbol or a coloured shape.
+- Use a layer with an `http://` address. CloudTAK can, through its own server.
 - Reshape lines and areas, or show more than 10,000 features of one layer.
 
 ## Sign-in and safety

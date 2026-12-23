@@ -2,11 +2,10 @@
 // layers on the map.
 import { ArcGISError, arcgisJson, describeError } from '../../../CloudTAK/plugin/lib/arcgisHttp.ts';
 import { fetchItemRenderer, fetchServiceLayers } from '../../../CloudTAK/plugin/lib/arcgisRest.ts';
-import { canonicalizeLayerUrl } from '../../../CloudTAK/plugin/lib/arcgisUrl.ts';
 import { cotMappingOf, parseDisplayConfig } from '../../../CloudTAK/plugin/lib/displayConfig.ts';
 import { readPackageContents } from '../../../CloudTAK/plugin/lib/packageContents.ts';
 import { clampRecurrenceSeconds, freqToSeconds } from '../../../CloudTAK/plugin/lib/types.ts';
-import { readLayer } from './arcgis.js';
+import { layerAddress, readLayer } from './arcgis.js';
 import { currentUser, getPortalUrl, getToken, signIn, signOut } from './auth.js';
 import { DEFAULT_REFRESH_SECONDS, STORAGE_KEY } from './config.js';
 import { addPoint, deleteFeature, placeColumns, takAttributes, updateFeature } from './edits.js';
@@ -95,7 +94,7 @@ export class App {
   // ── the layer list ──
 
   makeLayer(raw) {
-    const { url } = canonicalizeLayerUrl(raw.url);
+    const url = layerAddress(raw.url);
     return {
       url,
       name: String(raw.name || 'Layer'),
@@ -123,7 +122,7 @@ export class App {
 
   /** The map layers an address stands for: one, or every layer of a service. */
   async lookUp(address, itemId = '') {
-    canonicalizeLayerUrl(address); // throws a readable error
+    layerAddress(address); // throws a readable error
     const found = await fetchServiceLayers(address, await getToken());
     return found.map(({ url, name }) => ({ url, name, itemId }));
   }
@@ -282,7 +281,7 @@ export class App {
     const config = parseDisplayConfig(text.trim());
     if (config) {
       if (!config.url) return { styleOnly: config };
-      const { url } = canonicalizeLayerUrl(config.url);
+      const url = layerAddress(config.url);
       const had = this.layerAt(url);
       const layer = await this.addLayer({
         url,
@@ -297,7 +296,7 @@ export class App {
     }
     let other;
     try { other = JSON.parse(text); } catch { throw new Error('That is not a FeatureLink config.'); }
-    if (other?.type === 'pli_endpoint') return { positionLayer: canonicalizeLayerUrl(other.url).url };
+    if (other?.type === 'pli_endpoint') return { positionLayer: layerAddress(other.url) };
     if (other?.type === 'layer_config') {
       const layer = await this.addLayer({ url: other.url, name: other.name });
       return { message: `Added ${layer.name}.` };

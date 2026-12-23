@@ -8,7 +8,7 @@ import { describeError } from '../../../CloudTAK/plugin/lib/arcgisHttp.ts';
 import { currentUser, getToken } from './auth.js';
 import { STORAGE_KEY } from './config.js';
 import { addPoint, takAttributes, updateFeature } from './edits.js';
-import { readLayer } from './arcgis.js';
+import { layerAddress, readLayer } from './arcgis.js';
 
 const EVERY_MS = 30000;
 const MAX_ERROR_M = 1000;
@@ -49,8 +49,8 @@ export class PositionSharing {
   }
 
   async start(place = null) {
-    const url = this.app.settings.positionLayer;
-    if (!url) throw new Error('Choose a layer for positions first.');
+    if (!this.app.settings.positionLayer) throw new Error('Choose a layer for positions first.');
+    const url = layerAddress(this.app.settings.positionLayer);
     const token = await getToken();
     if (!token) throw new Error('Sign in to ArcGIS first.');
     const check = await validatePliEndpoint(url, token);

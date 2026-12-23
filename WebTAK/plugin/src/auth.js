@@ -104,3 +104,8 @@ export async function signIn({ portalUrl, clientId } = {}) {
     if (!popup.closed) popup.close();
   }
 }
+
+/** CloudTAK relays plain http:// layers through its own server. WebTAK has no such relay. */
+export function getCloudTakToken() {
+  throw new Error('WebTAK can only use layers with an https:// address.');
+}

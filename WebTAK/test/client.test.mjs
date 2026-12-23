@@ -239,9 +239,20 @@ test('configs: add, restyle, ask before moving positions, refuse the rest', asyn
   assert.deepEqual(await app.importText(JSON.stringify({ v: 1, type: 'pli_endpoint', url: LAYER })), { positionLayer: LAYER });
   assert.equal(app.settings.positionLayer, '');
   assert.ok((await app.importText('{"v":1,"layer":{},"sym":{"t":"s"}}')).styleOnly);
-  for (const bad of ['', '[]', '{"a":1}', '{"v":2,"url":"http://x/FeatureServer/0"}', `{"v":2,"url":"${LAYER}","__proto__":{"a":1}}`]) {
+  for (const bad of ['', '[]', '{"a":1}', '{"v":2,"url":"http://x.example.org/FeatureServer/0"}', '{"v":1,"type":"pli_endpoint","url":"http://x.example.org/FeatureServer/0"}', `{"v":2,"url":"${LAYER}","__proto__":{"a":1}}`]) {
     await assert.rejects(app.importText(bad), Error, bad);
   }
+});
+
+test('a plain http address is refused before anything is sent', async () => {
+  const server = fakeArcGIS();
+  const app = newApp();
+  const address = LAYER.replace('https:', 'http:');
+  await assert.rejects(app.lookUp(address), /https/);
+  await assert.rejects(app.addLayer({ url: address }), /https/);
+  app.set({ positionLayer: address });
+  await assert.rejects(new m.position.PositionSharing(app).start([1, 2]), /https/);
+  assert.equal(server.calls.length, 0);
 });
 
 test('an address without a number offers every layer of the service', async () => {

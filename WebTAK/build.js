@@ -21,8 +21,8 @@ const MODULES = [
   'src/overlay.js', 'src/app.js', 'src/position.js', 'src/styles.js', 'src/dom.js', 'src/card.js',
   'src/panel.js',
 ];
-// Two CloudTAK modules need CloudTAK itself, so WebTAK has its own version of what is used from them.
-const REPLACED = { arcgisAuth: 'auth', autoIconset: 'png' };
+// These CloudTAK modules need CloudTAK itself, so WebTAK has its own version of what is used from them.
+const REPLACED = { arcgisAuth: 'auth', autoIconset: 'png', cloudtakInternals: 'auth' };
 const OUT = path.join(__dirname, 'dist', 'featurelink-webtak.plugin.js');
 
 /** `src/config.js` -> `$config`, `…/lib/config.ts` -> `$lib_config`. */
