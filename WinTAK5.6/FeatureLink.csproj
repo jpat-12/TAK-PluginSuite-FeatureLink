@@ -278,11 +278,11 @@
     <!-- Single source of the SDK target string; it used to be a literal repeated in WpkName and
          in the Exec command line, so a release needed four separate edits to stay consistent. -->
     <TakSdkVersion>5.6.0.151</TakSdkVersion>
-    <!-- Read from the repo-root VERSION file rather than declared here. This was a tenth
+    <!-- Read from versions/wintak5.6 rather than declared here. This was a tenth
          version declaration that check_versions.py does not police, so the .wpk filename could
-         silently disagree with VERSION and every other component: the artifact an operator
+         silently disagree with the package: the artifact an operator
          installs would announce a version the build was not. Deriving it removes the class. -->
-    <WpkVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\VERSION').Trim())</WpkVersion>
+    <WpkVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\versions\wintak5.6').Trim())</WpkVersion>
     <WpkName>FeatureLink-$(WpkVersion)-$(TakSdkVersion)</WpkName>
     <WpkOut>$(OutputPath)$(WpkName).wpk</WpkOut>
     <!-- Prefer the py launcher: bare `python` may be the Windows Store stub, or Python 2. -->

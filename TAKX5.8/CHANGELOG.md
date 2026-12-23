@@ -1,6 +1,6 @@
 # FeatureLink for TAKX — changelog
 
-Versions follow the suite `VERSION` file (see [`../VERSIONING.md`](../VERSIONING.md)).
+Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md)).
 
 ## 2.12.14
 

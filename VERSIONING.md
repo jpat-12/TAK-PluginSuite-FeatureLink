@@ -19,40 +19,48 @@ declared version strings; §4.2 carries the defects. The headline defect it fixe
 
 ---
 
-## 1. One suite version
+## 1. One suite, with a patch number per app
 
-The suite has **one** version number, in SemVer 2.0.0 form `MAJOR.MINOR.PATCH`. Every
-component declares that same number. There is no per-component version line.
+All apps share `MAJOR.MINOR`, so FeatureLink 2.12 is one release for every version of TAK. `PATCH` belongs to
+one app: a bug fix raises only the apps it changes, and the others keep their number. Versions are SemVer
+2.0.0. An app is one program for one TAK version, so ATAK 5.6 and ATAK 5.7 are two apps.
 
-| Component | Where the suite version MUST appear |
+The source of truth is `versions/<app>`: one line with the version and nothing else.
+
+| App | Where else the version MUST appear |
 |---|---|
-| ATAK 5.6 | `ATAK5.6/app/build.gradle` → `ext.PLUGIN_VERSION` |
-| ATAK 5.7 | `ATAK5.7/app/build.gradle` → `ext.PLUGIN_VERSION` |
-| WinTAK 5.6 | `WinTAK5.6/MANIFEST.xml` → `<version>`, and `Properties/AssemblyInfo.cs` → `AssemblyVersion`/`AssemblyFileVersion` |
-| WinTAK 5.7 | `WinTAK5.7/MANIFEST.xml` → `<version>`, and `Properties/AssemblyInfo.cs` → `AssemblyVersion`/`AssemblyFileVersion` |
-| CloudTAK | `CloudTAK/plugin/package.json` → `version` |
-| TAK Portal | `TAKPortal/package.json` → `version` |
-| Infra-TAK | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
-| TAKX 5.8 | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` (`TAKX5.8/build.gradle` reads `VERSION` directly) |
-| WebTAK viewer | `WebTAK/dist/featurelink-webtak.plugin.js`, written by `WebTAK/build.js` from `VERSION`. A `WebTAK` test fails when it was not rebuilt |
+| `atak5.6`, `atak5.7` | `ATAK5.x/app/build.gradle` → `ext.PLUGIN_VERSION` |
+| `wintak5.6`, `wintak5.7` | `WinTAK5.x/MANIFEST.xml` → `<version>`, and the three versions in `Properties/AssemblyInfo.cs` |
+| `takx5.8` | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` |
+| `cloudtak` | `CloudTAK/plugin/package.json` → `version` |
+| `takportal` | `TAKPortal/package.json` → `version` |
+| `infratak` | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
+| `webtak` | `WebTAK/dist/featurelink-webtak.plugin.js`, written by `WebTAK/build.js` |
 
-The canonical source is `VERSION` at the repository root: a single line containing the
-suite version and nothing else. Every other declaration is checked against it.
+`set_version.py` updates every place in the table, then runs the check:
 
-To change it, run `python .github/scripts/set_version.py <new version>`. It updates every place in the
-table, then runs the check.
+```bash
+python .github/scripts/set_version.py wintak5.6 2.12.15    # a fix in one app
+python .github/scripts/set_version.py all 2.13.0           # new features: every app
+```
 
-**MUST:** every declaration equals the contents of `VERSION`.
-**MUST NOT:** any component carry an independent version line. `CloudTAK/plugin/package.json`
-was at `0.1.0` — unrelated to the suite's `2.x` — so nothing mapped a CloudTAK build to the
-ATAK/WinTAK release it was interop-compatible with, despite all three sharing the
-`CONFIG-FORMAT.md` contract. `AssemblyVersion("1.0.0.0")` against `MANIFEST.xml` `2.6.9`
-meant Windows file properties, crash telemetry and support triage all reported a version the
-package never advertised.
+**MUST:** every declaration equals its file in `versions/`.
+
+**MUST:** all apps have the same `MAJOR.MINOR`.
+
+**MUST:** an app that changed since the last release takes the number of the next release: the last release's
+number plus one patch. Example: 2.12.15 fixes only WinTAK 5.6. The next fix is in TAKX, so TAKX goes from
+2.12.14 to 2.12.16. So no release number is used twice, and an app's number names the release it last changed in.
+
+**MUST:** `atak5.7` is never lower than `atak5.6`. The two still share one `applicationId` (section 8), so
+Android would refuse the lower one when someone moves from ATAK 5.6 to 5.7. Raise both together.
+
+**Which versions work together** is decided by the share format, not by these numbers: see
+`_version` in `CONFIG-FORMAT.md`.
 
 ### 1.1 What increments what
 
-Because the suite's components interoperate through `CONFIG-FORMAT.md`, the version
+Because the apps interoperate through `CONFIG-FORMAT.md`, the version
 increment is chosen by **wire-format impact**, not by how much code changed:
 
 | Change | Increment | Example |
@@ -102,8 +110,8 @@ The same rule applies to the WinTAK pair, whose `MANIFEST.xml` files both declar
 codebases (C-17):
 
 ```
-WinTAK 5.6 →  <id>FeatureLink</id>          <version>{suite}</version>   <sdkVersion>5.6.0.151</sdkVersion>
-WinTAK 5.7 →  <id>FeatureLink.WinTAK57</id> <version>{suite}</version>   <sdkVersion>5.7.0.144</sdkVersion>
+WinTAK 5.6 →  <id>FeatureLink</id>          <version>{version}</version> <sdkVersion>5.6.0.151</sdkVersion>
+WinTAK 5.7 →  <id>FeatureLink.WinTAK57</id> <version>{version}</version> <sdkVersion>5.7.0.144</sdkVersion>
 ```
 
 **MUST:** the two WinTAK `MANIFEST.xml` files declare distinct `<id>` values. WinTAK's plugin
@@ -117,7 +125,7 @@ the same version is undefined behaviour.
 Android uses `versionCode` as the **sole** upgrade discriminator. It is an integer, it must
 increase on every release, and it must never be typed by a human.
 
-**MUST:** `versionCode` is computed from the suite version and the ATAK target ordinal:
+**MUST:** `versionCode` is computed from the app's version and the ATAK target ordinal:
 
 ```
 versionCode = MAJOR * 1_000_000
@@ -126,7 +134,7 @@ versionCode = MAJOR * 1_000_000
             + ATAK_TARGET_ORDINAL          # 6 for ATAK 5.6, 7 for ATAK 5.7
 ```
 
-Worked example — suite `2.7.0`:
+Worked example — version `2.7.0`:
 
 | Target | versionCode |
 |---|---|
@@ -137,7 +145,7 @@ Properties this gives you:
 
 - **Strictly monotonic by construction.** Any version increment raises `versionCode`, so the
   frozen-at-4 defect is structurally unreachable.
-- **Reversible.** Given a `versionCode` from a field device you can recover the exact suite
+- **Reversible.** Given a `versionCode` from a field device you can recover the exact
   version and ATAK target — which is what makes "which build is this?" answerable.
 - **Headroom.** The last two digits reserve 100 target ordinals; PATCH has 100 slots per
   MINOR; the ceiling is `MAJOR ≤ 2147`, comfortably inside Android's 2 100 000 000 limit.
@@ -152,71 +160,54 @@ Gradle script from `PLUGIN_VERSION` and `ATAK_VERSION`.
 
 `.github/scripts/check_versions.py`, run on every push and pull request, asserts:
 
-1. Every component declaration equals `VERSION`.
-2. `VERSION` is well-formed SemVer, and PATCH is `0` whenever MINOR changed relative to the
+1. Every declaration equals its file in `versions/`.
+2. Each of those is well-formed SemVer, and PATCH is `0` whenever MINOR changed relative to the
    merge base.
-3. Each ATAK tree's `versionCode` equals the formula applied to `VERSION` and its own
-   `ATAK_VERSION`.
+3. Each ATAK tree's `versionCode` is derived with the formula from its own version.
 4. The two ATAK trees declare **different** `namespace` / `applicationId` values.
 5. The two WinTAK trees declare **different** `MANIFEST.xml` `<id>` values.
 6. `MANIFEST.xml` `<version>` equals `AssemblyVersion` equals `AssemblyFileVersion` equals
-   `VERSION`, in both WinTAK trees.
-7. **Monotonicity:** for each ATAK target, the computed `versionCode` is **strictly greater**
-   than the `versionCode` of the same target at the merge base (on a PR) or at the previous
-   release tag (on `main`). This is the assertion whose absence let nine releases ship with a
+   the tree's file in `versions/`.
+7. All apps have the same `MAJOR.MINOR`, and each app changed since the last release has the number of the next
+   one.
+8. **Monotonicity:** no app's version is lower than at the merge base (on a PR) or at the previous
+   release tag (on `main`), so `versionCode` can't fall either. `atak5.7` is never below `atak5.6`. This is the assertion whose absence let nine releases ship with a
    frozen upgrade discriminator.
 
 The gate fails the build. It does not warn.
 
 ---
 
-## 4. Release tags and artifact names
+## 4. Releases and update messages
 
-One suite version, one tag, one release:
+One GitHub release carries every app, each at its own version:
 
 ```
-v{version}        e.g. v2.12.15 — carries every artifact as a separate asset
+v<number>        e.g. v2.12.15, where the number is the highest one in versions/
 ```
 
-There is no separate tag for ATAK, WinTAK, TAKX, CloudTAK, TAK Portal or WebTAK. CloudTAK, TAK Portal
-and WebTAK are installed from the repository, at the same tag.
+An app that did not change is in the release with the file it already had. The release notes list the version
+of each app, and mark the new ones. The apps read that list in the latest release, and show a message only
+when their own number went up. So a release MUST only be published when people can install it. Pre-releases are
+never announced.
 
-**MUST:** a release is cut by one `workflow_dispatch` of `.github/workflows/release.yml`,
-which derives the tag from the tracked `VERSION` file. The tag is never typed by a human,
-and never created by `git tag` on a workstation.
+**MUST:** a release is cut by one `workflow_dispatch` of `.github/workflows/release.yml`, which
+derives the tag from `versions/`. The tag is never typed by a human for the workflow, and never created by
+`git tag` on a workstation.
 
 **MUST:** the tag points at the exact commit the workflow ran on (`gh release edit --target
 "$GITHUB_SHA"`). Without it `gh` creates the tag on the default branch's HEAD, which is
-whatever `main` happens to be when the workflow runs — not necessarily the tree the
+whatever `main` happens to be when the workflow runs, not necessarily the tree the
 artifacts came from.
 
 **MUST NOT:** a published tag be deleted or re-pointed. A re-pointed tag invalidates every
-checksum and attestation already distributed against it. To correct a bad release, bump
-`VERSION` and cut another. The workflow refuses to overwrite an existing tag.
+checksum and attestation already distributed against it. To correct a bad release, raise the
+version and cut another. The workflow refuses to overwrite an existing tag.
 
-### 4.1 Why not one tag per target
+### 4.1 Tags per target were tried before
 
-An earlier revision of this policy namespaced tags per target — `v{version}-atak5.6`,
-`-atak5.7`, `-wintak5.6`, `-wintak5.7`, plus `-cloudtak`, `-takportal`, `-infratak` — on the
-reasoning that one tag cannot describe two artifacts. It was withdrawn, for three reasons:
-
-1. **It did not do what it claimed.** The `Collect release assets` step globs every `.apk`
-   and `.wpk` in the CI output and never filtered on the dispatched target. All four
-   per-target releases therefore carried **byte-identical asset sets**, differing only in
-   name. Four dispatches, four tags, four releases, one set of files.
-2. **The defect it was introduced to fix was a concurrency defect, not a naming one.** Two
-   *independent, byte-identical* workflows both ran `gh release create "v${version}"` and
-   would have raced for the tag. One workflow publishing one release cannot race with
-   itself.
-3. **Build identity is §2's job, and §2 does it properly.** Each target carries a distinct
-   `applicationId`, a `versionName` with SemVer build metadata (`2.7.0+atak5.6`), and a
-   distinct `archivesBaseName`. Those travel *inside the installed package*, where an
-   operator holding a device and an engineer reading a crash report can actually read them.
-   A tag name cannot be read off a fielded device.
-
-Three of the eight namespaces (`-cloudtak`, `-takportal`, `-infratak`) and the umbrella tag
-were unreachable in any case: `release.yml`'s `target` input only ever offered the four
-ATAK/WinTAK values.
+An earlier policy had one tag per target. It was withdrawn, because every one of those releases carried the
+same files.
 
 **Legacy tags.** Two release tags predate this policy and do not conform to it: `ATAK5.6-v2.6.22` and
 `2.6Release1`. They are left in place — see the MUST NOT above; deleting a published tag is the
@@ -231,7 +222,7 @@ is not a release.
 
 ## 5. Compatibility matrix
 
-Published in `README.md` and maintained with every release. It states, for each suite
+Published in `README.md` and maintained with every release. It states, for each
 version, which host versions it supports and which `CONFIG-FORMAT.md` schema versions it can
 read and write. Nothing previously stated which FeatureLink version supported which
 ATAK/WinTAK/CloudTAK version, or the EOL policy — `capabilities.md` gestured at this and was

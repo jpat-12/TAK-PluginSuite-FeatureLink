@@ -15,7 +15,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 mkdir -p "${2:-$root}"
 out="$(cd "${2:-$root}" && pwd)"
 tree="ATAK$target"
-version="$(git -C "$root" show HEAD:VERSION | tr -d '[:space:]')"
+version="$(git -C "$root" show "HEAD:versions/atak$target" | tr -d '[:space:]')"
 if [ -n "$(git -C "$root" status --porcelain -- "$tree" ATAK-shared)" ]; then
   echo "Commit your changes in $tree and ATAK-shared first. The zip is made from the last commit." >&2
   exit 1

@@ -117,6 +117,6 @@ test('WebTAK details list names and never values', () => {
   assert.doesNotMatch(text, /callsign/);
 });
 
-test('dist/ matches the source and VERSION', () => {
+test('dist/ matches the source and the version', () => {
   execFileSync(process.execPath, [fileURLToPath(new URL('../build.js', import.meta.url)), '--check']);
 });
