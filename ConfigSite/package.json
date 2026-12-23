@@ -1,0 +1,22 @@
+{
+  "name": "featurelink-config-site",
+  "version": "2.12.14",
+  "description": "FeatureLink's own config site: Authentik sign-in, per-user display configs, admin sharing.",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "lint": "node -e \"for (const d of ['.','src','routes','services','scripts','public']) for (const f of require('fs').readdirSync(d)) if (f.endsWith('.js')) require('child_process').execFileSync(process.execPath,['--check',d+'/'+f],{stdio:'inherit'})\""
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "multer": "^2.4.0",
+    "openid-client": "^6.9.1",
+    "unzipper": "^0.12.3"
+  },
+  "main": "server.js"
+}

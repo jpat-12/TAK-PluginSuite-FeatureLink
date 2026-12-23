@@ -1,10 +1,10 @@
 /**
- * Where other TAK clients live, so the portal can hand a saved config straight to them (T-607).
+ * Where other TAK clients live, so a saved config can be handed straight to them (T-607).
  *
- * TAK Portal has no way to know the CloudTAK address on its own. It is read from, in order:
- *   1. the FEATURELINK_CLOUDTAK_URL environment variable of the TAK Portal container;
- *   2. `cloudtakUrl` in data/featurelink-configs/client-links.json (inside the tak_portal_data
- *      volume, so it survives rebuilds and needs no docker-compose edit).
+ * The CloudTAK address is read from, in order:
+ *   1. the FEATURELINK_CLOUDTAK_URL environment variable;
+ *   2. `cloudtakUrl` in data/featurelink-configs/client-links.json, which is where installs that
+ *      moved over from the TAK Portal module may have it.
  * With neither set, the "Open in CloudTAK" buttons are simply not shown.
  *
  * Only an https origin (optionally with a path prefix) is accepted: the value ends up in an href

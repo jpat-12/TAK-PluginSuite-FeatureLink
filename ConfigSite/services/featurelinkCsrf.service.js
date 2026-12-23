@@ -1,29 +1,9 @@
 /**
- * CSRF protection for the FeatureLink routers (C-10).
+ * CSRF protection for every request that changes something (C-10). Two checks, both required:
  *
- * Audit background: `grep -r 'csrf\|SameSite' TAKPortal/` returned zero files. Every mutating
- * route — POST /datasets, POST /custom-icons, POST /from-arcgis, DELETE /datasets/:id,
- * DELETE /custom-icons/:name — is cookie-authenticated through the portal's Authentik session and
- * accepts simple/multipart/JSON bodies, so any external page a portal admin visited could silently
- * delete their configs and icon sets, or point an icon set at attacker-chosen images.
- *
- * This module is installed into a host TAK Portal whose session cookie and middleware stack we do
- * not own, so we cannot rely on the host's cookie flags or on a server-side session store being
- * available. The defence is therefore layered and self-contained:
- *
- *   1. **Origin/Referer assertion.** Every mutating verb must carry an `Origin` (or, failing that,
- *      a `Referer`) whose host matches the host the request was addressed to. A request with
- *      neither is refused: these routes are only ever called by this module's own pages, and the
- *      ATAK/WinTAK/CloudTAK plugins never call them (they download configs through the field-user
- *      browse API, which is read-only).
- *   2. **Double-submit token.** A CSPRNG token is issued in the `fl_csrf` cookie
- *      (`SameSite=Lax`, `Path=/`, `Secure` on TLS, deliberately NOT HttpOnly so the page's own
- *      script can echo it) and must be echoed in the `X-FeatureLink-CSRF` header. A cross-site
- *      page cannot read the cookie, so it cannot produce the header. Compared timing-safely.
- *
- * `SameSite=Lax` on our own cookie does not protect the *portal session* cookie — that one belongs
- * to the host. See docs/remediation/wp4-server.md and QUESTIONS-FOR-OWNER.md (WP4) for the
- * recommendation that the host portal set `SameSite=Lax; Secure; HttpOnly` on its session cookie.
+ *   1. Origin (or Referer) must be this site.
+ *   2. A random token from the fl_csrf cookie must come back in the X-FeatureLink-CSRF header. The
+ *      cookie is readable by the page's own script on purpose; another site can't read it.
  */
 
 const crypto = require("crypto");
@@ -45,7 +25,7 @@ function timingSafeEqual(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
-/** Appends a Set-Cookie without clobbering anything the host portal already queued. */
+/** Adds a Set-Cookie without replacing one that is already queued. */
 function appendSetCookie(res, value) {
   const existing = res.getHeader("Set-Cookie");
   if (!existing) res.setHeader("Set-Cookie", value);
@@ -74,8 +54,10 @@ function issueCsrfCookie(req, res, next) {
   next();
 }
 
-/** Host (incl. port) this request was addressed to, honouring a trusted proxy's forwarded host. */
+/** Host (incl. port) of this site: the configured address, or the one the request came in on. */
 function expectedHost(req) {
+  const configured = originHost(process.env.FEATURELINK_PUBLIC_URL);
+  if (configured) return configured;
   const fwd = req.headers["x-forwarded-host"];
   const host = (fwd ? String(fwd).split(",")[0] : req.headers.host) || "";
   return host.trim().toLowerCase();

@@ -1,0 +1,35 @@
+# FeatureLink's config site. install.sh writes .env, then starts this.
+services:
+  featurelink-site:
+    build: .
+    container_name: featurelink-site
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # This server only. Caddy is what faces the internet.
+      - "127.0.0.1:${HOST_PORT:-8095}:8095"
+    extra_hosts:
+      # Reach Authentik through this server's own Caddy. Many networks can't loop back to
+      # their own public address.
+      - "${AUTHENTIK_HOST:?run install.sh first}:${AUTHENTIK_ADDRESS:-host-gateway}"
+    volumes:
+      - featurelink_data:/app/data
+      # For a private certificate authority: install.sh --ca-file puts it here.
+      - ./ca:/app/ca:ro
+    networks:
+      # infra-TAK's shared network. TAK Portal reaches this site over it.
+      - infratak
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  infratak:
+    external: true
+
+volumes:
+  featurelink_data:
+    name: featurelink_data

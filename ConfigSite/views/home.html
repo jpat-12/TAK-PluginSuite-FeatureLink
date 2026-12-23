@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FeatureLink configs</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">FeatureLink</a>
+  <div class="who">
+    <span id="who-name"></span>
+    <span id="who-admin" class="tag" hidden>Admin</span>
+    <button class="btn quiet" id="sign-out" type="button">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <div class="intro">
+    <div>
+      <h1>Layer configs</h1>
+      <p>A config sets how one ArcGIS layer looks in TAK: symbols, labels, popups and refresh rate.</p>
+    </div>
+    <a class="btn primary" id="new-config" href="/configurator" hidden>New config</a>
+  </div>
+
+  <p id="status" class="status" role="status"></p>
+
+  <section>
+    <h2>My configs</h2>
+    <ul class="list" id="mine"></ul>
+  </section>
+  <section id="shared-section" hidden>
+    <h2>Shared with me</h2>
+    <ul class="list" id="shared"></ul>
+  </section>
+  <section id="others-section" hidden>
+    <h2>Other people's configs</h2>
+    <p class="hint">Only admins see this list.</p>
+    <ul class="list" id="others"></ul>
+  </section>
+</main>
+
+<dialog id="device-dialog" aria-labelledby="device-title">
+  <h2 id="device-title"></h2>
+  <p id="device-status" role="status"></p>
+  <div id="device-body" hidden>
+    <a class="btn primary wide" id="open-atak">Open in ATAK</a>
+    <p class="hint">Use this button on the Android device that has ATAK. From another screen, scan the code in the FeatureLink plugin.</p>
+    <div id="qr"></div>
+    <p class="hint" id="qr-note"></p>
+    <h3>Other apps</h3>
+    <div class="buttons" id="other-apps"></div>
+    <p class="hint" id="next-step" role="status"></p>
+  </div>
+  <div class="dialog-end"><button class="btn" type="button" data-close>Close</button></div>
+</dialog>
+
+<dialog id="share-dialog" aria-labelledby="share-title">
+  <form id="share-form">
+    <h2 id="share-title"></h2>
+    <fieldset>
+      <legend>Who can use this config?</legend>
+      <label class="choice"><input type="radio" name="who" value="private"><span>Only its owner<small>Admins can always see it.</small></span></label>
+      <label class="choice"><input type="radio" name="who" value="everyone"><span>Everyone who can sign in</span></label>
+      <label class="choice"><input type="radio" name="who" value="groups"><span>Certain Authentik groups</span></label>
+    </fieldset>
+    <div id="groups-box" hidden>
+      <ul class="chips" id="group-chips"></ul>
+      <label for="group-input">Group name</label>
+      <div class="inline">
+        <input id="group-input" list="group-options" autocomplete="off" maxlength="200">
+        <button class="btn" type="button" id="group-add">Add group</button>
+      </div>
+      <datalist id="group-options"></datalist>
+      <p class="hint">Type the name exactly as it is in Authentik. Capital letters count.</p>
+    </div>
+    <p class="error" id="share-error" role="alert"></p>
+    <div class="dialog-end">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit">Save sharing</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <h2 id="delete-title"></h2>
+  <p>This can't be undone. Devices that already loaded it keep their copy.</p>
+  <p class="error" id="delete-error" role="alert"></p>
+  <div class="dialog-end">
+    <button class="btn" type="button" data-close>Cancel</button>
+    <button class="btn danger" type="button" id="delete-confirm">Delete config</button>
+  </div>
+</dialog>
+
+<script src="/configurator/vendor/qrcode-1.4.4.min.js"></script>
+<script src="/configurator/featurelink-links.js"></script>
+<script src="/static/home.js"></script>
+</body>
+</html>

@@ -1,17 +1,7 @@
 /**
- * Custom icon set upload/browse for the Display Configurator's icon picker.
- * Open to any logged-in user (same tier as the dataset API) — mounted at
- * /api/featurelink/admin/custom-icons in server.js, no requirePermission
- * wrapper. Anyone can create a set; appending to, regenerating, or deleting an
- * existing one is restricted to its uploader or a true admin
- * (page.featurelink_configs), same ownership model as
- * featurelinkDatasetsAdmin.routes.js.
- *
- * C-03: appends (POST /) and ArcGIS regeneration (POST /from-arcgis) had no
- * ownership check at all, and the latter rmSync'd the colliding set's directory.
- * C-10: every mutating verb now carries CSRF protection.
- * C-11: the upload path is rate-limited and quota'd on top of the in-service
- * decompression budget.
+ * Custom icon sets for the Display Configurator. Anyone who may save configs can add a set; changing
+ * or deleting one is up to its uploader or an admin. Uploads are rate-limited and have a per-user
+ * quota on top of the decompression limits in the service (C-11).
  */
 
 const router = require("express").Router();
@@ -32,11 +22,7 @@ const rateLimits = require("../services/featurelinkRateLimit.service");
 
 router.use(noStore);
 
-/**
- * T-632: uploading, generating and deleting icon sets changes how layers display on every client,
- * so it needs display-edit rights (admins only by default; see featurelinkAccess.service.js).
- * Runs before multer so a refused upload never writes a byte to disk.
- */
+/** Runs before multer, so a refused upload never writes a byte to disk. */
 function requireDisplayEditor(req, res, next) {
   if (access.requireDisplayEditor(req, res)) next();
 }
@@ -286,7 +272,8 @@ router.get("/usage", rateLimits.rateLimit("icons-usage", 20, 60_000), (req, res)
   try {
     const sets = customIconsSvc.listCustomIconSets();
     const records = datasetsSvc.listDatasets().map((d) => datasetsSvc.loadDataset(d.id)).filter(Boolean);
-    const usage = customIconsSvc.computeIconsetUsage(records);
+    // Names of configs the caller can't see stay private.
+    const usage = customIconsSvc.computeIconsetUsage(records.filter((r) => access.canViewRecord(actor, r)));
     res.json({
       ok: true,
       iconsets: sets.map((s) => ({
@@ -339,7 +326,7 @@ router.delete("/:name", requireCsrf, requireDisplayEditor, (req, res) => {
         return res.status(409).json({
           ok: false,
           inUse: true,
-          usedBy,
+          usedBy: usedBy.filter((u) => access.canViewRecord(actor, datasetsSvc.loadDataset(u.id))),
           error: `"${entry.name}" is still used by ${usedBy.length} saved config(s).`,
         });
       }

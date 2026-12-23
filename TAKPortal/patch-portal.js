@@ -45,39 +45,28 @@ function insert({ id, style, where, anchor, body, all = false, optional = false,
   };
 }
 
-/** The permission-editor section used by an ordinary admin page in this TAK Portal version. */
-function adminSection(src) {
-  const m = /data_package:\s*\{[^}]*?section:\s*"([a-z_]+)"/.exec(src);
-  return m ? m[1] : "administration";
-}
+/** Links made before the config site existed (QR codes, bookmarks) still lead to the same config. */
+const OLD_PAGES = [
+  'app.get(["/featurelink-configs", "/featurelink-configs/configurator"], (req, res) => {',
+  '  const link = require("./services/featurelinkSite.service").settings();',
+  '  if (!link) return res.redirect("/featurelink");',
+  '  const load = /^[a-f0-9]{1,64}$/i.test(req.query.load || "") ? "/configurator?load=" + req.query.load : "/";',
+  "  res.redirect(link.siteUrl + load);",
+  "});",
+];
 
 const FILES = {
   "services/permissions.registry.js": [
-    insert({
-      id: "permission", style: js, where: "before",
-      anchor: /^[ \t]*plugin_manager:\s*\{[ \t]*$/,
-      needs: "the plugin_manager permission",
-      body: (src) => [
-        "featurelink_configs: {",
-        '  id: "page.featurelink_configs",',
-        '  label: "FeatureLink Configs",',
-        '  description: "Prep FeatureLink display configs for field devices to download.",',
-        `  section: "${adminSection(src)}",`,
-        "},",
-      ],
-    }),
     insert({
       // Goes first in the function so no later, broader /api rule can answer instead.
       id: "access-rules", style: js, where: "before",
       anchor: /^[ \t]*if \(p === "\/plugins" \|\| p\.startsWith\("\/plugins\/"\)\) return \[\];/,
       needs: "the /plugins access rule",
       body: [
-        "// Open to any signed-in user. Who may edit a config is decided per record in the routes.",
+        "// Open to any signed-in user. The FeatureLink site decides which configs they see.",
         'if (p === "/featurelink" || p.startsWith("/featurelink/")) return [];',
         'if (p.startsWith("/api/featurelink/configs")) return [];',
-        'if (p === "/featurelink-configs/configurator" || p.startsWith("/featurelink-configs/configurator/")) return [];',
-        'if (p.startsWith("/api/featurelink/admin/datasets") || p.startsWith("/api/featurelink/admin/custom-icons")) return [];',
-        'if (p === "/featurelink-configs" || p.startsWith("/featurelink-configs/")) return ["page.featurelink_configs"];',
+        'if (p === "/featurelink-configs" || p.startsWith("/featurelink-configs/")) return [];',
       ],
     }),
   ],
@@ -88,10 +77,9 @@ const FILES = {
       needs: "isAllowedNonAdminPath",
       body: [
         '  normalizedPath === "/featurelink" ||',
+        '  normalizedPath.startsWith("/featurelink/") ||',
         '  normalizedPath.startsWith("/api/featurelink/configs") ||',
-        '  normalizedPath.startsWith("/featurelink-configs/configurator") ||',
-        '  normalizedPath.startsWith("/api/featurelink/admin/datasets") ||',
-        '  normalizedPath.startsWith("/api/featurelink/admin/custom-icons") ||',
+        '  normalizedPath.startsWith("/featurelink-configs") ||',
       ],
     }),
   ],
@@ -101,10 +89,8 @@ const FILES = {
       anchor: /^app\.use\("\/api\/plugins",/,
       needs: "the /api/plugins mount",
       body: [
-        'app.use("/api/featurelink/admin/datasets", require("./routes/featurelinkDatasetsAdmin.routes"));',
-        'app.use("/api/featurelink/admin/custom-icons", require("./routes/featurelinkCustomIcons.routes"));',
-        'app.use("/featurelink-configs/configurator", require("./routes/featurelinkConfigurator.routes"));',
-        'app.use("/api/featurelink", require("./routes/featurelinkBrowse.routes"));',
+        'app.use("/api/featurelink", require("./routes/featurelinkDevices.routes"));',
+        'app.use("/featurelink/assets", require("./routes/featurelinkAssets.routes"));',
       ],
     }),
     insert({
@@ -112,45 +98,24 @@ const FILES = {
       anchor: /^app\.get\("\/plugin-manager",/,
       needs: "the /plugin-manager page",
       body: [
-        "// issueCsrfCookie: Delete on this page needs the token. Without it, Delete only worked after a",
-        "// visit to the configurator, which was the only page that set it.",
-        'app.get("/featurelink-configs", requirePermission("page.featurelink_configs"),',
-        '  require("./services/featurelinkCsrf.service").issueCsrfCookie,',
-        '  (req, res) => res.render("featurelink-configs"));',
         'app.get("/featurelink", (req, res) => res.render("featurelink"));',
+        ...OLD_PAGES,
       ],
     }),
     insert({
       // Browser tab titles. Only newer versions have this table, so it is optional.
       id: "titles", style: js, where: "before", optional: true,
       anchor: /^[ \t]*\["\/plugin-manager", "Plugin Manager"\],/,
-      body: ['["/featurelink-configs", "FeatureLink Configs"],', '["/featurelink", "FeatureLink"],'],
+      body: ['["/featurelink", "FeatureLink"],'],
     }),
   ],
   "views/partials/sidebar.ejs": [
-    insert({
-      id: "admin-link", style: ejs, where: "before",
-      anchor: /^[ \t]*<% if \(canSeeMouNav\) \{ %>[ \t]*$/,
-      needs: "the MOU Documents link",
-      body: [
-        '<% if (_perm("page.featurelink_configs")) { %>',
-        `  <a href="/featurelink-configs" class="<%= isActive('/featurelink-configs') ? 'active' : '' %>">FeatureLink Configs</a>`,
-        "<% } %>",
-      ],
-    }),
     insert({
       // 1.4 and later show this link in two places: one for admins, one for everyone else.
       id: "user-link", style: ejs, where: "after", all: true,
       anchor: /^[ \t]*<a href="\/plugins" .*$/,
       needs: "the ATAK Plugins link",
       body: [`<a href="/featurelink" class="<%= isActive('/featurelink') ? 'active' : '' %>">FeatureLink</a>`],
-    }),
-    insert({
-      // The section holding the admin link must open for someone with only this permission.
-      id: "admin-section", style: js, where: "after",
-      anchor: /^[ \t]*const canSee(?:Admin|Operations)Section =[ \t]*$/,
-      needs: "the sidebar's admin section",
-      body: ['  _perm("page.featurelink_configs") ||'],
     }),
   ],
 };

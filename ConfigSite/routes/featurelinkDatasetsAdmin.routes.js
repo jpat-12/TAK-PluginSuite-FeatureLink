@@ -1,24 +1,7 @@
 /**
- * FeatureLink Datasets — API backing the ported Display Configurator
- * (assets/featurelink-configurator/index.html). Mirrors
- * Infra-TAK/featurelink_displayconfig.py's Flask routes 1:1 (same paths,
- * same payload shapes).
- *
- * Open to any logged-in TAK Portal user (not gated by requirePermission in
- * server.js) for reading. Saving and deleting change layer display, so they require
- * display-edit rights (featurelinkAccess.service.js: admins only by default,
- * FEATURELINK_DISPLAY_EDITORS=owners restores "anyone may create"). On top of that,
- * reading, editing and deleting an existing record is restricted to whoever created it,
- * unless the requester holds page.featurelink_configs (true admins can manage anyone's).
- * The Administration hub page (/featurelink-configs, listing/QR/delete for
- * every saved config) stays permission-gated separately in server.js.
- *
- * C-03: read access used to be missing entirely on GET /:id and GET /:id/file —
- * any logged-in user could pull another tenant's full record (including
- * `state.cfg`, `source_url` and anything pasted into them) and stream their raw
- * uploaded dataset bytes, which for CAP/SAR use is PII and operational location
- * data. Every route in this file now resolves an actor through
- * featurelinkAccess.service.js and checks it.
+ * The API behind the Display Configurator and the home page: list, save, open, share and delete
+ * configs. Who may do what is decided in featurelinkAccess.service.js. A config the caller may not
+ * see answers 404, not 403, so ids can't be probed (C-03).
  */
 
 const router = require("express").Router();
@@ -29,6 +12,11 @@ const { toSafeApiError } = require("../services/apiErrorPayload.service");
 const access = require("../services/featurelinkAccess.service");
 const { requireCsrf } = require("../services/featurelinkCsrf.service");
 const { noStore } = require("../services/featurelinkHttp.service");
+const { rateLimit } = require("../services/featurelinkRateLimit.service");
+
+// A Web Map import saves one config per layer in quick succession, so the burst is generous.
+const saveLimit = rateLimit("config-save", 120, 60_000);
+const MAX_CONFIGS_PER_USER = 200;
 
 router.use(noStore);
 
@@ -36,17 +24,12 @@ function auditUserOf(req) {
   return req.authentikUser;
 }
 
-/**
- * GET /api/featurelink/admin/datasets
- * Non-admins see only their own records. Previously every logged-in user got the whole list
- * including each record's `created_by` and `source_url`.
- */
+/** GET /api/featurelink/admin/datasets: the caller's own configs, or everyone's for an admin. */
 router.get("/", (req, res) => {
   const actor = access.requireActor(req, res);
   if (!actor) return;
   try {
-    const all = datasetsSvc.listDatasets();
-    const visible = actor.isAdmin ? all : all.filter((d) => d.created_by && d.created_by === actor.username);
+    const visible = datasetsSvc.listDatasets().filter((d) => access.canAccessRecord(actor, d));
     res.json({
       ok: true,
       datasets: visible.map((d) => (actor.isAdmin ? d : { ...d, created_by: undefined })),
@@ -60,8 +43,7 @@ router.get("/", (req, res) => {
  * POST /api/featurelink/admin/datasets — body: { id?, name, source_type, source_url,
  *   file_name, state, exported_config?, file_content_b64? }
  */
-router.post("/", requireCsrf, (req, res) => {
-  // T-632: changing layer display is an admin action unless FEATURELINK_DISPLAY_EDITORS=owners.
+router.post("/", requireCsrf, saveLimit, (req, res) => {
   const actor = access.requireDisplayEditor(req, res);
   if (!actor) return;
   try {
@@ -84,6 +66,14 @@ router.post("/", requireCsrf, (req, res) => {
       }
       if (!access.canAccessRecord(actor, existing)) {
         return res.status(403).json({ ok: false, error: "Only the creator (or an admin) can edit this config." });
+      }
+      if (!access.canEditRecord(actor, existing)) {
+        return res.status(403).json({ ok: false, error: access.SHARED_LOCKED });
+      }
+    } else if (!actor.isAdmin) {
+      const owned = datasetsSvc.listDatasets().filter((d) => access.isOwner(actor, d)).length;
+      if (owned >= MAX_CONFIGS_PER_USER) {
+        return res.status(409).json({ ok: false, error: `You have ${owned} configs, which is the limit. Delete some first.` });
       }
     }
 
@@ -116,12 +106,14 @@ router.get("/:id", (req, res) => {
   try {
     const record = datasetsSvc.loadDataset(req.params.id);
     if (!record) return res.status(404).json({ ok: false, error: "not found" });
+    if (!access.canViewRecord(actor, record)) return res.status(404).json({ ok: false, error: "not found" });
+    // can_edit tells the configurator whether Save updates this config or makes the caller's own copy.
+    const canEdit = access.canEditRecord(actor, record);
     if (!access.canAccessRecord(actor, record)) {
-      // 404 rather than 403: a 403 confirms the id exists, turning this into an enumeration
-      // oracle over other tenants' config ids (which are shared as QR links).
-      return res.status(404).json({ ok: false, error: "not found" });
+      delete record.created_by;
+      delete record.sharing;
     }
-    res.json(record);
+    res.json({ ...record, can_edit: canEdit });
   } catch (err) {
     res.status(500).json({ ok: false, error: toSafeApiError(err) });
   }
@@ -135,6 +127,9 @@ router.delete("/:id", requireCsrf, (req, res) => {
     if (!record) return res.status(404).json({ ok: false, error: "not found" });
     if (!access.canAccessRecord(actor, record)) {
       return res.status(403).json({ ok: false, error: "Only the creator (or an admin) can delete this config." });
+    }
+    if (!access.canEditRecord(actor, record)) {
+      return res.status(403).json({ ok: false, error: access.SHARED_LOCKED });
     }
 
     datasetsSvc.deleteDataset(req.params.id);
@@ -151,6 +146,30 @@ router.delete("/:id", requireCsrf, (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ ok: false, error: toSafeApiError(err) });
+  }
+});
+
+/**
+ * PUT /api/featurelink/admin/datasets/:id/sharing, admins only. Body: { everyone, groups }.
+ * { everyone: false, groups: [] } stops sharing.
+ */
+router.put("/:id/sharing", requireCsrf, (req, res) => {
+  const actor = access.requireAdmin(req, res);
+  if (!actor) return;
+  try {
+    if (!datasetsSvc.loadDataset(req.params.id)) return res.status(404).json({ ok: false, error: "not found" });
+    const record = datasetsSvc.setSharing(req.params.id, req.body || {});
+    auditSvc.logEvent({
+      actor: auditUserOf(req),
+      request: { method: req.method, path: req.originalUrl || req.path, ip: req.ip },
+      action: "FEATURELINK_DATASET_SHARED",
+      targetType: "featurelink_dataset",
+      targetId: record.id,
+      details: record.sharing,
+    });
+    res.json({ ok: true, sharing: record.sharing });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: toSafeApiError(err) });
   }
 });
 

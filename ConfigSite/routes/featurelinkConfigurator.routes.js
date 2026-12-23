@@ -1,14 +1,8 @@
 /**
- * Serves the ported FeatureLink Display Configurator (assets/featurelink-configurator/).
+ * Serves the Display Configurator (assets/configurator/) and the pinned libraries both pages use.
+ * It issues the CSRF cookie the configurator's own requests echo back.
  *
- * NOTE (Appendix D §1.3): the previous comment here claimed this asset is the same file
- * Infra-TAK serves "except for its three hardcoded URL references". That is false — the two
- * copies diverge by roughly 2,000 lines (the Portal fork adds the staged wizard, Web Map bulk
- * import, the Icon Sets manager and auto-symbology). Treat them as two products; a fix to one
- * does NOT reach the other.
- *
- * C-10: this route issues the double-submit CSRF cookie the configurator's own fetch() calls
- * echo back in X-FeatureLink-CSRF.
+ * Infra-TAK/ has an older, separate copy of the configurator. A fix here does not reach it.
  */
 
 const express = require("express");
@@ -18,7 +12,7 @@ const router = express.Router();
 const { issueCsrfCookie } = require("../services/featurelinkCsrf.service");
 const { pageSecurityHeaders } = require("../services/featurelinkHttp.service");
 const { rateLimit } = require("../services/featurelinkRateLimit.service");
-const ASSETS_DIR = path.join(__dirname, "..", "assets", "featurelink-configurator");
+const ASSETS_DIR = path.join(__dirname, "..", "assets", "configurator");
 
 router.get(["/", ""], pageSecurityHeaders, issueCsrfCookie, (req, res) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
@@ -39,10 +33,7 @@ router.use(
   })
 );
 
-// The vendored browser libraries (qrcode, xlsx — see vendor/VENDOR.md). The configurator and the
-// admin hub page load them from /featurelink-configs/configurator/vendor/, but nothing served
-// that path, so every QR code threw "QRCode is not defined" and Excel import failed. Only the
-// pinned .js files are served; VENDOR.md and anything else in the folder stays private.
+// Only the pinned .js files are served; VENDOR.md and anything else in the folder is not.
 const VENDOR_FILES = new Set(["qrcode-1.4.4.min.js", "xlsx-0.20.3.full.min.js"]);
 // Generous per-user limit: a page load needs a handful of these, and the browser caches them.
 const assetLimit = rateLimit("configurator-assets", 300, 60_000);
@@ -59,7 +50,7 @@ router.get("/vendor/:file", assetLimit, (req, res) => {
 });
 
 // Shared hand-off helpers ("Open in CloudTAK" links, config QR payloads) used by the configurator
-// and both portal pages. Short cache: it changes with the module, unlike the pinned vendor files.
+// and the home page. Short cache: it changes with the module, unlike the pinned vendor files.
 router.get("/featurelink-links.js", assetLimit, (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "public, max-age=300");

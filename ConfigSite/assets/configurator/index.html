@@ -920,11 +920,12 @@
   <h1>FeatureLayer Display Configurator</h1>
   <span class="badge">FeatureLink</span>
   <span class="saved-badge" id="saved-name-badge" title="Currently editing this saved config"></span>
-  <span class="readonly-badge" id="readonly-badge" title="Only FeatureLink admins can save or delete display settings. You can still preview layers and download or open published configs.">View only</span>
+  <span class="readonly-badge" id="copy-badge" title="This config is shared by an admin, so you can't change it. Saving makes your own copy.">Saves as your copy</span>
+  <span class="readonly-badge" id="readonly-badge" title="Only FeatureLink admins can save or delete display settings. You can still preview layers and use the configs shared with you.">View only</span>
   <span class="spacer"></span>
   <button class="add-data-btn" type="button" onclick="openSourcePicker()">+ Add Data</button>
   <button class="add-data-btn" type="button" onclick="openIconsetManager()">&#127912; Icon Sets</button>
-  <a class="admin-link-btn" href="/featurelink-configs">&#128194; Saved Configs</a>
+  <a class="admin-link-btn" href="/">&#128194; My configs</a>
   <button class="save-btn" id="save-btn" disabled onclick="saveDataset()">
     &#128190; Save
   </button>
@@ -1064,7 +1065,7 @@
       <div style="flex:1">
         <h2>Icon Sets</h2>
         <div class="picker-sub">
-          Custom icon sets stored on TAK Portal — generated automatically from a layer's ArcGIS
+          Custom icon sets stored on this site — generated automatically from a layer's ArcGIS
           renderer, or uploaded by hand. Download one to install it on a device directly
           (ATAK: Settings &rsaquo; Import Content).
         </div>
@@ -1169,15 +1170,15 @@
      public CDNs with no Subresource Integrity inside an authenticated admin page. That is both a
      supply-chain hole and, for a DDIL/air-gapped TAK deployment, a functional break — Excel
      import and every QR code stopped working with no fallback. See vendor/VENDOR.md. -->
-<script src="/featurelink-configs/configurator/vendor/xlsx-0.20.3.full.min.js"></script>
+<script src="/configurator/vendor/xlsx-0.20.3.full.min.js"></script>
 <!-- QR code generation. Pinned to 1.4.4: qrcode@1.5.x removed the standalone
      browser bundle from build/qrcode.min.js (it's now an unbundled CommonJS
      shim requiring a bundler — throws "QRCode is not defined" when loaded
      directly via <script>). 1.4.4's build/ is a real self-contained UMD
      bundle; same toCanvas() API this page uses. -->
-<script src="/featurelink-configs/configurator/vendor/qrcode-1.4.4.min.js"></script>
-<!-- "Open in CloudTAK" link + config-QR helpers shared with the portal pages (T-607 / T-630). -->
-<script src="/featurelink-configs/configurator/featurelink-links.js"></script>
+<script src="/configurator/vendor/qrcode-1.4.4.min.js"></script>
+<!-- "Open in CloudTAK" link + config-QR helpers shared with the home page (T-607 / T-630). -->
+<script src="/configurator/featurelink-links.js"></script>
 
 <script>
 // ══════════════════════════════════════════
@@ -1213,7 +1214,7 @@ function flBind(el, selector, handler) {
 
 // "icons/..." path resolves differently in each case. Anchoring to an
 // absolute path sidesteps that entirely.
-const ICONS_BASE = '/featurelink-configs/configurator/icons/';
+const ICONS_BASE = '/configurator/icons/';
 const CUSTOM_ICONS_BASE = '/api/featurelink/admin/custom-icons/';
 
 // C-10: every state-changing call below must carry the double-submit CSRF token. The cookie is
@@ -1507,7 +1508,7 @@ function shapeSymbolFromEsriSms(symbol) {
  * symbology automatically instead of leaving the plain default marker. Two symbol families:
  *   - esriSMS (colored shapes) — the common case — built directly client-side, no extra
  *     request needed.
- *   - esriPMS (picture markers) — asks TAK Portal's from-arcgis endpoint to extract the
+ *   - esriPMS (picture markers) — asks the server's from-arcgis endpoint to extract the
  *     embedded images and register them as a deterministic cross-platform icon set (spec),
  *     only when the renderer actually has one.
  * A renderer can mix both per value; each entry is converted by whichever family its own
@@ -3207,7 +3208,7 @@ function downloadLinkQR() {
 //  Export
 // ══════════════════════════════════════════
 // Shared by the "Export Config JSON" download button and saveDataset() — the
-// TAK Portal backend stores this alongside the internal state so field users'
+// The server stores this alongside the internal state so field users'
 // downloads/Open in ATAK don't need any server-side re-derivation of it.
 function buildExportPayload() {
   return {
@@ -3456,8 +3457,9 @@ async function saveDataset() {
     state.savedDatasetId = saved.id;
     state.savedDatasetName = saved.name;
     updateSavedBadge();
+    document.getElementById('copy-badge').style.display = 'none';
     generateQR();
-    showToast('Saved! Find it under Saved Configs.');
+    showToast('Saved! It's in My configs.');
   } catch (e) {
     showToast(`✗ Save failed: ${e.message}`);
   } finally {
@@ -3471,10 +3473,14 @@ async function loadSavedDataset(id) {
     if (!resp.ok) throw new Error('saved dataset not found');
     const rec = await resp.json();
 
-    state.savedDatasetId = rec.id;
-    state.savedDatasetName = rec.name;
-    state.savedDatasetGroup = rec.group || '';
+    // Someone else's shared config opens as a starting point: with no id, Save makes the user's
+    // own copy instead of asking the server for a change it would refuse.
+    const isCopy = rec.can_edit === false;
+    state.savedDatasetId = isCopy ? null : rec.id;
+    state.savedDatasetName = isCopy ? `${rec.name} (my copy)` : rec.name;
+    state.savedDatasetGroup = isCopy ? '' : (rec.group || '');
     updateSavedBadge();
+    document.getElementById('copy-badge').style.display = isCopy ? 'inline-flex' : 'none';
     state.pendingConfig = { _internal: true, cfg: (rec.state || {}).cfg || {} };
 
     if (rec.source_type === 'url' && rec.source_url) {
@@ -3529,7 +3535,7 @@ function buildCotMappingCompact() {
  * the schema DisplayConfig.fromJson() parses directly (no Esri-renderer translation layer), so
  * unlike Mode 3's "Export Config JSON" it round-trips correctly for every symbology type,
  * including Rule-Based and Advanced-with-rules. Used for both the "URL + Config" QR payload and
- * (via saveDataset()) the exported_config TAK Portal serves for field-user Download/Open in ATAK.
+ * (via saveDataset()) the exported_config the site serves for field-user Download/Open in ATAK.
  */
 function buildUrlConfigExport() {
   const s = state.cfg.symbology;
@@ -3578,7 +3584,7 @@ function buildFreqCompact() {
 function buildQRPayload(mode) {
   if (mode === 'link') {
     if (!state.savedDatasetId) return buildQRPayload('compact');
-    return `${window.location.origin}/featurelink-configs/configurator?load=${encodeURIComponent(state.savedDatasetId)}`;
+    return `${window.location.origin}/configurator?load=${encodeURIComponent(state.savedDatasetId)}`;
   }
 
   if (mode === 'urlcfg') {
@@ -3905,7 +3911,7 @@ function scheduleQRRefresh() {
 // ══════════════════════════════════════════
 //  Icon Sets manager
 // ══════════════════════════════════════════
-// Lists every custom icon set on TAK Portal with what references it, and offers download
+// Lists every custom icon set on this site with what references it, and offers download
 // (repackaged as an ATAK-installable zip, spec §7) or delete. Usage comes from the server
 // (/usage) rather than being inferred here, since it has to scan every saved dataset's stored
 // config — and the same check re-runs server-side on delete, so the confirmation below is a
@@ -3993,12 +3999,12 @@ function renderIconsetManager(sets) {
 
 function downloadIconset(name) {
   // Plain navigation rather than fetch+blob so the browser handles the attachment download
-  // (and the session cookie rides along exactly like any other portal download link).
+  // (and the session cookie rides along exactly like any other download link).
   window.location.href = CUSTOM_ICONS_BASE + encodeURIComponent(name) + '/download';
 }
 
 async function deleteIconsetFromManager(name) {
-  if (!confirm(`Delete icon set "${name}"?\n\nThis removes its stored images from TAK Portal. `
+  if (!confirm(`Delete icon set "${name}"?\n\nThis removes its stored images from FeatureLink. `
       + `Devices that already installed it keep their copy.`)) return;
 
   const statusEl = document.getElementById('iconset-mgr-status');
@@ -4297,7 +4303,7 @@ async function pickerBulkImport(together) {
     showToast(`Imported ${ok}/${layers.length} selected layers — ${failed.length} failed (see console)`);
     console.warn('FeatureLink bulk import failures:\n' + failed.join('\n'));
   } else {
-    showToast(`Imported ${ok} layer${ok === 1 ? '' : 's'}${groupName ? ` into "${groupName}"` : ''}. Find them under Saved Configs.`);
+    showToast(`Imported ${ok} layer${ok === 1 ? '' : 's'}${groupName ? ` into "${groupName}"` : ''}. They're in My configs.`);
   }
 }
 
@@ -4306,7 +4312,7 @@ async function pickerBulkImport(together) {
 // ══════════════════════════════════════════
 // The server is the real guard (save/delete/icon changes return 403 for non-editors); this only
 // keeps the page from offering actions that will be refused. Until the answer arrives — or if an
-// older portal module has no capabilities endpoint — the page behaves as before.
+// if it never does — the page offers everything and the server has the last word.
 let flCaps = { canEditDisplay: true, cloudtakUrl: null };
 
 function flCanEditDisplay() { return flCaps.canEditDisplay !== false; }
@@ -4366,7 +4372,7 @@ function openInCloudtak() {
   const href = window.FeatureLinkLinks && flCaps.cloudtakUrl
     ? window.FeatureLinkLinks.cloudtakImportUrl(flCaps.cloudtakUrl, buildUrlConfigExport())
     : null;
-  if (!href) { showToast('No CloudTAK address is configured for this portal'); return; }
+  if (!href) { showToast('No CloudTAK address is set up on this site'); return; }
   window.open(href, '_blank', 'noopener');
 }
 
@@ -4375,7 +4381,7 @@ renderAllTabs();
 loadCapabilities();
 startIconsetWatch();
 
-// If opened as /featurelink-configs/configurator?load=<id> (from the hub page, a
+// If opened as /configurator?load=<id> (from the hub page, a
 // copied link, or a scanned "Saved Dataset Link" QR), load that dataset + its
 // saved config automatically. Otherwise, for a genuinely fresh session, walk the user
 // through the Add Data source picker instead of dropping them on a blank upload panel.
