@@ -3810,24 +3810,22 @@ return { addStyles };
 
 // src/update.js
 const $update = (() => {
-// Looks for a newer WebTAK release on GitHub. Each FeatureLink app has its own release tags, such as
-// `webtak-v2.12.14`. The request holds nothing about the user. CloudTAK's twin is updateCheck.ts.
+// Looks for a newer WebTAK version in the latest FeatureLink release on GitHub. One release holds every
+// app, and its notes name each app's own version, such as `webtak 2.12.14`. The request holds nothing
+// about the user. CloudTAK's twin is updateCheck.ts.
 const REPO = 'jpat-12/TAK-PluginSuite-FeatureLink';
 
-/** The highest released version in GitHub's answer, or null if none is newer than `have`. */
-function newestVersion(tags, have) {
-  let best = have;
-  for (const [, found] of tags.matchAll(/"refs\/tags\/webtak-v(\d+\.\d+\.\d+)"/g)) {
-    if (found.localeCompare(best, 'en', { numeric: true }) > 0) best = found;
-  }
-  return best === have ? null : best;
+/** WebTAK's version in GitHub's answer, or null if it is not newer than `have`. */
+function newerVersion(release, have) {
+  const found = release.match(/`webtak (\d+\.\d+\.\d+)`/)?.[1];
+  return found && found.localeCompare(have, 'en', { numeric: true }) > 0 ? found : null;
 }
 
 async function ask(installed) {
   try {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/git/matching-refs/tags/webtak-v`, { signal: AbortSignal.timeout(15000) });
-    const newer = response.ok ? newestVersion(await response.text(), installed) : null;
-    return newer && { newer, installed, url: `https://github.com/${REPO}/releases/tag/webtak-v${newer}` };
+    const response = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: AbortSignal.timeout(15000) });
+    const newer = response.ok ? newerVersion(await response.text(), installed) : null;
+    return newer && { newer, installed, url: `https://github.com/${REPO}/releases/latest` };
   } catch {
     return null;
   }
@@ -3839,7 +3837,7 @@ function checkForUpdate(installed) {
   answer ??= ask(installed);
   return answer;
 }
-return { newestVersion, checkForUpdate };
+return { newerVersion, checkForUpdate };
 })();
 
 // src/dom.js

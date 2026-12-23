@@ -90,8 +90,8 @@ single columns the name and remarks were read from are written.
 finds TAK items to send by asking the TAK Server the operator is signed in to for what it heard in
 the last hours (24 at most). Its position comes from the browser or from a place the operator picks,
 goes out every 30 seconds until they stop it or close the tab, and is not sent when the browser knows
-it only to more than 1 km. When its panel opens, it asks GitHub (`api.github.com`) for the newest WebTAK
-release. That request holds nothing about the operator, but GitHub sees the internet address it came from.
+it only to more than 1 km. When its panel opens, it asks GitHub (`api.github.com`) for the latest
+FeatureLink release. That request holds nothing about the operator, but GitHub sees the internet address it came from.
 
 ### 2.3 What is *not* transmitted
 

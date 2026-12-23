@@ -245,10 +245,12 @@ test('configs: add, restyle, ask before moving positions, refuse the rest', asyn
 });
 
 test('says when a newer WebTAK release is out, and nothing otherwise', async () => {
-  const { newestVersion, checkForUpdate } = m.update;
-  const tags = (...names) => JSON.stringify(names.map((name) => ({ ref: `refs/tags/${name}` })));
-  assert.equal(newestVersion(tags('webtak-v2.9.0', 'webtak-v2.12.15', 'webtak-v2.12.9'), '2.12.14'), '2.12.15');
-  assert.equal(newestVersion(tags('webtak-v2.12.14', 'cloudtak-v9.0.0', 'webtak-v3.0.0-beta'), '2.12.14'), null);
+  const { newerVersion, checkForUpdate } = m.update;
+  const release = (...apps) => JSON.stringify({ tag_name: 'v9.0.0', body: apps.map((app) => `- \`${app}\``).join('\n') });
+  assert.equal(newerVersion(release('cloudtak 9.0.0', 'webtak 2.12.15'), '2.12.9'), '2.12.15');
+  for (const same of [release('webtak 2.12.14', 'cloudtak 9.0.0'), release('webtak 2.9.0'), release('cloudtak 9.0.0')]) {
+    assert.equal(newerVersion(same, '2.12.14'), null);
+  }
   globalThis.fetch = async () => { throw new TypeError('offline'); };
   assert.equal(await checkForUpdate('2.12.14'), null);
 });
