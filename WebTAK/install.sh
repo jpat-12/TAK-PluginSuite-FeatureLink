@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adds the FeatureLink viewer to WebTAK on a TAK Server, or takes it out again.
+# Adds FeatureLink to WebTAK on a TAK Server, or takes it out again.
 #
 #   sudo ./install.sh             add or update
 #   sudo ./install.sh --remove    take out

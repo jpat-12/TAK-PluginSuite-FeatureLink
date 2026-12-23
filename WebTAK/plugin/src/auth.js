@@ -1,38 +1,68 @@
 // ArcGIS sign-in (OAuth 2 with PKCE) through the same relay page as the CloudTAK plugin.
 //
-// This does not use or need a TAK certificate, so WebTAK's inability to present one does not
-// matter here. The token is kept in this variable only: closing or reloading the tab signs out.
-import { OAUTH_CLIENT_ID, OAUTH_RELAY_URL, PORTAL_URL } from './config.js';
+// This does not use or need a TAK certificate. Both tokens are kept in this variable only: closing or
+// reloading the tab signs out, so nothing is left behind on a shared computer.
+import { ARCGIS_OAUTH_CLIENT_ID, ARCGIS_OAUTH_RELAY_URL, DEFAULT_PORTAL_URL } from '../../../CloudTAK/plugin/lib/config.ts';
+import { assertAllowedPortal, buildAuthUrl, exchangeCode, generatePkce, refreshAccessToken } from '../../../CloudTAK/plugin/lib/oauth.ts';
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
+const EARLY_MS = 60 * 1000;
 let session = null;
+let refreshing = null;
 
-function base64Url(bytes) {
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export async function pkcePair() {
-  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  return { verifier, challenge: base64Url(new Uint8Array(digest)) };
-}
-
-export function currentToken() {
-  if (session && session.expiresAt <= Date.now()) session = null;
-  return session?.token ?? null;
+export function getPortalUrl() {
+  return session?.portalUrl ?? DEFAULT_PORTAL_URL;
 }
 
 export function currentUser() {
-  return currentToken() ? session.username : null;
+  return session?.username ?? null;
 }
 
 export function signOut() {
   session = null;
 }
 
+/** ArcGIS refused the token: the next getToken() asks for a new one. */
+export function invalidateAccessToken() {
+  if (session) session.expiresAt = 0;
+}
+
+function keep(tokens, base) {
+  return {
+    ...base,
+    token: tokens.accessToken,
+    refreshToken: tokens.refreshToken ?? base.refreshToken ?? null,
+    username: tokens.username ?? base.username ?? 'ArcGIS user',
+    expiresAt: Date.now() + tokens.expiresInSeconds * 1000,
+  };
+}
+
+async function refresh(old) {
+  try {
+    const tokens = await refreshAccessToken(old.portalUrl, old.clientId, old.refreshToken);
+    if (session === old) session = keep(tokens, old);
+  } catch (error) {
+    console.warn('[FeatureLink] the ArcGIS sign-in could not be renewed:', error);
+    if (session === old && session.expiresAt <= Date.now()) session = null;
+  }
+}
+
+/** The current token, renewed when it is about to run out. Null when signed out. */
+export async function getToken() {
+  if (session && session.expiresAt - EARLY_MS <= Date.now()) {
+    if (session.refreshToken) {
+      refreshing ??= refresh(session).finally(() => { refreshing = null; });
+      await refreshing;
+    } else if (session.expiresAt <= Date.now()) {
+      session = null;
+    }
+  }
+  return session?.token ?? null;
+}
+
 /** Resolves with the relay's message for `state`; ignores any other origin, window or sign-in. */
 export function waitForRelay(popup, state, win = window) {
-  const relayOrigin = new URL(OAUTH_RELAY_URL).origin;
+  const relayOrigin = new URL(ARCGIS_OAUTH_RELAY_URL).origin;
   return new Promise((resolve, reject) => {
     const finish = (action, value) => {
       win.removeEventListener('message', onMessage);
@@ -57,42 +87,19 @@ export function waitForRelay(popup, state, win = window) {
 }
 
 /** Must be called from a click, or the browser blocks the sign-in window. */
-export async function signIn() {
+export async function signIn({ portalUrl, clientId } = {}) {
+  const portal = assertAllowedPortal(portalUrl || DEFAULT_PORTAL_URL);
+  const app = clientId || ARCGIS_OAUTH_CLIENT_ID;
   const popup = window.open('', 'featurelink-sign-in', 'width=520,height=680');
   if (!popup) throw new Error('The browser blocked the sign-in window. Allow pop-ups for this page.');
   try {
-    const { verifier, challenge } = await pkcePair();
+    const { codeVerifier, codeChallenge } = await generatePkce();
     const state = crypto.randomUUID();
-    popup.location.href = `${PORTAL_URL}/sharing/rest/oauth2/authorize?${new URLSearchParams({
-      client_id: OAUTH_CLIENT_ID,
-      response_type: 'code',
-      redirect_uri: OAUTH_RELAY_URL,
-      code_challenge: challenge,
-      code_challenge_method: 'S256',
-      state,
-    })}`;
+    popup.location.href = buildAuthUrl(portal, app, codeChallenge, state);
     const answer = await waitForRelay(popup, state);
     if (!answer.code) throw new Error(answer.errorDescription || 'ArcGIS sign-in was cancelled.');
-
-    const response = await fetch(`${PORTAL_URL}/sharing/rest/oauth2/token`, {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        client_id: OAUTH_CLIENT_ID,
-        code: answer.code,
-        redirect_uri: OAUTH_RELAY_URL,
-        code_verifier: verifier,
-      }),
-    });
-    const tokens = await response.json().catch(() => ({}));
-    if (!tokens.access_token || !(tokens.expires_in > 0)) {
-      throw new Error(tokens.error_description || 'ArcGIS sign-in failed.');
-    }
-    session = {
-      token: tokens.access_token,
-      username: tokens.username || 'ArcGIS user',
-      expiresAt: Date.now() + tokens.expires_in * 1000,
-    };
+    const tokens = await exchangeCode(portal, app, answer.code, codeVerifier);
+    session = keep(tokens, { portalUrl: portal, clientId: app });
   } finally {
     if (!popup.closed) popup.close();
   }
