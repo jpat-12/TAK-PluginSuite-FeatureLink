@@ -346,6 +346,23 @@ export class LayerPanel {
       if (place) await start(manual, place);
     }, '');
     const stop = button('Stop sharing', () => { position.stop(); app.track = []; app.changed(); });
+    const ask = button('Keep or delete my position', () => { question.hidden = false; ask.hidden = true; this.say(''); });
+    const answer = (text, action) => button(text, () => { question.hidden = true; ask.hidden = false; return action?.(); });
+    const remove = answer('Delete', async () => {
+      this.say('Deleting…');
+      try {
+        this.say(await position.remove() ? 'Your position was deleted from the layer.' : 'This browser has no position on the layer.');
+      } catch (error) { this.say(`Your position was NOT deleted: ${error.message}`, true); }
+    });
+    remove.classList.add('danger');
+    const question = el('div', { hidden: true },
+      el('p', { textContent: 'Both stop sending your position. Keep leaves your last position on the layer, so incident command can still see it or use it in the after action review. Delete removes every position this browser sent to the layer above with this ArcGIS account. This can’t be undone.' }),
+      el('div', { className: 'flw-buttons' }, answer('Keep', () => {
+        position.stop();
+        app.track = [];
+        app.changed();
+        this.say('Sending stopped. Your last position stays on the layer.');
+      }), remove, answer('Cancel')));
     const state = el('div', { className: 'flw-status', role: 'status' });
     const name = el('input', { type: 'text', placeholder: 'Team positions', maxLength: 80 });
     const create = button('Create it', () => this.run(create, async () => {
@@ -363,10 +380,11 @@ export class LayerPanel {
     }));
     this.page.append(el('h3', { textContent: 'Share my position' }),
       el('p', { textContent: 'Sends your position to an ArcGIS layer every 30 seconds while WebTAK is open. Everyone who can see that layer can see you.' }),
-      labelled('Layer', url), labelled('Callsign', callsign), el('div', { className: 'flw-buttons' }, auto, manual, stop), state,
+      labelled('Layer', url), labelled('Callsign', callsign), el('div', { className: 'flw-buttons' }, auto, manual, stop, ask), question, state,
       el('h3', { textContent: 'Make a new layer for positions' }), labelled('Name', name), create);
     this.refreshPage = () => {
-      auto.hidden = manual.hidden = position.on;
+      auto.hidden = manual.hidden = position.on || position.deleting;
+      ask.disabled = position.deleting || !app.settings.positionLayer;
       stop.hidden = !position.on;
       state.textContent = !position.on ? 'Not sharing.' : position.error
         || (position.sentAt ? `Sharing. Last sent at ${new Date(position.sentAt).toLocaleTimeString()}.` : 'Sending…');

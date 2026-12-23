@@ -10,7 +10,7 @@ ArcGIS feature layers on WebTAK's map, in a browser. If your team has
 | **Layers** | Show, hide, fade, name, update (every 30 seconds to 1 hour) and share layers. Click a feature on the map to see it. Where the layer allows it, edit, move, add or delete features |
 | **Add** | Find a layer by name or address. Open a FeatureLink config, a `.featurelinkshare` file or a data package with icons |
 | **Send** | Copy items from TAK Server into an ArcGIS point layer. An item already there is updated |
-| **Position** | Send your own position to a layer every 30 seconds, or make a new layer for it |
+| **Position** | Send your own position to a layer every 30 seconds, keep or delete what you sent, or make a new layer for it |
 | **Settings** | Map scale, ArcGIS Enterprise, details for troubleshooting |
 
 ## Try it without WebTAK

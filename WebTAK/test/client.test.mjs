@@ -253,6 +253,21 @@ test('says when a newer WebTAK release is out, and nothing otherwise', async () 
   assert.equal(await checkForUpdate('2.12.14'), null);
 });
 
+test('deleting my position needs a sign-in, removes only my rows and reports a refusal', async () => {
+  const server = fakeArcGIS();
+  const app = newApp();
+  app.set({ positionLayer: LAYER });
+  const position = new m.position.PositionSharing(app);
+  await assert.rejects(position.remove(), /Sign in/);
+  assert.equal(server.posts.length, 0);
+
+  server.edit = { deleteResults: [{ objectId: 1, success: true }, { objectId: 2, success: true }] };
+  assert.equal(await m.edits.deleteByUid(LAYER, 't', "webtak-self-o'brien-1"), 2);
+  assert.equal(server.posts[0].where, "uid = 'webtak-self-o''brien-1'");
+  server.edit = { deleteResults: [{ success: false, error: { description: 'Delete is not allowed' } }] };
+  await assert.rejects(m.edits.deleteByUid(LAYER, 't', 'x'), /not allowed/);
+});
+
 test('a plain http address is refused before anything is sent', async () => {
   const server = fakeArcGIS();
   const app = newApp();

@@ -7,7 +7,7 @@ import { findPliObjectId, validatePliEndpoint } from '../../../CloudTAK/plugin/l
 import { describeError } from '../../../CloudTAK/plugin/lib/arcgisHttp.ts';
 import { currentUser, getToken } from './auth.js';
 import { STORAGE_KEY } from './config.js';
-import { addPoint, takAttributes, updateFeature } from './edits.js';
+import { addPoint, deleteByUid, takAttributes, updateFeature } from './edits.js';
 import { layerAddress, readLayer } from './arcgis.js';
 
 const EVERY_MS = 30000;
@@ -22,6 +22,8 @@ function deviceId() {
     return id;
   } catch { return 'browser'; }
 }
+
+const ownUid = () => `webtak-self-${currentUser()}-${deviceId()}`;
 
 function browserPosition() {
   return new Promise((resolve, reject) => {
@@ -69,10 +71,32 @@ export class PositionSharing {
     this.app.changed();
   }
 
+  /** Stops, then deletes what this browser sent to the chosen layer. Returns how many rows. */
+  async remove() {
+    this.stop();
+    const url = layerAddress(this.app.settings.positionLayer);
+    this.deleting = true;
+    try {
+      await this.sending?.catch(() => {}); // a send on its way would put the row back afterwards
+      const token = await getToken();
+      if (!token) throw new Error('Sign in to ArcGIS first.');
+      const count = await deleteByUid(url, token, ownUid());
+      this.rowId = null;
+      this.app.track = [];
+      const shown = this.app.layerAt(url);
+      if (shown) this.app.load(shown);
+      return count;
+    } finally {
+      this.deleting = false;
+      this.app.changed();
+    }
+  }
+
   async tick() {
     const run = this.run = {}; // a later start() or stop() makes this one out of date
     try {
-      await this.send();
+      this.sending = this.send();
+      await this.sending;
       Object.assign(this, { error: '', sentAt: Date.now() });
     } catch (error) {
       this.error = describeError(error);
@@ -87,7 +111,7 @@ export class PositionSharing {
     if (!token) throw new Error('You are signed out of ArcGIS, so your position is not being sent.');
     const at = this.place ? { lon: this.place[0], lat: this.place[1], how: 'h-e' } : await browserPosition();
     const now = Date.now();
-    const uid = `webtak-self-${currentUser()}-${deviceId()}`;
+    const uid = ownUid();
     const attributes = takAttributes({
       ...at, uid, type: 'a-f-G-U-C', callsign: this.app.settings.callsign || currentUser(), time: now, start: now, stale: now + 4 * EVERY_MS,
     }, this.layer, currentUser());

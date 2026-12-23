@@ -236,9 +236,10 @@ CloudTAK sources returns **no PLI deletion path**):
 - There is **no operator-visible control** over what has already been transmitted, and no way
   to see it from within the plugin.
 
-**WebTAK is a partial exception.** Its Delete button removes one feature at a time, including a
-position row, if the layer and the operator's ArcGIS account allow deleting. It has no purge, and
-stopping position sharing leaves the last row in place.
+**WebTAK is the exception.** Its Position tab has **Keep or delete my position**. Both choices stop
+sending. Delete removes every row this browser sent to the current layer with the signed-in ArcGIS
+account, if the layer allows deleting; otherwise it says that nothing was deleted. It does not reach
+other people's rows, older layers, or the history ArcGIS keeps when editor tracking is on.
 
 **Consequence.** Once a responder's position has been written to a hosted feature layer, the
 only way to remove it is for an **ArcGIS administrator** to delete the feature (or the layer)

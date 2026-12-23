@@ -80,6 +80,17 @@ export function deleteFeature(url, token, id) {
   return applyEdits(url, token, { deletes: String(id) }, 'deleteResults');
 }
 
+/** Deletes every row with this `uid`, including ones left behind by a failed send. Returns how many. */
+export async function deleteByUid(url, token, uid) {
+  const answer = await arcgisJson(`${url}/deleteFeatures`, {
+    method: 'POST', form: { f: 'json', where: `uid = '${uid.replace(/'/g, "''")}'` }, token, portalUrl: getPortalUrl(),
+  });
+  const results = answer.deleteResults ?? [];
+  const refused = results.find((r) => r.success !== true);
+  if (refused) throw new Error(refused.error?.description ?? 'ArcGIS gave no reason');
+  return results.length;
+}
+
 /**
  * A TAK item as a layer's columns. Uses the FeatureLink column names the other clients write, and
  * leaves out every column this layer does not have. A layer with none of them gets the name only.

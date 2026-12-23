@@ -57,8 +57,13 @@
       const uid = url.searchParams.get('where')?.match(/^uid = '(.*)'$/)?.[1];
       return json({ spatialReference: { wkid: 4326 }, features: rows.filter((r) => uid === undefined || r.attributes.uid === uid) });
     }
-    if (!url.pathname.endsWith('/applyEdits')) return json(info);
     const form = new URLSearchParams(options.body);
+    if (url.pathname.endsWith('/deleteFeatures')) {
+      const mine = rows.filter((r) => form.get('where') === `uid = '${r.attributes.uid}'`);
+      for (const row of mine) rows.splice(rows.indexOf(row), 1);
+      return json({ deleteResults: mine.map((r) => ({ objectId: r.attributes.OBJECTID, success: true })) });
+    }
+    if (!url.pathname.endsWith('/applyEdits')) return json(info);
     const done = { success: true };
     if (form.has('adds')) {
       const [added] = JSON.parse(form.get('adds'));

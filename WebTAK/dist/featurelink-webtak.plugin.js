@@ -2735,6 +2735,17 @@ function deleteFeature(url, token, id) {
   return applyEdits(url, token, { deletes: String(id) }, 'deleteResults');
 }
 
+/** Deletes every row with this `uid`, including ones left behind by a failed send. Returns how many. */
+async function deleteByUid(url, token, uid) {
+  const answer = await arcgisJson(`${url}/deleteFeatures`, {
+    method: 'POST', form: { f: 'json', where: `uid = '${uid.replace(/'/g, "''")}'` }, token, portalUrl: getPortalUrl(),
+  });
+  const results = answer.deleteResults ?? [];
+  const refused = results.find((r) => r.success !== true);
+  if (refused) throw new Error(refused.error?.description ?? 'ArcGIS gave no reason');
+  return results.length;
+}
+
 /**
  * A TAK item as a layer's columns. Uses the FeatureLink column names the other clients write, and
  * leaves out every column this layer does not have. A layer with none of them gets the name only.
@@ -2766,7 +2777,7 @@ function takAttributes(item, layer, sentBy) {
   }
   return out;
 }
-return { editableFields, formFields, placeColumns, parseValue, addPoint, updateFeature, deleteFeature, takAttributes };
+return { editableFields, formFields, placeColumns, parseValue, addPoint, updateFeature, deleteFeature, deleteByUid, takAttributes };
 })();
 
 // src/tak.js
@@ -3600,7 +3611,7 @@ const { findPliObjectId, validatePliEndpoint } = $lib_arcgisRest;
 const { describeError } = $lib_arcgisHttp;
 const { currentUser, getToken } = $auth;
 const { STORAGE_KEY } = $config;
-const { addPoint, takAttributes, updateFeature } = $edits;
+const { addPoint, deleteByUid, takAttributes, updateFeature } = $edits;
 const { layerAddress, readLayer } = $arcgis;
 
 const EVERY_MS = 30000;
@@ -3615,6 +3626,8 @@ function deviceId() {
     return id;
   } catch { return 'browser'; }
 }
+
+const ownUid = () => `webtak-self-${currentUser()}-${deviceId()}`;
 
 function browserPosition() {
   return new Promise((resolve, reject) => {
@@ -3662,10 +3675,32 @@ class PositionSharing {
     this.app.changed();
   }
 
+  /** Stops, then deletes what this browser sent to the chosen layer. Returns how many rows. */
+  async remove() {
+    this.stop();
+    const url = layerAddress(this.app.settings.positionLayer);
+    this.deleting = true;
+    try {
+      await this.sending?.catch(() => {}); // a send on its way would put the row back afterwards
+      const token = await getToken();
+      if (!token) throw new Error('Sign in to ArcGIS first.');
+      const count = await deleteByUid(url, token, ownUid());
+      this.rowId = null;
+      this.app.track = [];
+      const shown = this.app.layerAt(url);
+      if (shown) this.app.load(shown);
+      return count;
+    } finally {
+      this.deleting = false;
+      this.app.changed();
+    }
+  }
+
   async tick() {
     const run = this.run = {}; // a later start() or stop() makes this one out of date
     try {
-      await this.send();
+      this.sending = this.send();
+      await this.sending;
       Object.assign(this, { error: '', sentAt: Date.now() });
     } catch (error) {
       this.error = describeError(error);
@@ -3680,7 +3715,7 @@ class PositionSharing {
     if (!token) throw new Error('You are signed out of ArcGIS, so your position is not being sent.');
     const at = this.place ? { lon: this.place[0], lat: this.place[1], how: 'h-e' } : await browserPosition();
     const now = Date.now();
-    const uid = `webtak-self-${currentUser()}-${deviceId()}`;
+    const uid = ownUid();
     const attributes = takAttributes({
       ...at, uid, type: 'a-f-G-U-C', callsign: this.app.settings.callsign || currentUser(), time: now, start: now, stale: now + 4 * EVERY_MS,
     }, this.layer, currentUser());
@@ -4377,6 +4412,23 @@ class LayerPanel {
       if (place) await start(manual, place);
     }, '');
     const stop = button('Stop sharing', () => { position.stop(); app.track = []; app.changed(); });
+    const ask = button('Keep or delete my position', () => { question.hidden = false; ask.hidden = true; this.say(''); });
+    const answer = (text, action) => button(text, () => { question.hidden = true; ask.hidden = false; return action?.(); });
+    const remove = answer('Delete', async () => {
+      this.say('Deleting…');
+      try {
+        this.say(await position.remove() ? 'Your position was deleted from the layer.' : 'This browser has no position on the layer.');
+      } catch (error) { this.say(`Your position was NOT deleted: ${error.message}`, true); }
+    });
+    remove.classList.add('danger');
+    const question = el('div', { hidden: true },
+      el('p', { textContent: 'Both stop sending your position. Keep leaves your last position on the layer, so incident command can still see it or use it in the after action review. Delete removes every position this browser sent to the layer above with this ArcGIS account. This can’t be undone.' }),
+      el('div', { className: 'flw-buttons' }, answer('Keep', () => {
+        position.stop();
+        app.track = [];
+        app.changed();
+        this.say('Sending stopped. Your last position stays on the layer.');
+      }), remove, answer('Cancel')));
     const state = el('div', { className: 'flw-status', role: 'status' });
     const name = el('input', { type: 'text', placeholder: 'Team positions', maxLength: 80 });
     const create = button('Create it', () => this.run(create, async () => {
@@ -4394,10 +4446,11 @@ class LayerPanel {
     }));
     this.page.append(el('h3', { textContent: 'Share my position' }),
       el('p', { textContent: 'Sends your position to an ArcGIS layer every 30 seconds while WebTAK is open. Everyone who can see that layer can see you.' }),
-      labelled('Layer', url), labelled('Callsign', callsign), el('div', { className: 'flw-buttons' }, auto, manual, stop), state,
+      labelled('Layer', url), labelled('Callsign', callsign), el('div', { className: 'flw-buttons' }, auto, manual, stop, ask), question, state,
       el('h3', { textContent: 'Make a new layer for positions' }), labelled('Name', name), create);
     this.refreshPage = () => {
-      auto.hidden = manual.hidden = position.on;
+      auto.hidden = manual.hidden = position.on || position.deleting;
+      ask.disabled = position.deleting || !app.settings.positionLayer;
       stop.hidden = !position.on;
       state.textContent = !position.on ? 'Not sharing.' : position.error
         || (position.sentAt ? `Sharing. Last sent at ${new Date(position.sentAt).toLocaleTimeString()}.` : 'Sending…');
