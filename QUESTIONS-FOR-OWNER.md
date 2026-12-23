@@ -152,12 +152,8 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   might not. Symptom would be: public layers fine, every private layer fails. This is the single
   change most in need of live testing — see `docs/testing/cloudtak.md` §4.1. Fallback if it bites:
   move the token to a POST form field instead.
-- **WP5 (cross-cutting) — the suite version number.** `VERSIONING.md` requires one SemVer number
-  shared by all seven components, anchored in a new root `VERSION` file. The working tree carried
-  `2.7.24`, which is incoherent (a MINOR bump that preserved the PATCH, making `2.6.x` and `2.7.x`
-  indistinguishable in a sorted release list). **Default taken: `2.7.0`**, because the policy
-  requires a MINOR bump to reset PATCH to 0. If you would rather the auto-symbology work be a
-  patch on the 2.6 line, set `VERSION` to `2.6.25` instead — the CI gate follows the file.
+- **WP5 (cross-cutting) — the version number. ANSWERED 2026-12-23:** no single number for the suite.
+  Each app has its own version in `versions/` (`VERSIONING.md` section 1).
 - **WP5 — `CODEOWNERS`. ANSWERED 2026-12-23:** every line now names `@jpat-12`.
 - **WP5 — `SECURITY.md` has no monitored security contact address.** The document currently routes
   reporters to GitHub private vulnerability reporting only. A public-safety project should publish

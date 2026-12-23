@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Stop a release that is incomplete or that ATAK users could not install.
+"""Stop a release that is incomplete or that users could not install.
 
-    python .github/scripts/check_release_assets.py <folder> <version>
+    python .github/scripts/check_release_assets.py <folder> <app> <version>
 
-The folder must hold, for the given version: an APK for ATAK 5.6, an APK for ATAK 5.7, and the
-TAKX jar and installer zip. A WinTAK .wpk is optional, but one tag covers the whole
-suite, so a .wpk that is there must be the same version. Each APK must be signed, and not with the
-ATAK SDK's public development key: that key is public, so anyone could sign a fake update, and
-released ATAK does not load it anyway.
+ATAK needs one APK for that ATAK version. It must be signed, and not with the ATAK SDK's public
+development key: that key is public, so anyone could sign a fake update, and released ATAK does not
+load it anyway. WinTAK needs one .wpk, TAKX its jar and installer zip. The other apps are installed
+from the repository, so their releases carry no program files.
 
 Needs `aapt2` and `apksigner` (Android build-tools) on PATH, or in $ANDROID_HOME/build-tools.
 """
@@ -22,7 +21,6 @@ import sys
 import zipfile
 from pathlib import Path
 
-ATAK_TARGETS = ("5.6", "5.7")
 # SHA-256 of the certificate in the SDK's android_keystore (alias wintec_mapping).
 SDK_DEV_CERT = "ccb0994def1e512877a02bf84ef1099ebae3d156dd78e638b77f5c31c9ac7234"
 
@@ -56,53 +54,58 @@ def check_apk(apk: Path) -> tuple[str | None, list[str]]:
     return (match.group(1) if match else None), problems
 
 
-def wpk_version(wpk: Path) -> str | None:
-    """Return the version in the package's own manifest.xml, or None if it cannot be read."""
+def wpk_field(wpk: Path, field: str) -> str | None:
+    """Return a value from the package's own manifest.xml, or None if it cannot be read."""
     try:
         with zipfile.ZipFile(wpk) as package:
             text = package.read("manifest.xml").decode("utf-8-sig", "replace")
     except (KeyError, zipfile.BadZipFile):
         return None
-    match = re.search(r"<version>\s*([^<\s]+)\s*</version>", re.sub(r"<!--.*?-->", "", text, flags=re.S))
+    match = re.search(rf"<{field}>\s*([^<\s]+)\s*</{field}>", re.sub(r"<!--.*?-->", "", text, flags=re.S))
     return match.group(1) if match else None
 
 
-def check(folder: Path, version: str) -> list[str]:
+def check(folder: Path, app: str, version: str) -> list[str]:
     files = sorted(p for p in folder.iterdir() if p.is_file())
+    apks, wpks = ([p for p in files if p.suffix == ext] for ext in (".apk", ".wpk"))
     errors: list[str] = []
-    found: dict[str, str] = {}
-    wanted = {f"{version}+atak{target}": target for target in ATAK_TARGETS}
-    for apk in (p for p in files if p.suffix == ".apk"):
-        name, problems = check_apk(apk)
-        errors += problems
-        target = wanted.get(name or "")
-        if target is None:
-            errors.append(f"{apk.name} is version {name}, not {version} for ATAK 5.6 or 5.7.")
-        elif target in found:
-            errors.append(f"{apk.name} and {found[target]} are both for ATAK {target}.")
-        else:
-            found[target] = apk.name
-    errors += [f"No APK for ATAK {t}." for t in ATAK_TARGETS if t not in found]
-    for wpk in (p for p in files if p.suffix == ".wpk"):
-        found_version = wpk_version(wpk)
-        if found_version != version:
-            errors.append(f"{wpk.name} is version {found_version}, not {version}.")
-    names = [p.name for p in files]
-    for label, pattern in (("TAKX plugin jar", rf"plugin\.featurelink-.*{re.escape(version)}.*\.jar"),
-                           ("TAKX installer zip", rf"FeatureLink-TAKX-.*{re.escape(version)}.*\.zip")):
-        if not any(re.fullmatch(pattern, n) for n in names):
-            errors.append(f"No {label} for {version}.")
+    if app.startswith("atak"):
+        target, want = app[4:], f"{version}+{app}"
+        if len(apks) != 1:
+            errors.append(f"Expected one APK for ATAK {target}, found {len(apks)}.")
+        for apk in apks:
+            name, problems = check_apk(apk)
+            errors += problems
+            if name != want:
+                errors.append(f"{apk.name} is version {name}, not {want}.")
+    elif app.startswith("wintak"):
+        if len(wpks) != 1:
+            errors.append(f"Expected one .wpk for WinTAK {app[6:]}, found {len(wpks)}.")
+        for wpk in wpks:
+            found = wpk_field(wpk, "version")
+            sdk = wpk_field(wpk, "sdkVersion") or ""
+            if found != version:
+                errors.append(f"{wpk.name} is version {found}, not {version}.")
+            if not sdk.startswith(app[6:] + "."):
+                errors.append(f"{wpk.name} is for WinTAK {sdk or 'unknown'}, not {app[6:]}.")
+    elif app.startswith("takx"):
+        for label, pattern in (("TAKX plugin jar", rf"plugin\.featurelink-.*{re.escape(version)}.*\.jar"),
+                               ("TAKX installer zip", rf"FeatureLink-TAKX-.*{re.escape(version)}.*\.zip")):
+            if not any(re.fullmatch(pattern, p.name) for p in files):
+                errors.append(f"No {label} for {version}.")
+    if (apks and not app.startswith("atak")) or (wpks and not app.startswith("wintak")):
+        errors.append(f"The {app} release has files for another app attached.")
     return errors
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         sys.exit(__doc__)
-    errors = check(Path(sys.argv[1]), sys.argv[2])
+    errors = check(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
     for error in errors:
         print(f"::error::{error}")
     if not errors:
-        print(f"All FeatureLink {sys.argv[2]} release files are present and correctly signed.")
+        print(f"The FeatureLink {sys.argv[2]} {sys.argv[3]} release files are present and correct.")
     return 1 if errors else 0
 
 

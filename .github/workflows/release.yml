@@ -22,26 +22,30 @@
 #   * every untrusted input reaches the shell via `env:` and is referenced as "$VAR",
 #     never as `${{ }}` inside `run:`;
 #   * the version is not sed-ed into build.gradle at all — it is read from the tracked
-#     VERSION file, which is the single source of truth (VERSIONING.md §1). A release
+#     versions/<app> file, which is the single source of truth (VERSIONING.md §1). A release
 #     cannot introduce a version that CI has not already validated.
 #
 # HOW A RELEASE IS MADE
 # ---------------------
-# GitHub cannot build the ATAK or WinTAK plugins (their SDKs are licensed) and cannot sign the
-# ATAK ones (only TAK.gov can, see SECURITY.md). So:
-#   1. Create a DRAFT release for tag v<VERSION> and attach both APKs as TAK.gov returned them,
-#      plus the WinTAK .wpk if there is one.
-#   2. Run this workflow. It builds the TAKX plugin and the SBOMs, checks that every file is
-#      there and properly signed, adds checksums and provenance, then publishes the draft.
-# If anything is missing or wrong it stops, and the draft stays a draft.
+# Each app is released on its own, with the tag <app>-v<version> (VERSIONING.md section 4). The apps
+# look for these tags to tell people about an update, so publish only what people can install.
 #
-# One tag carries all targets (VERSIONING.md section 4).
+# GitHub cannot build the ATAK or WinTAK plugins (their SDKs are licensed) and cannot sign the
+# ATAK ones (only TAK.gov can, see SECURITY.md). For those, first create a DRAFT release for the
+# tag and attach the APK as TAK.gov returned it, or the .wpk. For the other apps, just run this
+# workflow. It checks the files, adds SBOMs, checksums and provenance, then publishes.
+# If anything is missing or wrong it stops, and nothing is published.
 
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
+      app:
+        description: 'Which app to release'
+        required: true
+        type: choice
+        options: [atak5.6, atak5.7, wintak5.6, wintak5.7, takx5.8, cloudtak, takportal, infratak, webtak]
       release_notes:
         description: 'Release notes (plain text; treated as untrusted data)'
         required: false
@@ -74,19 +78,25 @@ jobs:
         with:
           python-version: '3.12'
 
-      # The version comes from the tracked VERSION file, never from dispatch input. There is
+      # The version comes from the tracked versions/<app> file, never from dispatch input. There is
       # therefore no untrusted value anywhere near the build script.
       - name: Resolve and validate the version
         id: v
+        env:
+          APP: ${{ inputs.app }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
+          case "$APP" in
+            atak5.6|atak5.7|wintak5.6|wintak5.7|takx5.8|cloudtak|takportal|infratak|webtak) ;;
+            *) echo "::error::Unknown app."; exit 1 ;;
+          esac
+          version="$(tr -d '[:space:]' < "versions/$APP")"
           if ! printf '%s' "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::VERSION contains '$version', which is not MAJOR.MINOR.PATCH."
+            echo "::error::versions/$APP contains '$version', which is not MAJOR.MINOR.PATCH."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v${version}"  >> "$GITHUB_OUTPUT"
+          echo "tag=${APP}-v${version}"  >> "$GITHUB_OUTPUT"
 
       # A release must not be cuttable from a tree that violates the version policy — that
       # is how nine artifacts shipped with a frozen versionCode.
@@ -99,14 +109,15 @@ jobs:
         run: |
           set -euo pipefail
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-            echo "::error::Tag ${TAG} already exists. Bump VERSION rather than overwriting a"
+            echo "::error::Tag ${TAG} already exists. Raise the version rather than overwriting a"
             echo "published release — a re-pointed tag invalidates every checksum and"
             echo "attestation already distributed against it."
             exit 1
           fi
           echo "Tag ${TAG} is free."
 
-      - name: Require a draft release
+      - name: Require a draft release with the plugin attached
+        if: startsWith(inputs.app, 'atak') || startsWith(inputs.app, 'wintak')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.v.outputs.tag }}
@@ -114,7 +125,7 @@ jobs:
           set -euo pipefail
           draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
           if [ "$draft" != "true" ]; then
-            echo "::error::No draft release for ${TAG}. Create one with the TAK.gov-signed APKs attached."
+            echo "::error::No draft release for ${TAG}. Create one with the plugin file attached."
             exit 1
           fi
 
@@ -128,6 +139,7 @@ jobs:
   takx:
     name: Build the TAKX plugin
     needs: validate
+    if: startsWith(inputs.app, 'takx')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -157,6 +169,7 @@ jobs:
   publish:
     name: Publish
     needs: [validate, sbom, takx]
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.sbom.result == 'success' && (needs.takx.result == 'success' || needs.takx.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       # Least privilege, and exactly what is needed:
@@ -172,7 +185,7 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Download the signed plugins from the draft release
+      - name: Download the plugin from the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.validate.outputs.tag }}
@@ -180,7 +193,7 @@ jobs:
           set -euo pipefail
           for pattern in '*.apk' '*.wpk'; do
             gh release download "$TAG" --dir release --pattern "$pattern" ||
-              echo "No $pattern on the draft."
+              echo "No $pattern on a draft."
           done
           find release -mindepth 2 -type f -exec mv -t release {} +
           find release -mindepth 1 -type d -empty -delete
@@ -188,10 +201,11 @@ jobs:
 
       - name: Check that the release is complete and signed
         env:
+          APP: ${{ inputs.app }}
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/check_release_assets.py release "$VERSION"
+          python3 .github/scripts/check_release_assets.py release "$APP" "$VERSION"
           for wpk in release/*.wpk; do
             [ -e "$wpk" ] || continue
             python3 .github/scripts/check_wpk.py "$wpk"
@@ -214,8 +228,9 @@ jobs:
         with:
           subject-path: 'release/*'
 
-      - name: Publish the draft release
+      - name: Publish the release
         env:
+          APP: ${{ inputs.app }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.validate.outputs.tag }}
           VERSION: ${{ needs.validate.outputs.version }}
@@ -231,7 +246,7 @@ jobs:
           if [ -n "$RELEASE_NOTES" ]; then
             printf '%s\n' "$RELEASE_NOTES" > "$notes_file"
           else
-            printf 'FeatureLink %s\n' "$VERSION" > "$notes_file"
+            printf 'FeatureLink %s for %s\n' "$VERSION" "$APP" > "$notes_file"
           fi
           {
             echo
@@ -249,6 +264,9 @@ jobs:
 
           # --target pins the tag to the commit this workflow ran on. The files are uploaded
           # first, so the release is complete the moment it becomes public.
+          # Apps without a hand-built plugin have no draft yet.
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --notes ""
           gh release upload "$TAG" release/* --clobber
-          gh release edit "$TAG" --title "FeatureLink ${VERSION}" --target "$GITHUB_SHA" \
+          gh release edit "$TAG" --title "FeatureLink ${VERSION} for ${APP}" --target "$GITHUB_SHA" \
             --notes-file "$notes_file" --prerelease="$PRERELEASE" --draft=false

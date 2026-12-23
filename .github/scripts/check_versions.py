@@ -133,31 +133,42 @@ def first_group(pattern: str, text: str | None, flags: int = 0) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# 1. The canonical suite version
+# 1. The canonical version of each app
 # ---------------------------------------------------------------------------
 
-def load_suite_version() -> str:
-    raw = read("VERSION")
-    if raw is None:
-        print("FATAL: VERSION is missing at the repository root. It is the single source of "
-              "truth for the suite version (VERSIONING.md section 1).", file=sys.stderr)
-        sys.exit(2)
-    suite = raw.strip()
-    if not SEMVER_RE.match(suite):
-        print(f"FATAL: VERSION contains {suite!r}, which is not SemVer MAJOR.MINOR.PATCH.",
-              file=sys.stderr)
-        sys.exit(2)
-    return suite
+APPS = ("atak5.6", "atak5.7", "wintak5.6", "wintak5.7", "takx5.8",
+        "cloudtak", "takportal", "infratak", "webtak")
+
+
+def load_versions() -> dict[str, str]:
+    found = {}
+    for app in APPS:
+        raw = read(f"versions/{app}")
+        if raw is None:
+            print(f"FATAL: versions/{app} is missing. It is the source of truth for that app's "
+                  "version (VERSIONING.md section 1).", file=sys.stderr)
+            sys.exit(2)
+        if not SEMVER_RE.match(raw.strip()):
+            print(f"FATAL: versions/{app} contains {raw.strip()!r}, which is not SemVer "
+                  "MAJOR.MINOR.PATCH.", file=sys.stderr)
+            sys.exit(2)
+        found[app] = raw.strip()
+    extra = set(os.listdir(os.path.join(ROOT, "versions"))) - set(APPS)
+    if extra:
+        fail("versions", f"unknown app(s): {', '.join(sorted(extra))}",
+             "add the app to APPS here and to PLACES in set_version.py, or delete the file")
+    return found
 
 
 # ---------------------------------------------------------------------------
 # 2. Per-component declared versions
 # ---------------------------------------------------------------------------
 
-def check_declarations(suite: str) -> None:
-    """VERSIONING.md section 1: every declaration equals VERSION."""
+def check_declarations(versions: dict[str, str]) -> None:
+    """VERSIONING.md section 1: every declaration equals its app's file in versions/."""
 
     for tree in ("ATAK5.6", "ATAK5.7"):
+        suite = versions[tree.lower()]
         path = f"{tree}/app/build.gradle"
         text = read(path)
         if text is None:
@@ -166,18 +177,19 @@ def check_declarations(suite: str) -> None:
         declared = first_group(r"""ext\.PLUGIN_VERSION\s*=\s*["']([^"']+)["']""", text)
         if declared is None:
             fail(tree, f"{path}: no ext.PLUGIN_VERSION declaration",
-                 'add: ext.PLUGIN_VERSION = "<suite version>"')
+                 'add: ext.PLUGIN_VERSION = "<the version in versions/>"')
         elif declared != suite:
-            fail(tree, f"{path}: PLUGIN_VERSION is {declared!r}, VERSION says {suite!r}",
+            fail(tree, f"{path}: PLUGIN_VERSION is {declared!r}, versions/ says {suite!r}",
                  f'set ext.PLUGIN_VERSION = "{suite}"')
 
     for tree in ("WinTAK5.6", "WinTAK5.7"):
+        suite = versions[tree.lower()]
         man = read_xml(f"{tree}/MANIFEST.xml")
         declared = first_group(r"<version>\s*([^<\s]+)\s*</version>", man)
         if declared is None:
             fail(tree, f"{tree}/MANIFEST.xml: no <version> element", "add one")
         elif declared != suite:
-            fail(tree, f"{tree}/MANIFEST.xml: <version> is {declared!r}, VERSION says {suite!r}",
+            fail(tree, f"{tree}/MANIFEST.xml: <version> is {declared!r}, versions/ says {suite!r}",
                  f"set <version>{suite}</version>")
 
         asm = read(f"{tree}/Properties/AssemblyInfo.cs")
@@ -189,7 +201,7 @@ def check_declarations(suite: str) -> None:
             # .NET assembly versions are 4-part; compare the first three components.
             if ".".join(got.split(".")[:3]) != suite:
                 fail(tree,
-                     f"{tree}/Properties/AssemblyInfo.cs: {attr} is {got!r}, VERSION says {suite!r}",
+                     f"{tree}/Properties/AssemblyInfo.cs: {attr} is {got!r}, versions/ says {suite!r}",
                      f'set the first three parts of {attr} to {suite} -- the package manifest and the '
                      f"compiled assembly disagreeing by a whole major line means Windows file "
                      f"properties, crash telemetry and support triage all report the wrong build")
@@ -198,11 +210,12 @@ def check_declarations(suite: str) -> None:
         product = first_group(r'AssemblyInformationalVersion\("([^"+]+)', asm)
         if product != suite:
             fail(tree, f"{tree}/Properties/AssemblyInfo.cs: AssemblyInformationalVersion is "
-                       f"{product!r}, VERSION says {suite!r}",
+                       f"{product!r}, versions/ says {suite!r}",
                  "run .github/scripts/set_version.py")
 
-    for path, key in (("CloudTAK/plugin/package.json", "CloudTAK"),
-                      ("TAKPortal/package.json", "TAK Portal")):
+    for path, key, app in (("CloudTAK/plugin/package.json", "CloudTAK", "cloudtak"),
+                           ("TAKPortal/package.json", "TAK Portal", "takportal")):
+        suite = versions[app]
         raw = read(path)
         if raw is None:
             fail(key, f"{path} not found", "restore the file")
@@ -213,11 +226,10 @@ def check_declarations(suite: str) -> None:
             fail(key, f"{path} is not valid JSON: {exc}", "fix the JSON")
             continue
         if declared != suite:
-            fail(key, f"{path}: version is {declared!r}, VERSION says {suite!r}",
-                 f'set "version": "{suite}" -- an independent version line means nothing maps '
-                 f"this build to the ATAK/WinTAK release it is interop-compatible with, "
-                 f"despite all three sharing the CONFIG-FORMAT.md contract")
+            fail(key, f"{path}: version is {declared!r}, versions/ says {suite!r}",
+                 f'set "version": "{suite}"')
 
+    suite = versions["infratak"]
     infra = read("Infra-TAK/featurelink_displayconfig.py")
     declared = first_group(r"""^__version__\s*=\s*["']([^"']+)["']""", infra, re.M)
     if declared is None:
@@ -225,20 +237,22 @@ def check_declarations(suite: str) -> None:
              f'add: __version__ = "{suite}" -- an operator cannot otherwise state which '
              f"configurator build generated a config")
     elif declared != suite:
-        fail("Infra-TAK", f"__version__ is {declared!r}, VERSION says {suite!r}",
+        fail("Infra-TAK", f"__version__ is {declared!r}, versions/ says {suite!r}",
              f'set __version__ = "{suite}"')
 
     # WebTAK: the version is baked into the committed bundle.
+    suite = versions["webtak"]
     webtak_path = "WebTAK/dist/featurelink-webtak.plugin.js"
     webtak = read(webtak_path)
     if webtak is not None:
         declared = first_group(r"__FEATURELINK_VERSION__ = '([^']+)'", webtak)
         if declared != suite:
-            fail("WebTAK", f"{webtak_path}: version is {declared!r}, VERSION says {suite!r}",
+            fail("WebTAK", f"{webtak_path}: version is {declared!r}, versions/ says {suite!r}",
                  "run: node WebTAK/build.js")
 
-    # TAKX 5.8: TAKX5.8/build.gradle reads VERSION directly; the plugin annotation needs a
+    # TAKX 5.8: TAKX5.8/build.gradle reads versions/takx5.8 directly; the plugin annotation needs a
     # compile-time constant, so FeatureLinkConstants.VERSION is a literal that must match.
+    suite = versions["takx5.8"]
     takx_path = "TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java"
     takx = read(takx_path)
     if takx is not None:
@@ -247,7 +261,7 @@ def check_declarations(suite: str) -> None:
             fail("TAKX5.8", f"{takx_path}: no VERSION constant",
                  f'add: public static final String VERSION = "{suite}";')
         elif declared != suite:
-            fail("TAKX5.8", f"{takx_path}: VERSION is {declared!r}, VERSION says {suite!r}",
+            fail("TAKX5.8", f"{takx_path}: VERSION is {declared!r}, versions/ says {suite!r}",
                  f'set VERSION = "{suite}"')
 
 
@@ -255,7 +269,7 @@ def check_declarations(suite: str) -> None:
 # 3. versionCode derivation, and distinct package identity per target
 # ---------------------------------------------------------------------------
 
-def check_atak_identity(suite: str) -> None:
+def check_atak_identity(versions: dict[str, str]) -> None:
     namespaces: dict[str, str] = {}
 
     for tree, target in (("ATAK5.6", "5.6"), ("ATAK5.7", "5.7")):
@@ -269,6 +283,7 @@ def check_atak_identity(suite: str) -> None:
             fail(tree, f"{path}: ATAK_VERSION is {atak_version!r}, expected the {target}.x line",
                  f"set ext.ATAK_VERSION = '{target}.0'")
 
+        suite = versions[tree.lower()]
         expected = version_code(suite, target)
         literal = first_group(r"^\s*versionCode\s+(\d+)\s*$", text, re.M)
         if literal is not None:
@@ -280,7 +295,7 @@ def check_atak_identity(suite: str) -> None:
                  f"             def (maj, min, pat) = PLUGIN_VERSION.tokenize('.')*.toInteger()\n"
                  f"             versionCode maj*1000000 + min*10000 + pat*100 + "
                  f"{ATAK_TARGET_ORDINAL[target]}\n"
-                 f"             // -> {expected} for suite {suite}, ATAK {target}")
+                 f"             // -> {expected} for version {suite}, ATAK {target}")
         else:
             derived = first_group(r"^\s*versionCode\s+(.+)$", text, re.M)
             if derived is None:
@@ -303,6 +318,11 @@ def check_atak_identity(suite: str) -> None:
         shared = next(iter(namespaces.values()))
         exempt("atak-shared-applicationid",
                f"ATAK5.6/ATAK5.7 both declare package identity {shared!r}")
+        older, newer = (tuple(map(int, versions[f"atak{t}"].split("."))) for t in ("5.6", "5.7"))
+        if newer < older:
+            fail("ATAK5.7", f"version {versions['atak5.7']} is lower than ATAK 5.6's {versions['atak5.6']}. "
+                            "Both are one app to Android, so someone who updates ATAK 5.6 to 5.7 could "
+                            "not install it over the old one.", "raise versions/atak5.7 as well")
 
     for tree, target in (("ATAK5.6", "5.6"), ("ATAK5.7", "5.7")):
         text = read(f"{tree}/app/build.gradle")
@@ -343,47 +363,24 @@ def git_show(ref: str, path: str) -> str | None:
         return None
 
 
-def check_monotonic(suite: str, baseline: str) -> None:
-    base_ver_raw = git_show(baseline, "VERSION")
-    base_suite = base_ver_raw.strip() if base_ver_raw else None
-
-    if base_suite is None:
-        note(f"monotonicity: {baseline} predates the VERSION file, so there is no baseline "
-             f"versionCode to compare against. This is expected for the first release after "
-             f"the C-15 remediation and is NOT a pass for subsequent releases.")
-        return
-
-    if not SEMVER_RE.match(base_suite):
-        note(f"monotonicity: baseline VERSION {base_suite!r} is not SemVer; skipping.")
-        return
-
-    for tree, target in (("ATAK5.6", "5.6"), ("ATAK5.7", "5.7")):
-        try:
-            new_code = version_code(suite, target)
-            old_code = version_code(base_suite, target)
-        except ValueError:
+def check_monotonic(versions: dict[str, str], baseline: str) -> None:
+    """No app's version goes down, and a MINOR bump resets PATCH. A versionCode is a pure function
+    of the version, so a version that only rises keeps versionCode rising too."""
+    one_version = git_show(baseline, "VERSION")     # before each app had its own
+    for app, version in versions.items():
+        raw = git_show(baseline, f"versions/{app}") or one_version
+        old = SEMVER_RE.match(raw.strip()) if raw else None
+        if old is None:
+            note(f"{app}: {baseline} has no version to compare against.")
             continue
-        if suite != base_suite and new_code <= old_code:
-            fail(tree,
-                 f"versionCode would go BACKWARDS or stay equal: {old_code} at {baseline} "
-                 f"(suite {base_suite}) -> {new_code} now (suite {suite}). Android uses "
-                 f"versionCode as the SOLE upgrade discriminator; a non-increasing code means "
-                 f"side-loaded upgrades over an existing install are rejected or silently "
-                 f"skipped, so field devices cannot upgrade.",
-                 "increment VERSION")
-        elif suite != base_suite:
-            note(f"{tree}: versionCode {old_code} -> {new_code} (strictly increasing) OK")
-
-    # SemVer discipline: a MINOR bump resets PATCH.
-    new = SEMVER_RE.match(suite)
-    old = SEMVER_RE.match(base_suite)
-    if new and old and int(new["minor"]) > int(old["minor"]) and int(new["patch"]) != 0:
-        fail("VERSION",
-             f"{base_suite} -> {suite} increments MINOR while preserving PATCH "
-             f"({new['patch']}). That is the exact pattern the audit flagged (2.6.24 -> "
-             f"2.7.24): semantically incoherent, and it makes the two lines "
-             f"indistinguishable in a sorted release list.",
-             f"use {new['major']}.{new['minor']}.0")
+        new = SEMVER_RE.match(version)
+        before, after = (tuple(int(m[k]) for k in ("major", "minor", "patch")) for m in (old, new))
+        if after < before:
+            fail(app, f"the version goes DOWN: {raw.strip()} at {baseline} -> {version} now. Android and "
+                      f"WinTAK would refuse or skip the update.", f"raise versions/{app}")
+        if after[:2] > before[:2] and after[2] != 0:
+            fail(app, f"{raw.strip()} -> {version} raises MAJOR or MINOR but keeps a PATCH number (that is how "
+                      f"2.6.24 became 2.7.24).", f"use {after[0]}.{after[1]}.0")
 
 
 # ---------------------------------------------------------------------------
@@ -392,20 +389,20 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--baseline", default=None,
-                    help="git ref to compare versionCode against (e.g. the PR merge base)")
+                    help="git ref to compare the versions against (e.g. the PR merge base)")
     args = ap.parse_args()
 
-    suite = load_suite_version()
-    print(f"Suite version (VERSION): {suite}")
-    print(f"Derived versionCode    : ATAK 5.6 -> {version_code(suite, '5.6')}, "
-          f"ATAK 5.7 -> {version_code(suite, '5.7')}")
+    versions = load_versions()
+    for app, version in versions.items():
+        code = f"  (versionCode {version_code(version, app[4:])})" if app.startswith("atak") else ""
+        print(f"{app:10} {version}{code}")
     print()
 
-    check_declarations(suite)
-    check_atak_identity(suite)
+    check_declarations(versions)
+    check_atak_identity(versions)
     check_wintak_identity()
     if args.baseline:
-        check_monotonic(suite, args.baseline)
+        check_monotonic(versions, args.baseline)
 
     if notes:
         print("Notes:")

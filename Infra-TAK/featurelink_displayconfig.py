@@ -34,7 +34,7 @@ from flask import (
 )
 
 # The suite version, per VERSIONING.md §1 (single suite version, no per-component line).
-# Must equal the repository-root VERSION file.
+# Must equal versions/infratak.
 #
 # __version__ is the name the policy and check_versions.py look for; MODULE_VERSION is the
 # name the rest of this module and its templates already use. Aliased rather than renamed so

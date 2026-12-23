@@ -26,7 +26,7 @@ Report privately, by either route:
 
 ### What to include
 
-- Which component and version (`VERSION` at the repo root, or the artifact filename).
+- Which component and version (its file in `versions/`, or the artifact filename).
 - What an attacker achieves, and what access they need to start.
 - Reproduction steps, proof-of-concept, or the file and line.
 - Whether you believe it is being exploited.
@@ -71,9 +71,9 @@ server.
 
 ## Supported versions
 
-The suite ships one version across all seven components (see `VERSIONING.md`).
+Each app has its own version, in `versions/` (see `VERSIONING.md`). The table applies to each of them.
 
-| Suite version | Status | Security fixes |
+| Version | Status | Security fixes |
 |---|---|---|
 | `2.7.x` | **Current** | Yes |
 | `2.6.x` | End of life | **No** — superseded; upgrade |
@@ -142,11 +142,13 @@ or a password is missing, the build stops. It never falls back to the public key
 
 1. Run `scripts/tpc-source-zip.sh 5.6` and `scripts/tpc-source-zip.sh 5.7`, and submit each zip at
    TAK.gov.
-2. Create a **draft** GitHub release for tag `v<VERSION>` and attach the two signed APKs. Attach the
-   WinTAK `.wpk` too if there is one.
-3. Run the **Release** workflow. It builds the TAKX plugin, then stops if an APK is missing, is the
-   wrong version, is unsigned or is signed with the SDK's development key. If all is well it adds
-   checksums, SBOMs and an attestation, and publishes the draft.
+2. Create a **draft** GitHub release for each: tag `atak5.6-v<version>` or `atak5.7-v<version>`, with the
+   signed APK attached. For WinTAK, use `wintak5.6-v<version>` or `wintak5.7-v<version>` and the `.wpk`.
+3. Run the **Release** workflow and pick the app. It stops if the plugin is missing, is the wrong
+   version, or, for ATAK, is unsigned or signed with the SDK's development key. If all is well it adds
+   checksums, SBOMs and an attestation, and publishes the release.
+
+TAKX, CloudTAK, TAK Portal, infra-TAK and WebTAK need no draft: run the workflow and pick the app.
 
 ### Verifying a release
 
