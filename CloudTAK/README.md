@@ -113,9 +113,11 @@ file next to CloudTAK's `docker-compose.yml`:
 services:
   api:
     environment:
-      NGINX_CSP_CONNECT_SRC: "https://www.arcgis.com,https://*.arcgis.com"
+      NGINX_CSP_CONNECT_SRC: "https://www.arcgis.com,https://*.arcgis.com,https://api.github.com"
 ```
 
+- `https://api.github.com` is only for the message that a newer FeatureLink is out. Leave it out and
+  that message never shows.
 - Setting it in CloudTAK's `.env` alone does nothing: CloudTAK's `docker-compose.yml` doesn't pass
   it to the container.
 - Separate hosts with commas, not spaces, and leave out `'self'` (CloudTAK adds it). A value with

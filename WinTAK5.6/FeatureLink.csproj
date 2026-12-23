@@ -143,6 +143,7 @@
     <Compile Include="Models\PliSettings.cs" />
     <Compile Include="Models\RecentCotItem.cs" />
     <Compile Include="Services\ArcGisAccountKey.cs" />
+    <Compile Include="Services\UpdateCheck.cs" />
     <Compile Include="Services\ArcGisOAuth.cs" />
     <Compile Include="Services\ArcGisAuthService.cs" />
     <Compile Include="Services\ArcGisFeatureService.cs" />

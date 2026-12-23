@@ -14,6 +14,8 @@
     <a class="btn" href="/featurelink-configs/configurator" style="font-size: 20px; font-weight: 700; padding: 18px 32px; line-height: 1;">+ Add Data Layer(s)</a>
   </div>
 
+  <a id="featurelinkUpdate" class="card" target="_blank" rel="noopener noreferrer" style="display: none; margin-top: 16px;"></a>
+
   <div class="card" style="margin-top: 16px;">
     <div id="configsMsg" class="msg"></div>
     <div id="configsLoading" class="muted">Loading...</div>
@@ -356,5 +358,25 @@
 
   // Rows are built once the capabilities are known, so "Open in CloudTAK" appears on first paint.
   capsReady.then(loadConfigs);
+})();
+</script>
+<script>
+// Says when a newer FeatureLink is out (VERSIONING.md section 4). Asks GitHub which release tags exist;
+// the request holds nothing about the user. Offline, nothing is shown.
+(function () {
+  const APP = 'takportal', VERSION = '2.12.14', REPO = 'jpat-12/TAK-PluginSuite-FeatureLink';
+  fetch('https://api.github.com/repos/' + REPO + '/git/matching-refs/tags/' + APP + '-v')
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((tags) => {
+      const newest = [...tags.matchAll(new RegExp('"refs/tags/' + APP + '-v(\\d+\\.\\d+\\.\\d+)"', 'g'))]
+        .map((m) => m[1])
+        .reduce((a, b) => (b.localeCompare(a, 'en', { numeric: true }) > 0 ? b : a), VERSION);
+      if (newest === VERSION) return;
+      const link = document.getElementById('featurelinkUpdate');
+      link.textContent = 'FeatureLink ' + newest + ' is out for TAK Portal. You have ' + VERSION + '. See what changed.';
+      link.href = 'https://github.com/' + REPO + '/releases/tag/' + APP + '-v' + newest;
+      link.style.display = 'block';
+    })
+    .catch(() => {});
 })();
 </script>

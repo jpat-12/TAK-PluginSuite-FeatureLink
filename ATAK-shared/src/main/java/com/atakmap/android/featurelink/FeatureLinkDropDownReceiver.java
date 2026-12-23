@@ -43,6 +43,7 @@ import com.atakmap.android.featurelink.arcgis.ArcGISRestClient;
 import com.atakmap.android.featurelink.arcgis.AutoIconset;
 import com.atakmap.android.featurelink.arcgis.AutoSymbology;
 import com.atakmap.android.featurelink.arcgis.LayerFilter;
+import com.atakmap.android.featurelink.plugin.BuildConfig;
 import com.atakmap.android.featurelink.plugin.R;
 import com.atakmap.android.ipc.AtakBroadcast;
 import com.atakmap.android.maps.MapGroup;
@@ -359,6 +360,39 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         navigatePage(0);
 
         registerPrefFileResultReceiver();
+        checkForUpdate();
+    }
+
+    /** Shows a line under the header when a newer FeatureLink is out for this ATAK version. Without
+     * a connection nothing happens; the next ATAK start checks again. */
+    private void checkForUpdate() {
+        // versionName is "2.12.14+atak5.6"
+        String[] build = BuildConfig.VERSION_NAME.split("\\+");
+        if (build.length != 2) return;
+        String installed = build[0], app = build[1];
+        submit(bgExecutor, () -> {
+            try {
+                String newer = UpdateCheck.findNewer(app, installed);
+                if (newer == null) return;
+                postToUi(() -> {
+                    TextView banner = mainView.findViewById(R.id.update_banner);
+                    banner.setText(pluginContext.getString(R.string.update_available,
+                            newer, app.replace("atak", ""), installed));
+                    banner.setOnClickListener(v -> openInBrowser(UpdateCheck.releaseUrl(app, newer)));
+                    banner.setVisibility(View.VISIBLE);
+                });
+            } catch (Exception e) {
+                Log.d(TAG, "update check failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private void openInBrowser(String url) {
+        try {
+            getMapView().getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(getMapView().getContext(), url, Toast.LENGTH_LONG).show();
+        }
     }
 
     // -------------------------------------------------------------------------

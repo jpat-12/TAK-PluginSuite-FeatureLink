@@ -220,7 +220,7 @@ namespace FeatureLink.Tests
             int overlay = xaml.IndexOf("Overlay container", StringComparison.Ordinal);
             Assert.True(strip > 0, "status strip binding not found");
             Assert.True(strip < overlay, "the status strip must sit in the main grid, before the overlay");
-            Assert.Contains("Grid.Row=\"2\"", xaml.Substring(Math.Max(0, strip - 400), 400));
+            Assert.Contains("Grid.Row=\"3\"", xaml.Substring(Math.Max(0, strip - 400), 400));
         }
     }
 }

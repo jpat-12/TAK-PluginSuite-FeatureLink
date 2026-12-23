@@ -31,8 +31,8 @@ The source of truth is `versions/<app>`: one line with the version and nothing e
 | `atak5.6`, `atak5.7` | `ATAK5.x/app/build.gradle` → `ext.PLUGIN_VERSION` |
 | `wintak5.6`, `wintak5.7` | `WinTAK5.x/MANIFEST.xml` → `<version>`, and the three versions in `Properties/AssemblyInfo.cs` |
 | `takx5.8` | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` |
-| `cloudtak` | `CloudTAK/plugin/package.json` → `version` |
-| `takportal` | `TAKPortal/package.json` → `version` |
+| `cloudtak` | `CloudTAK/plugin/package.json` → `version`, and `VERSION` in `CloudTAK/plugin/lib/updateCheck.ts` |
+| `takportal` | `TAKPortal/package.json` → `version`, and `VERSION` in `TAKPortal/views/featurelink-configs.ejs` |
 | `infratak` | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
 | `webtak` | `WebTAK/dist/featurelink-webtak.plugin.js`, written by `WebTAK/build.js` |
 
@@ -174,9 +174,10 @@ Each app is released on its own:
 <app>-v<version>        e.g. wintak5.6-v2.12.15
 ```
 
-Each app looks for the newest published release with its own prefix, and shows a message when that is
-newer than itself. So a release MUST only be published when people can install it, and pre-releases are
-never announced.
+When it starts, each app asks GitHub for the tags with its own prefix, and shows a message when one is
+newer than itself. GitHub makes the tag when the release is published, so a release MUST only be
+published when people can install it. A tag with anything after the three numbers, such as
+`cloudtak-v2.13.0-rc1`, is never announced.
 
 **MUST:** a release is cut by one `workflow_dispatch` of `.github/workflows/release.yml`, which
 derives the tag from the chosen app and its file in `versions/`. The tag is never typed by a human

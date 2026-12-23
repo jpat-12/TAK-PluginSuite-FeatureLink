@@ -87,6 +87,7 @@
     <Compile Include="..\..\Services\Log.cs"                Link="Production\Services\Log.cs" />
     <Compile Include="..\..\Services\SafeJson.cs"           Link="Production\Services\SafeJson.cs" />
     <Compile Include="..\..\Services\ShareConfig.cs"        Link="Production\Services\ShareConfig.cs" />
+    <Compile Include="..\..\Services\UpdateCheck.cs"        Link="Production\Services\UpdateCheck.cs" />
     <Compile Include="..\..\Services\UrlGuard.cs"           Link="Production\Services\UrlGuard.cs" />
     <Compile Include="..\..\Services\TokenHostPolicy.cs"    Link="Production\Services\TokenHostPolicy.cs" />
   </ItemGroup>
