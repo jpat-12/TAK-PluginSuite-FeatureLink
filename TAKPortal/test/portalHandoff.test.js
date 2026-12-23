@@ -69,13 +69,13 @@ test("configQrPayload is the plain JSON text and reports whether it fits a QR", 
   assert.strictEqual(L.QR_BYTE_LIMIT, 2900);
 });
 
-test("TAKX is the first desktop client and WinTAK is marked legacy", () => {
+test("TAKX is the first desktop client and the WinTAK entry recommends it", () => {
   const clients = loadLinks().DESKTOP_CLIENTS;
   assert.strictEqual(clients.map((c) => c.id).join(), "takx,wintak");
   assert.strictEqual(clients[0].label, "Open in TAKX");
   assert.match(clients[0].nextStep, /Open file/, "TAKX has no automatic import, so the page must say how to open the file");
-  assert.strictEqual(clients[1].label, "Open in WinTAK (legacy)");
-  assert.match(clients[1].nextStep, /end of life/);
+  assert.strictEqual(clients[1].label, "Open in WinTAK");
+  assert.match(clients[1].nextStep, /TAKX 5\.8 is recommended/);
 });
 
 test("the configurator has a button for every desktop client", () => {
