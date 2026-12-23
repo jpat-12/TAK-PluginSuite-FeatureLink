@@ -62,7 +62,7 @@ Change the code in `WinTAK5.6/`; this plugin picks it up. Only these files belon
 | `FeatureLink.csproj`, `FeatureLink.sln` | Points at the 5.6 code and at the 5.7 DLLs |
 | `Properties/AssemblyInfo.cs`, `MANIFEST.xml` | WinTAK version, and an id of its own |
 
-It ships in the suite release like every other app ([`VERSIONING.md`](../VERSIONING.md) section 4). Test it
+It has its own version and its own release, tagged `wintak5.7-v<version>` ([`VERSIONING.md`](../VERSIONING.md) section 4). Test it
 first with [`docs/testing/wintak.md`](../docs/testing/wintak.md).
 
 ## License
