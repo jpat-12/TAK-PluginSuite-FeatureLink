@@ -58,6 +58,11 @@ Status legend: ✅ done · 🟡 partial/stubbed · 🚧 designed but not built �
 | Encrypted local token storage | ✅ (`AtakAuthenticationDatabase`) | — | ✅ (DPAPI blob, never plaintext) | — | 🟡 owner-only file, not encrypted | 🟡 `localStorage` (browser-standard, not app-level encryption) | N/A | N/A |
 | Known critical bug backlog | Documented (§9 of `ATAK5.6/WORKSTATUS.md`): layer-0 assumption, no token auto-refresh, empty `source_layer`/`source_objectid`, schema-template row never cleaned up | — | Documented (README "Known limitations"): inferred `ILocationService` shape, no marker removal on shrinking feature sets | — | Gaps listed in `TAKX5.8/README.md`; REST/config classes copied from ATAK 5.6 `main` and not yet re-synced with dev's newer ATAK fixes | Fixed this session: CSP-driven "Failed to fetch" (needs `NGINX_CSP_CONNECT_SRC` documented), substring-vs-regex import filter bug, hide-layer-leaves-markers bug | Drift risk: `install.sh` patches anchor on exact upstream string matches; breaks loudly (not silently) if upstream restructures | Deprecated — no active bug triage |
 
+**WebTAK** (added 2026-12-23, not yet run in a real WebTAK): browse and search, layers on the map with ArcGIS or
+FeatureLink styling, refresh, editing, sending TAK items, position sharing, creating a position layer, config and
+data package import, share files. Not there: QR codes, sending to a contact, ATAK's bundled icon sets. How it
+draws without a WebTAK map API: [`WebTAK/README.md`](WebTAK/README.md#how-it-draws-on-the-map).
+
 **Key parity takeaways:**
 - **ATAK 5.6 is the reference implementation** — every other platform is either a direct port of it (WinTAK, CloudTAK) or consumes/produces the same config format (TAK Portal, Infra-TAK).
 - **ATAK 5.7 and WinTAK 5.7 have the features of their 5.6 versions**, because they build the same code. WinTAK 5.7 has not been loaded in the real app yet.

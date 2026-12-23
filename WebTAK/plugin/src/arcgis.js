@@ -1,62 +1,45 @@
-// Reads one ArcGIS feature layer. Every request is a GET: nothing here can change a layer.
-import { MAX_FEATURES, PORTAL_URL } from './config.js';
+// Reads one ArcGIS feature layer. Searching, creating layers and the request rules (token only to
+// the signed-in portal, errors inside a 200 answer, time-outs) are CloudTAK's.
+import { arcgisJson } from '../../../CloudTAK/plugin/lib/arcgisHttp.ts';
+import { canonicalizeLayerUrl, isPlainHttp } from '../../../CloudTAK/plugin/lib/arcgisUrl.ts';
+import { getPortalUrl } from './auth.js';
+import { MAX_FEATURES } from './config.js';
 
-/** Turns a pasted layer address into https://…/FeatureServer/<n>, or throws a readable error. */
-export function layerUrl(input) {
-  let url;
-  try { url = new URL(String(input).trim()); } catch { throw new Error('That is not a web address.'); }
-  if (url.protocol !== 'https:') throw new Error('The layer address must start with https://');
-  if (url.username || url.password) throw new Error('The layer address must not contain a password.');
-  const match = url.pathname.match(/^(.*\/(?:FeatureServer|MapServer))(?:\/(\d+))?\/?$/i);
-  if (!match) throw new Error('The layer address must end in FeatureServer or FeatureServer/0.');
-  // The query string is dropped on purpose: pasted addresses can carry a token.
-  return `${url.origin}${match[1]}/${match[2] ?? 0}`;
+function editing(info) {
+  const can = String(info.capabilities ?? '').toLowerCase().split(',').map((s) => s.trim());
+  const any = can.includes('editing') && !['create', 'update', 'delete'].some((c) => can.includes(c));
+  return {
+    create: any || can.includes('create'),
+    update: any || can.includes('update'),
+    remove: any || can.includes('delete'),
+    move: info.allowGeometryUpdates !== false,
+  };
 }
 
-/** The sign-in token only ever goes to ArcGIS Online, where it came from. */
-export function mayReceiveToken(target, portal = PORTAL_URL) {
-  const url = new URL(target);
-  const portalHost = new URL(portal).host;
-  if (url.protocol !== 'https:') return false;
-  if (url.host === portalHost) return true;
-  return portalHost.endsWith('.arcgis.com') && url.host.endsWith('.arcgis.com');
+/**
+ * The one form of a layer's address used everywhere here. Throws a readable error for anything else.
+ * CloudTAK also takes http://, which it reads through its own server; a browser blocks that in WebTAK.
+ */
+export function layerAddress(address) {
+  const { url } = canonicalizeLayerUrl(address);
+  if (isPlainHttp(url)) throw new Error('WebTAK can only use layers with an https:// address.');
+  return url;
 }
 
-async function getJson(url, params, { token, signal, fetchImpl }) {
-  const headers = {};
-  if (token && mayReceiveToken(url)) headers['X-Esri-Authorization'] = `Bearer ${token}`;
-  const response = await fetchImpl(`${url}?${new URLSearchParams({ f: 'json', ...params })}`, {
-    headers, signal, credentials: 'omit', referrerPolicy: 'no-referrer',
+/** Downloads a layer's description and its features in WGS84, page by page, up to `max`. */
+export async function readLayer(url, { token = null, signal, max = MAX_FEATURES } = {}) {
+  const ask = (address, params) => arcgisJson(address, {
+    params: { f: 'json', ...params }, token, portalUrl: getPortalUrl(), signal,
   });
-  let body;
-  try { body = await response.json(); } catch { body = null; }
-  // ArcGIS reports most failures as HTTP 200 with an error object inside.
-  const code = body?.error?.code ?? (response.ok ? null : response.status);
-  if ([401, 403, 498, 499].includes(code)) {
-    throw new Error(token
-      ? 'Your ArcGIS account cannot open this layer, or the sign-in has expired.'
-      : 'This layer is private. Sign in to ArcGIS first.');
-  }
-  if (code !== null || !body) {
-    throw new Error(`ArcGIS could not answer: ${body?.error?.message ?? `HTTP ${response.status}`}`);
-  }
-  return body;
-}
-
-/** Downloads the layer's features in WGS84, page by page, up to `max`. */
-export async function readLayer(input, { token = null, signal, fetchImpl = fetch, max = MAX_FEATURES } = {}) {
-  const url = layerUrl(input);
-  const request = { token, signal, fetchImpl };
-  const info = await getJson(url, {}, request);
+  const info = await ask(url, {});
   if (!info.geometryType) throw new Error('That address is a table or a group, not a map layer.');
-  const idField = info.objectIdField
-    ?? info.fields?.find((f) => f.type === 'esriFieldTypeOID')?.name;
+  const idField = info.objectIdField ?? info.fields?.find((f) => f.type === 'esriFieldTypeOID')?.name;
   const canPage = info.advancedQueryCapabilities?.supportsPagination === true && Boolean(idField);
 
   const features = [];
   let more = true;
   while (more && features.length < max) {
-    const page = await getJson(`${url}/query`, {
+    const page = await ask(`${url}/query`, {
       where: '1=1',
       outFields: '*',
       outSR: '4326',
@@ -66,17 +49,25 @@ export async function readLayer(input, { token = null, signal, fetchImpl = fetch
         resultOffset: String(features.length),
         resultRecordCount: String(Math.min(info.maxRecordCount || 1000, max - features.length)),
       }),
-    }, request);
+    });
+    const sr = page.spatialReference;
+    if (sr && (sr.latestWkid ?? sr.wkid) !== 4326) {
+      throw new Error('This server ignored the requested coordinates, so its features would land in the wrong place.');
+    }
     const got = page.features ?? [];
-    features.push(...got);
+    for (const feature of got) features.push(feature);
     more = page.exceededTransferLimit === true;
     if (!canPage || got.length === 0) break;
   }
   return {
     name: info.name || 'Layer',
+    geometryType: info.geometryType,
+    idField,
     fields: info.fields ?? [],
     displayField: info.displayField || idField,
     renderer: info.drawingInfo?.renderer ?? null,
+    defaults: info.templates?.[0]?.prototype?.attributes ?? {},
+    can: editing(info),
     features: features.slice(0, max),
     truncated: more || features.length > max,
   };

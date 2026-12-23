@@ -352,7 +352,7 @@ jobs:
           exit $bad
 
   webtak:
-    name: WebTAK viewer (test / bundle)
+    name: WebTAK (test / bundle)
     runs-on: ubuntu-latest
     permissions:
       contents: read
