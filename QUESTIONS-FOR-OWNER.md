@@ -228,15 +228,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   content survives only as Appendices A–D inside `FEATURELINK-AUDIT-CHECKLIST.md`, which the brief
   forbids me to edit. Line ranges are reported to the integrator in
   `docs/remediation/wp5-crosscutting.md` for re-tagging to `TEST` / `REMEDIATION`.
-- **WP3 — ship WinTAK 5.7 at all?** A full re-fork of 5.7 from current 5.6 (C-17) was descoped as
-  too large; the gap is ~6–7 engineer-days, laid out phase by phase in
-  `docs/remediation/wp3-wintak-57-parity.md`. The tree **cannot compile as delivered** (`libs/` is
-  empty on disk while the csproj references nine assemblies by `HintPath`), so it is not usable
-  today regardless. **Default taken:** kept, given a distinct identity
-  (`FeatureLink.WinTAK57` / `0.9.0-pre`, was `FeatureLink` / `2.6.9` — *byte-identical to 5.6*),
-  and marked "INCOMPLETE PORT — not for release" in the manifest, the assembly description and an
-  MSBuild warning on every Release build. **Decide:** fund the port, or state in writing that
-  WinTAK 5.7 is out of scope for this delivery.
+- **WP3 — ship WinTAK 5.7 at all?** **Answered 2026-12-23: yes, keep working on it, and point people to
+  TAKX 5.8.** WinTAK is in long-term support, not end of life. `WinTAK5.7/` now builds the source in
+  `WinTAK5.6/` and carries the suite version. Left: load it once in a real WinTAK 5.7.
 - **WP3 — the `shp` wire-format key names need ratifying in `CONFIG-FORMAT.md`.** WinTAK now reads
   and writes a compact shape-styling block — `{"f":field,"s":{…},"bv":{value:{…}}}` with style keys
   `sc`/`sw`/`sd`/`fc`/`fs` and colours as `#aarrggbb`. It is the **only** implementation that
