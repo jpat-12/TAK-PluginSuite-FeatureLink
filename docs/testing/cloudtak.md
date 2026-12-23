@@ -20,17 +20,22 @@ is the Appendix B §N design, scheduled for WP6; it is not built. So the CloudTA
 needs its Content-Security-Policy `connect-src` to permit your ArcGIS hosts, or **every** network
 call the plugin makes fails with an opaque `Failed to fetch` and nothing appears in the UI.
 
-In your CloudTAK `.env` / `docker-compose.yml`:
+In a compose file for CloudTAK's `api` service (which file:
+[`CloudTAK/README.md`](../../CloudTAK/README.md), "Required server config"). `.env` alone does
+nothing, and the value takes commas, not spaces:
 
-```
-NGINX_CSP_CONNECT_SRC="'self' https://*.arcgis.com https://www.arcgis.com"
+```yaml
+services:
+  api:
+    environment:
+      NGINX_CSP_CONNECT_SRC: "https://www.arcgis.com,https://*.arcgis.com"
 ```
 
 Add your ArcGIS Enterprise host too if you are not on ArcGIS Online. `install.sh` still does not
 check for or mention this (that fix is deferred — see §5), so verify it by hand:
 
 ```bash
-grep -R NGINX_CSP_CONNECT_SRC /path/to/CloudTAK/.env /path/to/CloudTAK/docker-compose.yml
+cd /path/to/CloudTAK && docker compose config | grep NGINX_CSP_CONNECT_SRC
 ```
 
 **If the plugin appears totally dead — no layers, no counts, no errors — check this first.**
@@ -84,7 +89,9 @@ All three must exit 0. Expected output is in §2.
 
 ```bash
 cd CloudTAK
-./install.sh /path/to/CloudTAK          # copies plugin/ -> <CloudTAK>/api/web/plugins/featurelink/
+./install.sh /path/to/CloudTAK          # CloudTAK 14: copies plugin/ -> <CloudTAK>/app/plugins-local/featurelink/
+                                        #   and writes <CloudTAK>/app/plugins/featurelink.ts
+                                        # older 13.x: <CloudTAK>/api/web/plugins/featurelink/
                                         # then: docker compose build --no-cache api  (5-15 min)
                                         #       docker compose up -d --force-recreate api
 ```
@@ -102,13 +109,9 @@ Then open the right-side menu → **FeatureLink**.
 ### 1.4 If CloudTAK's own typecheck complains about `@tak-ps/cloudtak`
 
 WP2 added `CloudTAK/plugin/types/cloudtak.d.ts`, an ambient `declare module '@tak-ps/cloudtak'`
-stub, so `npm run check` can pass outside a CloudTAK checkout (it was permanently red before). The
-runtime build is esbuild and does not typecheck, so this cannot break the docker build — but if
-CloudTAK's own `vue-tsc` picks the file up it may report a duplicate module declaration against the
-real package.
-
-Fix if that happens: `rm -rf <CloudTAK>/api/web/plugins/featurelink/types/` and rebuild. Tell me and
-I will scope the stub behind a tsconfig `paths` entry instead.
+stub, so `npm run check` can pass outside a CloudTAK checkout (it was permanently red before).
+`install.sh` leaves `types/` out of the deployed copy, so CloudTAK's own `vue-tsc` checks the plugin
+against the real types.
 
 ---
 

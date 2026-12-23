@@ -299,6 +299,23 @@ jobs:
           done
           exit $bad
 
+  webtak:
+    name: WebTAK viewer (test / bundle)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      # No dependencies to install. One test fails when dist/ was not rebuilt.
+      - name: Tests
+        working-directory: WebTAK
+        run: npm test
+
   infratak:
     name: Infra-TAK (lint / test)
     runs-on: ubuntu-latest
@@ -433,6 +450,10 @@ jobs:
       - name: Show toolchain
         run: dotnet --info
 
+      # The published 2.6.9 .wpk had no Newtonsoft.Json.dll in it.
+      - name: Package contents (stand-in DLLs)
+        run: python .github/scripts/test_wpk.py
+
       - name: Unit tests (net8.0, no WinTAK SDK)
         run: |
           set -euo pipefail
@@ -505,6 +526,7 @@ jobs:
       - atak-tests
       - wintak-tests
       - takx
+      - webtak
     runs-on: ubuntu-latest
     permissions:
       contents: read

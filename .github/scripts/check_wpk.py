@@ -16,9 +16,11 @@ what downgrades the peer-JSON-parsing DoS from CRITICAL to HIGH. If the host sup
 older Newtonsoft, that default is absent and the original claim re-applies. So packaging the
 pinned assembly is load-bearing for two findings, not one.
 
+It happened for real: the published FeatureLink-2.6.9-5.6.0.151.wpk holds only FeatureLink.dll.
+
 A build that produces a .wpk missing a required assembly is indistinguishable, from the
 build log, from a good one. That is precisely why this must be a gate rather than a review
-item.
+item. Both WinTAK projects run this script on the package at the end of every Release build.
 
 Run:
     python .github/scripts/check_wpk.py path/to/FeatureLink.wpk
@@ -30,12 +32,19 @@ import os
 import sys
 import zipfile
 
+# The folder WinTAK loads the plugin from. A DLL anywhere else in the package is not found.
+PLUGIN_DIR = "plugin/x64/FeatureLink/"
+
 # Assemblies that MUST be inside the package. FeatureLink.dll is the plugin itself;
-# Newtonsoft.Json.dll is the pinned dependency from packages.config.
+# Newtonsoft.Json.dll is the pinned dependency from packages.config. test_wpk.py fails when a
+# package is added to packages.config and not here.
 REQUIRED = ("FeatureLink.dll", "Newtonsoft.Json.dll")
 
 # Files WinTAK's loader needs in order to identify the package at all.
-REQUIRED_METADATA = ("MANIFEST.xml",)
+REQUIRED_METADATA = ("manifest.xml",)
+
+# WinTAK supplies these itself. A second copy can load next to its own and break both.
+HOST_PREFIXES = ("wintak.", "tak.engine", "prism")
 
 
 def main() -> int:
@@ -51,7 +60,7 @@ def main() -> int:
 
     with zipfile.ZipFile(path) as zf:
         names = zf.namelist()
-        sizes = {os.path.basename(n).lower(): zf.getinfo(n).file_size for n in names}
+        sizes = {n.lower(): zf.getinfo(n).file_size for n in names}
 
     print(f"Package : {path} ({os.path.getsize(path)} bytes)")
     print(f"Entries : {len(names)}")
@@ -62,23 +71,28 @@ def main() -> int:
     failures: list[str] = []
 
     for required in REQUIRED:
-        if required.lower() not in sizes:
+        entry = (PLUGIN_DIR + required).lower()
+        if entry not in sizes:
             failures.append(
-                f"MISSING ASSEMBLY: {required} is not in the package.\n"
+                f"MISSING ASSEMBLY: {PLUGIN_DIR}{required} is not in the package.\n"
                 f"    A .wpk without it either fails to load or silently binds to whatever\n"
                 f"    version the host WinTAK supplies. Fix build-wpk.py to copy every\n"
-                f"    assembly resolved by packages.config into the package root."
+                f"    assembly resolved by packages.config into {PLUGIN_DIR}."
             )
-        elif sizes[required.lower()] == 0:
+        elif sizes[entry] == 0:
             failures.append(f"ZERO-LENGTH ASSEMBLY: {required} is present but empty.")
         else:
-            print(f"  OK  {required} ({sizes[required.lower()]} bytes)")
+            print(f"  OK  {required} ({sizes[entry]} bytes)")
 
     for required in REQUIRED_METADATA:
         if required.lower() not in sizes:
             failures.append(f"MISSING METADATA: {required} is not in the package.")
         else:
             print(f"  OK  {required} ({sizes[required.lower()]} bytes)")
+
+    for name in names:
+        if os.path.basename(name).lower().startswith(HOST_PREFIXES):
+            failures.append(f"HOST ASSEMBLY: {name} belongs to WinTAK and must not be packaged.")
 
     if failures:
         print(f"\nWPK PACKAGING: FAILED ({len(failures)} problem(s))\n", file=sys.stderr)

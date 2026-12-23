@@ -198,8 +198,8 @@ Each was defaulted rather than blocked on; the default taken is stated. All are 
    A dedicated WinTAK registration should be minted.
 5. **Package version.** *Default taken:* 5.6 → `2.7.0` (was `2.6.9`; the README claimed it tracks
    the ATAK line, which was 15 patch versions ahead), 5.7 → `0.9.0-pre`.
-6. **Company / copyright holder.** *Default taken:* `Civil Air Patrol — FeatureLink project`,
-   Apache-2.0 per the repo `LICENSE`. Replace if the correct legal entity differs.
+6. **Company / copyright holder.** *Answered 2026-12-22:* Jonathan Pattara, not Civil Air Patrol.
+   Apache-2.0 per the repo `LICENSE`.
 7. **Minimum auto-refresh interval, 30 s.** *Default taken:* clamps a peer-supplied `freq.iv`.
    Tighten or loosen to taste; the point is that `iv:1` must not be honoured.
 8. **PLI CE/LE source.** *Default taken:* `selfEvent?.Point?.CE90/LE90`, inferred by analogy with

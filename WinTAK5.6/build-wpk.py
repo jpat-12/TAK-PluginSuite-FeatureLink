@@ -153,6 +153,13 @@ def main():
     if manifest_path is None:
         manifest_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "MANIFEST.xml")
 
+    # A build that fails below must not leave an older package behind that looks like its result.
+    try:
+        if os.path.isfile(out_path):
+            os.remove(out_path)
+    except OSError as exc:
+        fail("cannot replace %r, close whatever has it open: %s" % (out_path, exc))
+
     dependencies = collect_dependencies(build_dir, primary_dll_name)
     missing = [d for d in REQUIRED_DEPENDENCIES if d not in dependencies]
     if missing:
@@ -170,8 +177,6 @@ def main():
         except OSError as exc:
             fail("cannot create output directory %r: %s" % (out_dir, exc))
 
-    # zipfile mode "w" truncates; the previous explicit os.remove() only added a failure
-    # mode when a shell/preview handler held a lock on the old artifact.
     try:
         with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("manifest.xml", manifest.encode("utf-8"))

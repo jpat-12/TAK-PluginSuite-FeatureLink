@@ -13,7 +13,7 @@ const CD_SIG = 0x02014b50;
  * hostile package (it arrives from any TAK user) from exhausting the browser tab.
  */
 export const MAX_ZIP_ENTRIES = 1000;
-export const MAX_ENTRY_TEXT_BYTES = 1024 * 1024;
+export const MAX_ENTRY_BYTES = 1024 * 1024;
 
 interface ZipEntry {
     name: string;
@@ -61,7 +61,7 @@ function listEntries(buf: ArrayBuffer): ZipEntry[] {
     return entries;
 }
 
-async function readEntryText(buf: ArrayBuffer, entry: ZipEntry): Promise<string> {
+async function readEntryBytes(buf: ArrayBuffer, entry: ZipEntry, max = MAX_ENTRY_BYTES): Promise<ArrayBuffer> {
     const view = new DataView(buf);
     // The local file header's own name/extra-field lengths can differ slightly from the Central
     // Directory's copy — read them fresh to find exactly where compressed data starts.
@@ -72,12 +72,12 @@ async function readEntryText(buf: ArrayBuffer, entry: ZipEntry): Promise<string>
     const compressed = new Uint8Array(buf, dataStart, entry.compressedSize);
 
     if (entry.method === 0) {
-        if (compressed.byteLength > MAX_ENTRY_TEXT_BYTES) throw new Error('ZIP entry is too large');
-        return new TextDecoder().decode(compressed); // stored, no compression
+        if (compressed.byteLength > max) throw new Error('ZIP entry is too large');
+        return compressed.slice().buffer; // stored, no compression
     }
     if (entry.method === 8) {
         const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        return await readCapped(stream, MAX_ENTRY_TEXT_BYTES);
+        return await readCapped(stream, max);
     }
     throw new Error(`Unsupported ZIP compression method: ${entry.method}`);
 }
@@ -87,7 +87,7 @@ async function readEntryText(buf: ArrayBuffer, entry: ZipEntry): Promise<string>
  * ZIP header are whatever the sender wrote, so they are not trusted: a few KB of deflate can expand
  * to gigabytes, and `Response.text()` would buffer all of it.
  */
-async function readCapped(stream: ReadableStream<Uint8Array>, max: number): Promise<string> {
+async function readCapped(stream: ReadableStream<Uint8Array>, max: number): Promise<ArrayBuffer> {
     const reader = stream.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
@@ -108,7 +108,40 @@ async function readCapped(stream: ReadableStream<Uint8Array>, max: number): Prom
     const out = new Uint8Array(total);
     let offset = 0;
     for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
-    return new TextDecoder().decode(out);
+    return out.buffer;
+}
+
+async function readEntryText(buf: ArrayBuffer, entry: ZipEntry): Promise<string> {
+    return new TextDecoder().decode(await readEntryBytes(buf, entry));
+}
+
+/** A ZIP opened once, so a package's entries can be read by name without re-parsing it. */
+export interface ZipArchive {
+    names: string[];
+    text(name: string): Promise<string>;
+    /** `max` raises the size cap for an entry that is itself a package (a zipped iconset). */
+    bytes(name: string, max?: number): Promise<ArrayBuffer>;
+}
+
+/** Opens a ZIP for reading by entry name, or returns null when the buffer is not a ZIP. */
+export function openZip(zipBuf: ArrayBuffer): ZipArchive | null {
+    let entries: ZipEntry[];
+    try {
+        entries = listEntries(zipBuf);
+    } catch {
+        return null;
+    }
+    const byName = new Map(entries.map(e => [e.name, e]));
+    const get = (name: string): ZipEntry => {
+        const entry = byName.get(name);
+        if (!entry) throw new Error(`No "${name}" in the ZIP`);
+        return entry;
+    };
+    return {
+        names: entries.map(e => e.name),
+        text: name => readEntryText(zipBuf, get(name)),
+        bytes: (name, max) => readEntryBytes(zipBuf, get(name), max),
+    };
 }
 
 // Returns the text content of the first entry whose name ends with `suffix`, or null if none

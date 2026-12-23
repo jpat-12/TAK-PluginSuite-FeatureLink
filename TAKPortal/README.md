@@ -6,6 +6,8 @@ entry under **Administration** to an existing
 deployed by [infra-TAK](https://github.com/jpat-12/infra-TAK), default
 `~/TAK-Portal`, Docker Compose).
 
+Running the portal? Start with the [admin guide](ADMIN-GUIDE.md).
+
 **Administration → FeatureLink Configs** is the full FeatureLink Display
 Configurator — the same tool infra-TAK runs at `Infra-TAK/`
 (`featurelink_displayconfig_assets/index.html`), ported into TAK Portal as its
@@ -35,7 +37,7 @@ either policy, editing or deleting an existing config is still restricted to who
 created it (`created_by`, stamped server-side) or an admin. The Administration hub page
 (`/featurelink-configs` itself, the list view) still requires `page.featurelink_configs`.
 
-## Sharing a config: QR and Open in CloudTAK
+## Sharing a config: QR, Open in TAKX, CloudTAK or WinTAK
 
 - **Config QR** (hub rows and the Onboarding cards): a QR code carrying the config itself, the
   same plugin-ready JSON as Download and the configurator's "URL + Config" QR mode, for the
@@ -50,6 +52,16 @@ created it (`created_by`, stamped server-side) or an admin. The Administration h
   environment, or write `{"cloudtakUrl": "https://<your-cloudtak-host>"}` to
   `data/featurelink-configs/client-links.json` (inside the `tak_portal_data` volume, so no
   compose edit is needed). Only `https://` addresses are accepted.
+- **Open in TAKX** (same three places) is the recommended desktop hand-off. A web page can't open
+  TAKX itself, so the button downloads the config as a `.featurelinkshare` file and shows the next
+  step: in TAKX, **FeatureLink → Layers → + Add Layer → Open file…** and pick the file.
+- **Open in WinTAK (legacy)** downloads the same file. The WinTAK 5.6 plugin watches the Downloads
+  folder and asks before it adds the layer; WinTAK 5.7 has no receiver. WinTAK is end of life, so
+  use TAKX where you can.
+
+  Both use `GET /api/featurelink/configs/:id/download?as=featurelinkshare`, the same JSON and the
+  same sign-in as Download under a different file name. On a computer running both clients, either
+  button also triggers WinTAK's prompt, because the file is the same.
 
 ## Why a module instead of a fork
 
@@ -153,14 +165,16 @@ network call it has to authenticate on its own.
   run, `portalAuth.middleware.js` has already verified the request and set
   `req.authentikUser`. Serves each dataset's `exported_config` verbatim.
 - **`views/featurelink-configs.ejs`** — the Administration hub (list saved
-  dataset configs, Open/Link QR/Config QR/Open in CloudTAK/Copy-link/Delete, "+ Add Data
+  dataset configs, Open/Open in TAKX/Link QR/Config QR/Open in CloudTAK/Open in WinTAK
+  (legacy)/Copy-link/Delete, "+ Add Data
   Layer(s)"). That button opens the configurator's Add Data source picker: Web Map (resolves
   every FeatureLayer it contains — one becomes a normal single-dataset session; several are
   listed with a checkbox each so you pick which ones to bring over, then "keep together"
   (tagged with a shared `group`, still independent datasets) vs. "display separately") or a single
   FeatureLayer, with or without setting up its symbology up front.
 - **`views/featurelink.ejs`** — the Onboarding page (list configs; Download, QR,
-  Open in ATAK and, when configured, Open in CloudTAK for any dataset with a live
+  Open in ATAK, Open in TAKX, Open in WinTAK (legacy) and, when configured, Open in CloudTAK
+  for any dataset with a live
   FeatureLayer configured).
 - Patches (idempotent) to:
   - **`services/permissions.registry.js`** — `page.featurelink_configs`
@@ -202,13 +216,9 @@ permission by default).
 
 ## Updating
 
-Re-run `bash install.sh` — it's idempotent (each patch checks for its own
-marker before applying) and safe to run repeatedly, including after `git
-pull`ing a newer TAK Portal `main` from upstream. If the module's own repo
-has a git remote, `install.sh` pulls it first automatically. If you're
-updating from the pre-configurator-port version of this module, `install.sh`
-migrates the old mount away automatically — verified with a round-trip test
-(old state → migrated → uninstalled) that reproduces upstream byte-for-byte.
+Run `bash install.sh` again. It is safe to repeat, and it replaces what older versions of this
+module added. Do it after every `./takportal update` too: the updater checks out a clean copy of
+TAK Portal, which takes FeatureLink's hooks out.
 
 ## Uninstall
 
@@ -220,16 +230,24 @@ Reverses the patches, deletes the copied files (including the configurator
 assets), and rebuilds. Leaves `data/featurelink-configs/` in place — delete
 it by hand if you also want the saved dataset configs gone.
 
-## Known assumption / drift risk
+## Supported TAK Portal versions
 
-The patches in `install.sh` anchor on exact strings from TAK Portal's
-`server.js`, `permissions.registry.js`, `portalAuth.middleware.js`, and
-`views/partials/sidebar.ejs` as of the version this module was written
-against (verified against the live upstream source, including a round-trip
-install/uninstall check that reproduces the original files byte-for-byte). If
-upstream restructures those files significantly, a patch step will print an
-`ERROR: could not find ... anchor` and exit rather than silently corrupt the
-file — re-check the anchor against the new upstream source if that happens.
+TAK Portal **1.3.22 and newer, including every 2.x release up to 2.1.12**. The installer checks
+first (`node patch-portal.js --check <portal>`). If a TAK Portal release has moved something this
+module attaches to, it says what is missing and leaves the portal unchanged.
+
+To check a new release before you update the server:
+
+```bash
+bash test/upstream/check-upstream.sh            # newest release of each line, plus main
+bash test/upstream/check-upstream.sh 2.1.12     # one release
+```
+
+CI runs the same check every Monday (`.github/workflows/portal-upstream.yml`).
+
+FeatureLink stays a patch set, not a fork or an upstream pull request: everything it changes in
+TAK Portal's own files is in `patch-portal.js`, between `featurelink:begin` and `featurelink:end`
+comments.
 
 The ported `index.html` itself is a snapshot of infra-TAK's configurator as
 of when this module was built — it does not auto-update if infra-TAK's own
