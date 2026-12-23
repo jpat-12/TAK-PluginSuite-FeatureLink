@@ -1,6 +1,6 @@
 /*
- * FeatureLink hand-off helpers shared by the Display Configurator and the two portal pages
- * (Administration -> FeatureLink Configs, Onboarding -> FeatureLink).
+ * FeatureLink hand-off helpers shared by the FeatureLink site's pages and TAK Portal's
+ * Onboarding -> FeatureLink page (TAKPortal/assets/featurelink/ holds the same file).
  *
  *   cloudtakImportUrl(base, config)  T-607 "Open in CloudTAK": a link that opens CloudTAK and
  *                                    offers the config to the FeatureLink plugin there.

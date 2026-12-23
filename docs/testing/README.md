@@ -61,7 +61,8 @@ verified mechanically actually are.
 
 ```bash
 # 332 tests that did not exist before this branch
-cd TAKPortal              && npm test     # expect 93/93
+cd ConfigSite             && npm test
+cd TAKPortal              && npm test
 cd CloudTAK/plugin        && npm run check && npm run lint && npm test   # expect exit 0, exit 0, 23/23
 cd WinTAK5.6/Tests/FeatureLink.Tests && dotnet test                      # expect 216/216
 ```
@@ -222,7 +223,7 @@ a single config from TAK Portal through to all three clients.
    otherwise.**
 4. Check `{uid}/{group}/{file}` icon-path identity across platforms for a layer whose name exceeds
    54 characters — the C-39 case. Golden vectors:
-   `TAKPortal/test/fixtures/auto-iconset-golden-vectors.json`.
+   `ConfigSite/test/fixtures/auto-iconset-golden-vectors.json`.
 
 **Known cross-platform hazard:** WinTAK now implements the C-24 precedence rule correctly. ATAK and
 CloudTAK have also landed their C-24 fixes, so all three *should* now agree — but this specific

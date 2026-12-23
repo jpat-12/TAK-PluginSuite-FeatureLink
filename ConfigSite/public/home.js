@@ -211,7 +211,7 @@
     try {
       await api(`/api/featurelink/admin/datasets/${encodeURIComponent(sharing.config.id)}/sharing`, { method: 'PUT', body });
       $('share-dialog').close();
-      say(`${sharing.config.name}: ${sharingText(body).toLowerCase()}.`);
+      say(`${sharing.config.name}: ${sharingText(body)}.`);
       await load();
     } catch (err) {
       $('share-error').textContent = err.message;

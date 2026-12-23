@@ -2,7 +2,7 @@
 //
 // TAK Portal's FeatureLink pages link to
 //     <cloudtak>/#featurelink-import=<base64url(UTF-8 JSON of a plugin-ready display config)>
-// (TAKPortal/assets/featurelink-configurator/featurelink-links.js builds it). The config rides in
+// (ConfigSite/assets/configurator/featurelink-links.js builds it). The config rides in
 // the URL fragment, which browsers never send to a server, so it stays out of access logs and
 // cannot overflow nginx's request-line limit.
 //

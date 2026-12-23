@@ -1,10 +1,7 @@
 #!/bin/bash
-# uninstall.sh — remove the FeatureLink Configs module from a TAK Portal
-# install. Reverses install.sh's patches to server.js, permissions.registry.js,
-# portalAuth.middleware.js, and views/partials/sidebar.ejs, deletes the copied
-# route/service/view files, and rebuilds. Does NOT delete
-# data/featurelink-configs/ — remove that by hand if you also want the saved
-# configs gone.
+# uninstall.sh: take the FeatureLink page out of TAK Portal. Undoes install.sh's edits, deletes the
+# copied files and rebuilds. Does NOT delete data/featurelink-configs/ (the link to the FeatureLink
+# site, and configs saved by older versions). The FeatureLink site itself keeps running.
 #
 # Usage:
 #   bash uninstall.sh [/path/to/TAK-Portal]
@@ -13,7 +10,9 @@ set -euo pipefail
 
 PORTAL_DIR="${1:-}"
 if [ -z "$PORTAL_DIR" ]; then
-    for d in "$HOME/TAK-Portal" /opt/TAK-Portal /root/TAK-Portal; do
+    # Docker knows where a running portal was started from. $HOME is root's under sudo.
+    RUNNING="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' tak-portal 2>/dev/null || true)"
+    for d in "$RUNNING" "$HOME/TAK-Portal" /opt/TAK-Portal /root/TAK-Portal; do
         if [ -f "$d/server.js" ]; then
             PORTAL_DIR="$d"; break
         fi
@@ -33,7 +32,7 @@ node "$MODULE_DIR/patch-portal.js" --remove "$PORTAL_DIR"
 rm -f "$PORTAL_DIR"/routes/featurelink*.routes.js
 rm -f "$PORTAL_DIR"/services/featurelink*.service.js
 rm -f "$PORTAL_DIR/views/featurelink-configs.ejs" "$PORTAL_DIR/views/featurelink.ejs"
-rm -rf "$PORTAL_DIR/assets/featurelink-configurator"
+rm -rf "$PORTAL_DIR/assets/featurelink" "$PORTAL_DIR/assets/featurelink-configurator"
 echo "==> Removed module files"
 
 echo "==> Rebuilding TAK Portal (docker compose up -d --build)..."

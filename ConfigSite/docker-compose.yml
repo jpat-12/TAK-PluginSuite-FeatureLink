@@ -1,4 +1,6 @@
 # FeatureLink's config site. install.sh writes .env, then starts this.
+name: featurelink
+
 services:
   featurelink-site:
     build: .

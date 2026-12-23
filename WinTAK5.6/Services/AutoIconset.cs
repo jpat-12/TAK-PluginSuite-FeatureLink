@@ -27,7 +27,7 @@ namespace FeatureLink.Services
     /// triple <c>{uid}/{group}/{filename}</c>, because that string is what travels in a CoT and
     /// what every peer resolves against its own installed set. Every derivation below is
     /// therefore fixed by spec rather than by taste, and is asserted against the shared golden
-    /// vectors in <c>TAKPortal/test/fixtures/auto-iconset-golden-vectors.json</c>.</para>
+    /// vectors in <c>ConfigSite/test/fixtures/auto-iconset-golden-vectors.json</c>.</para>
     ///
     /// <para><b>Culture is the live hazard on this platform.</b> Under <c>tr-TR</c>,
     /// <c>"I".ToLower()</c> is <c>"ı"</c> (dotless), which would change a hashed URL and silently

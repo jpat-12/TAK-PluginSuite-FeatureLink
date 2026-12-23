@@ -54,6 +54,7 @@
 /WinTAK5.6/                         @jpat-12
 /WinTAK5.7/                         @jpat-12
 /CloudTAK/                          @jpat-12
+/ConfigSite/                        @jpat-12
 /TAKPortal/                         @jpat-12
 /Infra-TAK/                         @jpat-12
 
@@ -65,5 +66,5 @@
 # ── Icon corpora ─────────────────────────────────────────────────────────────
 # Two byte-identical 7,461-file copies. Nothing but review and the CI parity job stops them
 # from diverging, and divergence breaks the iconset UID contract silently.
-/TAKPortal/assets/featurelink-configurator/icons/    @jpat-12
+/ConfigSite/assets/configurator/icons/    @jpat-12
 /Infra-TAK/featurelink_displayconfig_assets/icons/   @jpat-12

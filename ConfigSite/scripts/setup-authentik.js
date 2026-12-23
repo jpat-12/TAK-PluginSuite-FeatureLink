@@ -35,6 +35,8 @@ async function main(env) {
   const settings = {
     name: NAME,
     client_type: "confidential",
+    // Newer Authentik versions allow no sign-in at all until this is set. Older ones ignore it.
+    grant_types: ["authorization_code"],
     authorization_flow: await flow("authorization", "default-provider-authorization-implicit-consent"),
     invalidation_flow: await flow("invalidation", "default-provider-invalidation-flow"),
     include_claims_in_id_token: true,

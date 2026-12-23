@@ -2536,7 +2536,7 @@ namespace FeatureLink.ViewModels
         /// C-07, the core of it: when a layer carries no explicit display config, its own
         /// published <c>drawingInfo.renderer</c> is read and translated into compact
         /// <c>sym</c>/<c>shp</c> blocks — exactly what
-        /// <c>TAKPortal/services/featurelinkArcgisIconset.service.js:236-244</c> does server-side
+        /// <c>ConfigSite/services/featurelinkArcgisIconset.service.js:236-244</c> does server-side
         /// and what <c>DisplayConfig.forAutoIcons</c> does on ATAK. WinTAK previously discarded
         /// <c>drawingInfo</c> outright in <c>FetchLayerInfoAsync</c>, so no symbology of any kind
         /// was resolved on the download path.

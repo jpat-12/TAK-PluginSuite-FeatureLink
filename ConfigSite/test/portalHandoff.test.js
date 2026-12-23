@@ -9,9 +9,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const H = require("./helpers/portalHarness");
+const H = require("./helpers/siteHarness");
 
-const ASSETS = path.join(__dirname, "..", "assets", "featurelink-configurator");
+const ASSETS = path.join(__dirname, "..", "assets", "configurator");
 const LINKS_JS = path.join(ASSETS, "featurelink-links.js");
 const CAPS = "/api/featurelink/configs/capabilities";
 
@@ -106,32 +106,31 @@ test.after(async () => {
 
 test("the vendored QR and Excel libraries are actually served (every QR button needs them)", async () => {
   for (const file of ["qrcode-1.4.4.min.js", "xlsx-0.20.3.full.min.js"]) {
-    const res = await H.request({ url: srv.url, path: `/featurelink-configs/configurator/vendor/${file}`, as: "alice" });
+    const res = await H.request({ url: srv.url, path: `/configurator/vendor/${file}`, as: "alice" });
     assert.strictEqual(res.status, 200, file);
     assert.match(res.headers["content-type"], /javascript/);
     assert.strictEqual(res.headers["x-content-type-options"], "nosniff");
   }
-  const notListed = await H.request({ url: srv.url, path: "/featurelink-configs/configurator/vendor/VENDOR.md", as: "alice" });
+  const notListed = await H.request({ url: srv.url, path: "/configurator/vendor/VENDOR.md", as: "alice" });
   assert.strictEqual(notListed.status, 404);
-  const traversal = await H.request({ url: srv.url, path: "/featurelink-configs/configurator/vendor/..%2Findex.html", as: "alice" });
+  const traversal = await H.request({ url: srv.url, path: "/configurator/vendor/..%2Findex.html", as: "alice" });
   assert.strictEqual(traversal.status, 404);
 });
 
 test("the shared hand-off script is served", async () => {
-  const res = await H.request({ url: srv.url, path: "/featurelink-configs/configurator/featurelink-links.js", as: "alice" });
+  const res = await H.request({ url: srv.url, path: "/configurator/featurelink-links.js", as: "alice" });
   assert.strictEqual(res.status, 200);
   assert.match(res.text, /FeatureLinkLinks/);
 });
 
 test("every page that draws a QR or a CloudTAK link loads the scripts it uses", () => {
   const pages = {
-    "views/featurelink-configs.ejs": ["qrcode-1.4.4.min.js", "featurelink-links.js"],
-    "views/featurelink.ejs": ["qrcode-1.4.4.min.js", "featurelink-links.js"],
-    "assets/featurelink-configurator/index.html": ["qrcode-1.4.4.min.js", "featurelink-links.js"],
+    "views/home.html": ["qrcode-1.4.4.min.js", "featurelink-links.js"],
+    "assets/configurator/index.html": ["qrcode-1.4.4.min.js", "featurelink-links.js"],
   };
   for (const [rel, scripts] of Object.entries(pages)) {
     const text = fs.readFileSync(path.join(__dirname, "..", rel), "utf-8");
-    for (const s of scripts) assert.ok(text.includes(`/featurelink-configs/configurator/`) && text.includes(s), `${rel} must load ${s}`);
+    for (const s of scripts) assert.ok(text.includes(`/configurator/`) && text.includes(s), `${rel} must load ${s}`);
   }
 });
 
@@ -143,6 +142,12 @@ test("a desktop hand-off downloads the saved config as a .featurelinkshare file"
     json: { name, source_type: "url", source_url: CONFIG.url, state: {}, exported_config: CONFIG },
   });
   assert.strictEqual(saved.status, 200, saved.text);
+
+  const sharing = await H.request({
+    url: srv.url, path: `/api/featurelink/admin/datasets/${saved.json.id}/sharing`, method: "PUT", as: "root", admin: true, csrf: H.VALID_CSRF,
+    json: { everyone: true, groups: [] },
+  });
+  assert.strictEqual(sharing.status, 200, sharing.text);
 
   const share = await H.request({ url: srv.url, path: L.shareDownloadUrl(saved.json.id), as: "alice" });
   assert.strictEqual(share.status, 200);
@@ -202,7 +207,6 @@ test("the CloudTAK address can come from client-links.json in the data volume", 
 // ---------------------------------------------------------------------------
 
 test("regenerating an icon set bumps its revision so open configurators reload the images", () => {
-  H.installHostStubs();
   const svc = require("../services/featurelinkCustomIcons.service");
   const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a5e60000000049454e44ae426082", "hex");
   const admin = { username: "root", isAdmin: true };

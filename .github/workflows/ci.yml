@@ -243,6 +243,58 @@ jobs:
       - name: Unit tests
         run: npm test
 
+  configsite:
+    name: Config site (lint / test / image)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ConfigSite
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      # install.sh and uninstall.sh are how this component is deployed, with root-adjacent
+      # effects. A syntax error in them is a production outage, and they are never compiled.
+      - name: Shell script syntax check
+        run: |
+          set -euo pipefail
+          for f in install.sh uninstall.sh; do
+            [ -f "$f" ] || continue
+            bash -n "$f" && echo "OK  $f"
+          done
+
+      # A CRLF shebang line makes a script fail on Linux with `bad interpreter: /bin/bash^M`.
+      # .gitattributes pins *.sh to LF; this asserts the pin actually held.
+      - name: Assert shell scripts are LF (see .gitattributes)
+        run: |
+          set -euo pipefail
+          bad=0
+          for f in install.sh uninstall.sh; do
+            [ -f "$f" ] || continue
+            if head -c 2000 "$f" | grep -q $'\r'; then
+              echo "::error::$f contains CR characters. It will not execute on Linux."
+              bad=1
+            fi
+          done
+          exit $bad
+
+      - name: The container image builds
+        run: docker build -t featurelink-site .
+
   takportal:
     name: TAK Portal (lint / test)
     runs-on: ubuntu-latest
@@ -521,6 +573,7 @@ jobs:
       - icon-corpus-parity
       - clean-clone-build
       - cloudtak
+      - configsite
       - takportal
       - infratak
       - atak-tests

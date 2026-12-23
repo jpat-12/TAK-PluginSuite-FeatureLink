@@ -14,7 +14,7 @@ namespace FeatureLink.Tests
     /// Conformance suite for <see cref="AutoIconset"/>.
     ///
     /// <para>The bulk of this file is driven off
-    /// <c>TAKPortal/test/fixtures/auto-iconset-golden-vectors.json</c> — the SAME fixture the
+    /// <c>ConfigSite/test/fixtures/auto-iconset-golden-vectors.json</c> — the SAME fixture the
     /// TAK Portal and ATAK implementations conform to. That matters more than the usual
     /// unit-test rationale: these functions are not merely required to be correct, they are
     /// required to be <b>identical across four independent implementations</b>. A locally
@@ -28,7 +28,7 @@ namespace FeatureLink.Tests
 
         private static readonly Lazy<JObject> Vectors = new Lazy<JObject>(() =>
         {
-            string path = Path.Combine(RepoLocator.Root, "TAKPortal", "test", "fixtures",
+            string path = Path.Combine(RepoLocator.Root, "ConfigSite", "test", "fixtures",
                 "auto-iconset-golden-vectors.json");
             return JObject.Parse(File.ReadAllText(path, Encoding.UTF8));
         });

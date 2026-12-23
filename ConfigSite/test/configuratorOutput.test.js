@@ -15,7 +15,7 @@ const vm = require("node:vm");
 
 const { mainScript, extractFunction, extractConst } = require("./helpers/scriptExtract");
 
-const HTML = path.join(__dirname, "..", "assets", "featurelink-configurator", "index.html");
+const HTML = path.join(__dirname, "..", "assets", "configurator", "index.html");
 const SRC = mainScript(HTML);
 
 const FUNCTIONS = [
@@ -37,7 +37,7 @@ function load() {
       ${FUNCTIONS.join(", ")}, QR_BYTE_LIMIT,
     };`,
   ];
-  const sandbox = { window: { location: { origin: "https://portal.example.com" } }, console };
+  const sandbox = { window: { location: { origin: "https://featurelink.example.com" } }, console };
   vm.createContext(sandbox);
   vm.runInContext(parts.join("\n\n"), sandbox, { filename: "configurator-extract.js" });
   return sandbox.api;
@@ -214,7 +214,7 @@ test("QR modes fall back when their source is missing", () => {
   const s = withLayer(api);
   assert.strictEqual(api.buildQRPayload("link"), api.buildQRPayload("compact"), "no saved id: link falls back to compact");
   s.savedDatasetId = "0123abcd";
-  assert.strictEqual(api.buildQRPayload("link"), "https://portal.example.com/featurelink-configs/configurator?load=0123abcd");
+  assert.strictEqual(api.buildQRPayload("link"), "https://featurelink.example.com/configurator?load=0123abcd");
   s.featureLayerUrl = null;
   assert.strictEqual(api.buildQRPayload("urlcfg"), api.buildQRPayload("compact"), "no layer URL: url+config falls back to compact");
   assert.strictEqual(JSON.parse(api.buildQRPayload("compact")).v, 1);

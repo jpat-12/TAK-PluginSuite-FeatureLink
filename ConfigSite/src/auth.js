@@ -80,8 +80,10 @@ function createAuth(config) {
   async function client() {
     const oidc = await import("openid-client");
     if (!discovery) {
-      const opts = config.issuer.startsWith("http:") ? { execute: [oidc.allowInsecureRequests] } : {};
-      discovery = oidc.discovery(new URL(config.issuer), config.clientId, config.clientSecret, undefined, opts);
+      // By default the library trusts the connection and skips the ID token's signature.
+      const execute = [oidc.enableNonRepudiationChecks];
+      if (config.issuer.startsWith("http:")) execute.push(oidc.allowInsecureRequests);
+      discovery = oidc.discovery(new URL(config.issuer), config.clientId, config.clientSecret, undefined, { execute });
       discovery.catch(() => { discovery = null; });
     }
     return { oidc, server: await discovery };

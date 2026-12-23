@@ -1,7 +1,7 @@
 /**
  * Custom icon sets — lets an admin/user upload their own icon images into the
  * Display Configurator's icon picker, alongside the bundled iconsets shipped
- * in assets/featurelink-configurator/icons/.
+ * in assets/configurator/icons/.
  *
  * Storage: data/featurelink-configs/custom-icons/<setName>/<file>, inside the
  * tak_portal_data volume so uploads survive rebuilds. manifest.json (in the

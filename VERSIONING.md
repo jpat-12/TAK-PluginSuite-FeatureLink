@@ -31,6 +31,7 @@ component declares that same number. There is no per-component version line.
 | WinTAK 5.6 | `WinTAK5.6/MANIFEST.xml` → `<version>`, and `Properties/AssemblyInfo.cs` → `AssemblyVersion`/`AssemblyFileVersion` |
 | WinTAK 5.7 | `WinTAK5.7/MANIFEST.xml` → `<version>`, and `Properties/AssemblyInfo.cs` → `AssemblyVersion`/`AssemblyFileVersion` |
 | CloudTAK | `CloudTAK/plugin/package.json` → `version` |
+| Config site | `ConfigSite/package.json` → `version` |
 | TAK Portal | `TAKPortal/package.json` → `version` |
 | Infra-TAK | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
 | TAKX 5.8 | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` (`TAKX5.8/build.gradle` reads `VERSION` directly) |

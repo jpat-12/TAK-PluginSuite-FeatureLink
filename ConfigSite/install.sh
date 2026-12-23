@@ -140,6 +140,7 @@ if docker inspect "$PORTAL_CONTAINER" >/dev/null 2>&1; then
   docker network connect infratak "$PORTAL_CONTAINER" 2>/dev/null || true
   # In TAK Portal's data volume, so it outlives updates and needs no change to its compose file.
   mkdir -p "$WORK/link/featurelink-configs"
+  chmod 755 "$WORK/link/featurelink-configs"  # docker cp gives the portal's folder this mode
   printf '{"siteUrl":"https://%s","apiUrl":"http://featurelink-site:8095","token":"%s"}\n' \
     "$DOMAIN" "$(saved FEATURELINK_PORTAL_TOKEN)" > "$WORK/link/featurelink-configs/site.json"
   docker cp "$WORK/link/featurelink-configs" "$PORTAL_CONTAINER:${PORTAL_DATA%/*}/" >/dev/null

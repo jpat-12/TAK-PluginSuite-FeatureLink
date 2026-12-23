@@ -1,7 +1,7 @@
 // T-607: "Open in CloudTAK" links from TAK Portal.
 //
 // TAK Portal builds <cloudtak>/#featurelink-import=<base64url(UTF-8 JSON)> in
-// TAKPortal/assets/featurelink-configurator/featurelink-links.js; `portalLink` below encodes the
+// ConfigSite/assets/configurator/featurelink-links.js; `portalLink` below encodes the
 // same way, so these tests pin the contract from the CloudTAK side.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';

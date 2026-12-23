@@ -2,7 +2,7 @@
 
 This is the payload contract between the **Display Configurator** (the same
 tool running at `Infra-TAK/featurelink_displayconfig_assets/index.html` and
-`TAKPortal/assets/featurelink-configurator/index.html` — identical code,
+`ConfigSite/assets/configurator/index.html` — identical code,
 ported) and the **FeatureLink ATAK/WinTAK plugin** (`ATAK5.6/`). If you change
 what one side produces, check this document against the other side's parser
 before shipping — the two are hand-synchronized, nothing enforces it at

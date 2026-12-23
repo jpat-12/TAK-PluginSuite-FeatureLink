@@ -1,7 +1,7 @@
 # FeatureLink — Privacy and Data-Handling Statement
 
 **Applies to:** the FeatureLink plugin suite — ATAK 5.6/5.7, WinTAK 5.6/5.7, CloudTAK,
-TAKX 5.8, TAK Portal, Infra-TAK.
+TAKX 5.8, the FeatureLink config site, TAK Portal, Infra-TAK.
 **Status of this document:** it describes the software **as it actually behaves today**,
 including behaviour that is a problem. §6 records a retention gap that is unresolved in
 code. Nothing here is aspirational.
@@ -173,12 +173,17 @@ when the plugin restarts. It is never uploaded as history.
 ending in `.featurelinkshare`. It reads no other file there, and every such file is shown to the
 operator for approval before anything is added.
 
-**TAK Portal's desktop buttons leave a file on the computer.** "Open in TAKX" and "Open in WinTAK
-(legacy)" save the layer config as a `.featurelinkshare` file, normally in the Downloads folder. It
+**TAK Portal's desktop buttons leave a file on the computer.** "Open in TAKX" and "Open in
+WinTAK" save the layer config as a `.featurelinkshare` file, normally in the Downloads folder. It
 holds the same JSON as Download (the layer's URL, name and display settings); no sign-in token or
 position is added. It stays there until someone deletes it. The file goes only from TAK Portal to the
 signed-in user's browser. TAKX does not watch the folder: it reads the file only when the operator
 picks it with Open file….
+
+**The FeatureLink config site stores what people save there:** configs, uploaded files and icon sets,
+with the username of whoever made them, in the `featurelink_data` Docker volume on your server. Its
+log records who saved, shared or deleted a config, with their IP address. Sign-ins are kept in memory
+and end after 8 hours. The site passes nothing on, except the icon requests it makes to ArcGIS.
 
 ## 5. Retention — what actually happens
 

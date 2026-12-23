@@ -20,13 +20,12 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const REPO = path.join(__dirname, "..", "..");
-const PORTAL_HTML = path.join(REPO, "TAKPortal", "assets", "featurelink-configurator", "index.html");
+const PORTAL_HTML = path.join(REPO, "ConfigSite", "assets", "configurator", "index.html");
 const INFRA_HTML = path.join(REPO, "Infra-TAK", "featurelink_displayconfig_assets", "index.html");
-const CONFIGS_EJS = path.join(REPO, "TAKPortal", "views", "featurelink-configs.ejs");
 const BROWSE_EJS = path.join(REPO, "TAKPortal", "views", "featurelink.ejs");
 
 const COPIES = [
-  ["TAK Portal configurator", PORTAL_HTML],
+  ["FeatureLink site configurator", PORTAL_HTML],
   ["Infra-TAK configurator", INFRA_HTML],
 ];
 
@@ -106,41 +105,18 @@ test("flEsc neutralises the audit's proof-of-concept payloads", () => {
   assert.strictEqual(flEsc("plain text 123 _-"), "plain text 123 _-");
 });
 
-test("C-05: featurelink-configs.ejs no longer builds an inline handler from a dataset name", () => {
-  const ejs = fs.readFileSync(CONFIGS_EJS, "utf-8");
-  // The exact defect: JSON.stringify escapes for JavaScript, not HTML, so the quotes it emits
-  // terminated the onclick="" attribute. A dataset name is attacker-controlled by any user.
-  assert.ok(!ejs.includes("JSON.stringify(d.name)"), "JSON.stringify(d.name) in markup is the C-05 sink");
-  assert.ok(!/onclick="showQr/.test(ejs), "showQr inline handler must be gone");
-  assert.ok(!/onclick="copyLink/.test(ejs), "copyLink inline handler must be gone");
-  assert.ok(ejs.includes("data-action"), "actions must be driven by data-* attributes");
-  assert.ok(ejs.includes("addEventListener"), "a delegated listener must replace the inline handlers");
+test("the home page keeps its scripts in files and builds rows with DOM nodes", () => {
+  const html = fs.readFileSync(path.join(REPO, "ConfigSite", "views", "home.html"), "utf-8");
+  const js = fs.readFileSync(path.join(REPO, "ConfigSite", "public", "home.js"), "utf-8");
+  // Its Content-Security-Policy refuses both of these, so they would fail silently in a browser.
+  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
+  assert.doesNotMatch(html, /\son\w+=/);
+  assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|document\.write/);
+  assert.match(js, /X-FeatureLink-CSRF/i);
 });
 
-test("C-05: neither EJS view interpolates user data into markup server-side", () => {
-  for (const file of [CONFIGS_EJS, BROWSE_EJS]) {
-    const ejs = fs.readFileSync(file, "utf-8");
-    // Raw EJS output tags are the server-side XSS vector. The only acceptable use is an include.
-    const raws = [...ejs.matchAll(/<%-([\s\S]*?)%>/g)].map((m) => m[1].trim());
-    for (const r of raws) {
-      assert.ok(
-        r.startsWith("include("),
-        `${path.basename(file)}: raw <%- %> output must be an include, got: ${r}`
-      );
-    }
-  }
-});
-
-test("C-38: neither EJS view loads a script from a remote origin", () => {
-  for (const file of [CONFIGS_EJS, BROWSE_EJS]) {
-    const ejs = fs.readFileSync(file, "utf-8");
-    const remote = [...ejs.matchAll(/<script[^>]*\bsrc="(https?:)?\/\/[^"]+"/g)].map((m) => m[0]);
-    assert.deepStrictEqual(remote, [], `${path.basename(file)} must not load a CDN script`);
-  }
-});
-
-test("C-10: the admin view sends the CSRF token on its mutating fetch", () => {
-  const ejs = fs.readFileSync(CONFIGS_EJS, "utf-8");
-  assert.ok(ejs.includes("X-FeatureLink-CSRF"), "DELETE must carry the double-submit token");
-  assert.ok(ejs.includes("fl_csrf"), "the page must read the token cookie");
+test("TAK Portal's page interpolates nothing server-side and loads no remote script", () => {
+  const ejs = fs.readFileSync(BROWSE_EJS, "utf-8");
+  for (const [, body] of ejs.matchAll(/<%-([\s\S]*?)%>/g)) assert.match(body.trim(), /^include\(/);
+  assert.doesNotMatch(ejs, /<script[^>]*\bsrc="(https?:)?\/\//);
 });

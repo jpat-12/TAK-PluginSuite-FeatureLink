@@ -1,21 +1,14 @@
 /**
  * C-03 authorisation matrix, and C-10 CSRF rejection.
  *
- * Every test here fails against a8f6f4a. The pre-fix behaviour is stated per test.
- *
- * Users: alice and bob are ordinary logged-in portal users; root is an admin (holds
- * page.featurelink_configs).
+ * Users: alice and bob are ordinary signed-in users; root is a FeatureLink admin.
  */
 
 const test = require("node:test");
 const assert = require("node:assert");
 
-const H = require("./helpers/portalHarness");
+const H = require("./helpers/siteHarness");
 
-// This suite exercises the per-record OWNERSHIP model, so it runs with the policy that lets
-// ordinary users create configs at all. The default (admins only, T-632) is covered by
-// displayEditPolicy.test.js.
-process.env.FEATURELINK_DISPLAY_EDITORS = "owners";
 const DS = "/api/featurelink/admin/datasets";
 
 let srv;
@@ -200,11 +193,10 @@ test("C-03: a request with no portal identity is refused, not served anonymously
   }
 });
 
-test("C-03: a missing res.locals.perm degrades to non-admin and never to admin", async () => {
-  const id = await createAs("alice", "Perm-missing check");
-  // The host portal failing to attach res.locals.perm must not silently grant admin.
-  const res = await H.request({ url: srv.url, path: `${DS}/${id}`, as: "bob", admin: true, permMissing: true });
-  assert.strictEqual(res.status, 404, "no perm function => not an admin");
+test("C-03: a session without groups is never an admin", async () => {
+  const id = await createAs("alice", "No groups check");
+  const res = await H.request({ url: srv.url, path: `${DS}/${id}`, as: "bob", noGroups: true });
+  assert.strictEqual(res.status, 404);
 });
 
 // ---------------------------------------------------------------------------

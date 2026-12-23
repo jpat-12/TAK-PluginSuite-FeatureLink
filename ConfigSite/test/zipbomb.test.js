@@ -19,11 +19,12 @@ const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 
 const svc = require("../services/featurelinkCustomIcons.service");
-const H = require("./helpers/portalHarness");
+const H = require("./helpers/siteHarness");
 
 // ---------------------------------------------------------------------------
 // A minimal zip writer that lets us LIE in the size fields.
@@ -103,7 +104,7 @@ function png(sizeBytes) {
 
 let tmp;
 function writeZip(name, buf) {
-  if (!tmp) tmp = H.tmpDir("flzip-");
+  if (!tmp) tmp = fs.mkdtempSync(path.join(os.tmpdir(), "flzip-"));
   const p = path.join(tmp, name);
   fs.writeFileSync(p, buf);
   return { path: p, originalname: name, mimetype: "application/zip", size: buf.length };

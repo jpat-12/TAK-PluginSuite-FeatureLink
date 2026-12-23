@@ -1152,7 +1152,7 @@
         <button type="button" class="picker-card" onclick="pickerBulkImport(true)">
           <div class="pc-icon">🔗</div>
           <div class="pc-title">Keep together</div>
-          <div class="pc-desc">Tag all of these with the group name above so they show up clustered on the Saved Configs list.</div>
+          <div class="pc-desc">Tag all of these with the group name above so they show up clustered on the My configs list.</div>
         </button>
         <button type="button" class="picker-card" onclick="pickerBulkImport(false)">
           <div class="pc-icon">🧩</div>
@@ -3459,7 +3459,7 @@ async function saveDataset() {
     updateSavedBadge();
     document.getElementById('copy-badge').style.display = 'none';
     generateQR();
-    showToast('Saved! It's in My configs.');
+    showToast('Saved. It is in My configs.');
   } catch (e) {
     showToast(`✗ Save failed: ${e.message}`);
   } finally {

@@ -224,6 +224,7 @@ def check_declarations(suite: str) -> None:
                  "run .github/scripts/set_version.py")
 
     for path, key in (("CloudTAK/plugin/package.json", "CloudTAK"),
+                      ("ConfigSite/package.json", "Config site"),
                       ("TAKPortal/package.json", "TAK Portal")):
         raw = read(path)
         if raw is None:

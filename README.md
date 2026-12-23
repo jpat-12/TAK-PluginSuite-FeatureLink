@@ -110,7 +110,8 @@ or when each user needs a different set of layers without an admin in the loop.
 | [`ATAK5.6/`](ATAK5.6/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.6.0 | Available - see [`ATAK5.6/README.md`](ATAK5.6/README.md) |
 | [`ATAK5.7/`](ATAK5.7/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.7.0 | Available - see [`ATAK5.7/README.md`](ATAK5.7/README.md) |
 | [`CloudTAK/`](CloudTAK/) | FeatureLink CloudTAK plugin | In development - see [`CloudTAK/README.md`](CloudTAK/README.md) |
-| [`TAKPortal/`](TAKPortal/) | FeatureLink Configs - TAK Portal module: full Display Configurator (ported from Infra-TAK) for admins, any logged-in field user browses/downloads the results | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
+| [`ConfigSite/`](ConfigSite/) | FeatureLink's own website at `featurelink.<your domain>`: sign in with Authentik, make your own layer configs, and share them if you're an admin | New, not yet run on a live server - see [`ConfigSite/README.md`](ConfigSite/README.md) |
+| [`TAKPortal/`](TAKPortal/) | The TAK Portal page where people add configs to their device | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
 | [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | In development, build it yourself - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
 | [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API, with a Windows installer | Available - confirmed in TAKX 5.8. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
@@ -132,8 +133,8 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 | # | Method | How it works | Notes |
 |---|---|---|---|
 | 1 | **Sign into ArcGIS** | Sign into your ArcGIS Portal account in the plugin - every layer you own, public or private, shows up automatically on the **Layers** page. | Simplest option - no config building required. |
-| 2 | **QR Code Config** | Build a styled config in TAK Portal or an Infra-TAK module, then scan the QR from **Layers > + Add Layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
-| 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Needs an admin to set up the FeatureLayer config once - after that it's the same for every field user. TAKX 5.8 is the recommended desktop client. **Open in WinTAK** is there for computers that still use it (WinTAK is in long-term support). |
+| 2 | **QR Code Config** | Build a styled config on the FeatureLink site, then scan the QR from **Layers > + Add Layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
+| 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Shows your own configs and the ones an admin shared with you. Make them on the FeatureLink site first. TAKX 5.8 is the recommended desktop client. **Open in WinTAK** is there for computers that still use it (WinTAK is in long-term support). |
 | 4 | **Map-Based Config** | Styling is read directly from a saved Web Map. | |
 | 5 | **Single FeatureLayer Import** | Styling is read directly from the feature layer, or the user is prompted for it. | Picture-marker (`esriPMS`) icons in the layer's renderer are auto-generated into a matching ATAK iconset **on-device, no server round-trip** — so custom marker icons render without any manual icon work, and match across platforms. *New; not yet field-tested. See [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md).* On **TAKX** the layer's symbols are drawn on the markers directly, no iconset needed. |
 
@@ -148,40 +149,21 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 > resolution and CloudTAK/WinTAK are pending). Not yet validated on live hardware.
 
 > <details>
-> <summary><strong>TAK Portal vs. Infra-TAK - which config source should you use?</strong></summary>
+> <summary><strong>FeatureLink site and TAK Portal setup</strong></summary>
 >
-> | | [TAK Portal](https://github.com/AdventureSeeker423/TAK-Portal) | [infra-TAK](https://github.com/jpat-12/infra-TAK) |
-> |---|---|---|
-> | **Who builds configs** | Any admin | Console admin only |
-> | **Who can grab a config** | Any logged-in TAK Portal user, via their own session | Whoever has the console admin password |
-> | **Login needed by field users** | Just their existing TAK Portal account | None - configs are pulled via QR/link, no separate account |
-> | **Best for** | Teams already running TAK Portal - field users self-serve configs without bugging an admin | Teams running infra-TAK without TAK Portal, or who want config-building kept behind the console's admin gate |
->
-> Both run the same Display Configurator under the hood - the only difference is
-> who can reach it and how a field user gets the result onto their device. See
-> [CONFIG-FORMAT.md](CONFIG-FORMAT.md) if you need the payload details.
->
-> </details>
-
-> <details>
-> <summary><strong>TAK Portal Setup</strong></summary>
->
-> Adds the full **FeatureLink Configs** Display Configurator (Administration) and
-> a **FeatureLink** browse/download page (Onboarding) to an existing
-> [TAK Portal](https://github.com/AdventureSeeker423/TAK-Portal) install (as
-> deployed by infra-TAK, default `~/TAK-Portal`):
+> On a server with Docker, Caddy and Authentik, as
+> [infra-TAK](https://github.com/jpat-12/infra-TAK) sets up:
 >
 > ```bash
 > git clone https://github.com/jpat-12/TAK-PluginSuite-FeatureLink.git
-> cd TAK-PluginSuite-FeatureLink/TAKPortal
-> bash install.sh
+> cd TAK-PluginSuite-FeatureLink
+> sudo bash ConfigSite/install.sh     # the site, at featurelink.<your domain>
+> sudo bash TAKPortal/install.sh      # the "add to my device" page in TAK Portal
 > ```
 >
-> Patches TAK Portal's `server.js`, `permissions.registry.js`,
-> `portalAuth.middleware.js`, and sidebar idempotently (safe to re-run,
-> including after pulling a newer TAK Portal `main` from upstream) rather than
-> forking it - see [`TAKPortal/README.md`](TAKPortal/README.md) for details,
-> updating, and uninstalling.
+> Both are safe to run again, and that is also how you update. Saved configs from the older TAK
+> Portal module are brought over. See [`ConfigSite/README.md`](ConfigSite/README.md) for who can do
+> what, settings and backups.
 >
 > </details>
 

@@ -104,6 +104,8 @@ jobs:
         include:
           - component: CloudTAK
             dir: CloudTAK/plugin
+          - component: ConfigSite
+            dir: ConfigSite
           - component: TAKPortal
             dir: TAKPortal
     steps:

@@ -24,7 +24,7 @@ Use only synthetic data. Nothing here should name a real unit, callsign or locat
 |---|---|---|
 | **Test layer** | A hosted point Feature Layer you own, with a `STATUS` text field holding `OPEN` / `CLOSED`, 3–5 points, and a uniqueValue renderer on `STATUS` (two picture-marker or simple-marker symbols). Share it to *Everyone* for the public-layer run; unshare it for the private-layer run. | §1–§6 |
 | **PLI layer** | Create it from any client's PLI tab (**Create PLI Layer**). All clients publish the same schema (`uid`, `latitude`, `longitude`, `cot_type`, `tak_callsign`, `raw_cot_xml`, …), so one PLI layer serves every client. Editing must be enabled (the create path enables it). | §1–§5 write-back |
-| **Saved config** | TAK Portal → Administration → FeatureLink Configs → **+ Add Data Layer(s)** → the test layer's FeatureServer URL. Set a label field and a popup, then **Save**. | every client |
+| **Saved config** | FeatureLink site → **New config** → the test layer's FeatureServer URL. Set a label field and a popup, then **Save**. | every client |
 | **Config QR** | In the configurator's QR panel, choose **URL + Config** (Mode 2, `{"v":2,"url":…}`). Do **not** use the *Saved Dataset Link* QR for a plugin: it is a browser link to the configurator, behind sign-in (CONFIG-FORMAT.md, Mode 4). | ATAK |
 | **Config file** | Onboarding → FeatureLink → **Download** on the saved config (`GET /api/featurelink/configs/:id/download`, served verbatim from the record's `exported_config`). Also export one `.featurelinkshare` from ATAK's layer **Share** for the file-based clients. | WinTAK, TAKX, CloudTAK |
 
@@ -106,10 +106,10 @@ change.
 
 | # | Do | Code path | Pass when |
 |---|---|---|---|
-| 5.1 | Configurator → load the test layer URL. | `assets/featurelink-configurator/index.html` | Preview shows the features with the layer's renderer. For an ArcGIS Enterprise host see docs/testing/server.md §0.2 (`FEATURELINK_ARCGIS_ALLOWED_HOSTS`). |
+| 5.1 | Configurator → load the test layer URL. | `ConfigSite/assets/configurator/index.html` | Preview shows the features with the layer's renderer. For an ArcGIS Enterprise host see docs/testing/server.md §0.2 (`FEATURELINK_ARCGIS_ALLOWED_HOSTS`). |
 | 5.2 | Generate the **URL + Config** QR. | `buildQRPayload()` → `buildUrlConfigExport()` | QR decodes to `{"v":2,"url":…}` with `sym`/`lbl`/`popup`. This is the payload §1.1 scans. |
 | 5.3 | Change the `CLOSED` colour, **Save**. | `featurelinkDatasetsAdmin.routes.js` (save; ownership via `canModify()`) → `featurelinkDatasets.service.js` (`exported_config`) | Save succeeds for the creator or an admin; another ordinary user gets a refusal. |
-| 5.4 | Onboarding → **Download** again. | `featurelinkBrowse.routes.js` `GET /configs/:id/download` | The file carries the new colour. |
+| 5.4 | Onboarding → **Download** again. | `featurelinkDevices.routes.js` `GET /configs/:id/download` | The file carries the new colour. |
 | 5.5 | Re-apply on one client per family (ATAK re-scan, WinTAK upload, TAKX paste, CloudTAK import). | §1.1 / §2.1 / §3.1 / §4.1 | ATAK: re-scanning updates the stored display config but keeps the device's own refresh interval. CloudTAK: a manual import applies the new styling to the existing layer and re-downloads it; an automatic (Import Manager) import does not restyle an existing layer. WinTAK: a layer already in the list is reported as a duplicate; remove it and import again to take the new styling. TAKX: record what you see. |
 
 ---
@@ -141,7 +141,8 @@ Run these first; they catch most parser regressions without a device.
 | CloudTAK | `cd CloudTAK/plugin && npm ci && npm run verify` | `importSafety`, `importExclusion`, `cloudtakServerRoutes`, `symbology`, `arcgisRest` |
 | WinTAK 5.6 | `dotnet test WinTAK5.6/Tests/FeatureLink.Tests -f net8.0` | `ShareConfigParsingTests`, `ConfigRoundTripTests`, `SettingsXmlParsingTests`, `ArcGisFeatureServiceTests` |
 | TAKX 5.8 | `cd TAKX5.8 && ./gradlew build` | see docs/testing/takx.md §0 |
-| TAK Portal | `cd TAKPortal && npm test` | see docs/testing/server.md |
+| Config site | `cd ConfigSite && npm ci && npm test` | see docs/testing/server.md |
+| TAK Portal | `cd TAKPortal && npm ci && npm test` | `devicesPage`, `patchPortal` |
 | Versions | `python3 .github/scripts/check_versions.py` | — |
 
 Not covered by any automated test: the ATAK QR scanner and receiver UI, WinTAK's dock pane and CoT
