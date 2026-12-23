@@ -1,7 +1,7 @@
 # FeatureLink — Privacy and Data-Handling Statement
 
 **Applies to:** the FeatureLink plugin suite — ATAK 5.6/5.7, WinTAK 5.6/5.7, CloudTAK,
-TAKX 5.8, TAK Portal, Infra-TAK.
+TAKX 5.8, WebTAK, TAK Portal, Infra-TAK.
 **Status of this document:** it describes the software **as it actually behaves today**,
 including behaviour that is a problem. Nothing here is aspirational.
 
@@ -47,7 +47,7 @@ is taken from the code, not from documentation — ATAK
 | Field | Type | What it contains | Sensitivity |
 |---|---|---|---|
 | `uid` | string | The device's TAK unique identifier | **Persistent device identifier** — links every position report from this device together, across incidents |
-| `source_system` | string | `ATAK`, `WinTAK`, `CloudTAK` or `TAKX` | Reveals the operator's platform |
+| `source_system` | string | `ATAK`, `WinTAK`, `CloudTAK`, `TAKX` or `WebTAK` | Reveals the operator's platform |
 | `source_layer` | string | Origin layer, when the feature was relayed | Low |
 | `source_objectid` | string | Origin object id, when relayed | Low |
 | `cot_type` | string | Cursor-on-Target type (e.g. `a-f-G-U-C`) | Reveals affiliation and unit role |
@@ -85,11 +85,17 @@ a changed name or remarks) back to the row it came from. This overwrites that ro
 everyone who uses the layer, so it is always confirmed first, and only the moved point and the
 single columns the name and remarks were read from are written.
 
+**WebTAK** can also change, move, add and delete features in a layer, when the layer allows it. It
+finds TAK items to send by asking the TAK Server the operator is signed in to for what it heard in
+the last hours (24 at most). Its position comes from the browser or from a place the operator picks,
+goes out every 30 seconds until they stop it or close the tab, and is not sent when the browser knows
+it only to more than 1 km.
+
 ### 2.3 Update check
 
 When it starts, each app asks GitHub (`api.github.com`) for the latest FeatureLink release, so it can say
 when a newer version of that app is out. TAK Portal and infra-TAK do this from the admin's browser when the FeatureLink
-page opens. The request is the same from every app. It holds no callsign, position, account or
+page opens, and WebTAK when its panel opens. The request is the same from every app. It holds no callsign, position, account or
 device ID, but GitHub does see the internet address it came from. Without a connection nothing happens.
 There is no setting to turn it off; blocking `api.github.com` on your network stops it.
 
@@ -167,6 +173,8 @@ fix the sharing level before any responder enables auto-send.
 | **TAKX 5.8** | ArcGIS username, portal URL, OAuth client ID and refresh token (`auth.json`); saved layers, display configs and PLI settings (`settings.json`). The access token is kept in memory only | `~/.takx/FeatureLink/` in the user's home folder | Owner-only file permissions where the OS supports them (POSIX); on Windows it relies on the user profile's default ACL. **Not encrypted at rest** |
 | **CloudTAK** | Portal URL in `localStorage`; refresh token and username in **`sessionStorage`** | Browser storage for the CloudTAK origin | Plaintext, and readable by any script running on that origin. `sessionStorage` is per-tab and cleared when the tab closes, which bounds exposure — but **this remains the weakest of the three**, and any cross-site-scripting flaw in the CloudTAK origin reads it |
 
+**WebTAK** keeps the layer list, display configs, their icons, the callsign, the portal URL, the PLI layer URL and a random browser ID in `localStorage`, unencrypted. Both ArcGIS tokens are kept in memory only and are gone when the tab closes or reloads.
+
 **On-device PLI breadcrumb history** is capped at **5 points** (`MAX_HISTORY = 5` in both
 `PliHistoryOverlay.java` and `cot.ts`), is held in memory / on the map only, and is discarded
 when the plugin restarts. It is never uploaded as history.
@@ -218,7 +226,8 @@ That is the design intent. Three things break it:
 
 ## 6. Keeping or deleting what you sent
 
-ATAK, WinTAK, TAKX and CloudTAK have **Keep or Delete My Position** on the PLI tab. Both choices stop
+ATAK, WinTAK, TAKX and CloudTAK have **Keep or Delete My Position** on the PLI tab, and WebTAK has it on
+its Position tab. Both choices stop
 sending.
 
 - **Keep** leaves your last position on the layer. Incident command may need to see it, or use it in the
@@ -229,7 +238,7 @@ sending.
 What Delete does **not** do:
 
 - It works on the layer FeatureLink is set to now. Switch back to an older layer first to clear that one.
-- It removes this device's rows only. A team lead can't clear everyone else's from FeatureLink.
+- It removes this device's rows only. In CloudTAK and WebTAK that means this browser with this ArcGIS account. A team lead can't clear everyone else's from FeatureLink.
 - It doesn't remove items sent with "Send item to layer", or copies other people already downloaded.
 - If the layer has editor tracking or archiving on, ArcGIS may keep the old positions in its history.
 - The layer must allow deleting. Layers made by FeatureLink do. If yours doesn't, FeatureLink says that

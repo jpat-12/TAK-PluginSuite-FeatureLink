@@ -1,7 +1,7 @@
 {
   "name": "featurelink-webtak",
   "private": true,
-  "description": "FeatureLink viewer for WebTAK (read-only). The version is in ../versions/webtak.",
+  "description": "FeatureLink for WebTAK. The version is in ../versions/webtak.",
   "scripts": {
     "build": "node build.js",
     "test": "node --test test/*.test.mjs"
