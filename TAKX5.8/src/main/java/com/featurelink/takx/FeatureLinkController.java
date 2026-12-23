@@ -782,6 +782,39 @@ public final class FeatureLinkController {
         submit(this::sendPliUpdate);
     }
 
+    /** Stops sending and leaves the last position on the layer, for incident command or a review. */
+    public void stopAndKeepPosition() {
+        setPliAutoSend(false);
+        pliStatus("Sending stopped. Your last position stays on the layer.");
+    }
+
+    /** Stops sending and deletes what this computer sent to the current layer. Runs on the same single
+     *  thread as the sends, so none can put the row back afterwards. */
+    public void stopAndDeletePosition() {
+        setPliAutoSend(false);
+        submit(() -> {
+            String url = getPliLayerUrl();
+            if (url == null) {
+                pliStatus("Set a PLI layer first");
+                return;
+            }
+            try {
+                MapBridge.MapPoint self = map.getSelfPosition();
+                if (self == null) throw new java.io.IOException("TAKX has no self position yet");
+                int deleted = rest.deletePliFeatures(url, auth.getToken(), self.uid);
+                synchronized (store) {
+                    store.pli().objectId = -1;
+                }
+                store.save();
+                pliStatus(deleted == 0 ? "This computer has no position on the layer."
+                        : "Your position was deleted from the layer.");
+            } catch (Exception e) {
+                Log.w(TAG, "Deleting the PLI rows failed", e);
+                pliStatus("Your position was NOT deleted: " + message(e));
+            }
+        });
+    }
+
     /** Creates a hosted PLI layer in the user's ArcGIS account and selects it. */
     public void createPliLayer(String name) {
         submit(() -> {

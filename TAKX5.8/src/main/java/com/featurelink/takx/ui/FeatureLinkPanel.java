@@ -565,7 +565,9 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         JButton sendNow = new JButton("Send Now");
         sendNow.addActionListener(e -> controller.sendPliNow());
         p.add(flow(pliAutoSend, new JLabel("every"), pliInterval, new JLabel("s")));
-        p.add(flow(sendNow));
+        JButton finish = new JButton("Keep or Delete My Position…");
+        finish.addActionListener(e -> askKeepOrDeletePosition());
+        p.add(flow(sendNow, finish));
         pliStatus.setAlignmentX(Component.LEFT_ALIGNMENT);
         p.add(pliStatus);
 
@@ -580,6 +582,20 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         JPanel holder = new WidthTrackingPanel();
         holder.add(p, BorderLayout.NORTH);
         return scroll(holder);
+    }
+
+    private void askKeepOrDeletePosition() {
+        Object[] options = {"Keep", "Delete", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(this,
+                "Both stop sending your position.\n\n"
+                        + "Keep: your last position stays on the layer, so incident command can still\n"
+                        + "see it or use it in the after action review.\n\n"
+                        + "Delete: every position this computer sent to the current layer is removed.\n"
+                        + "This can't be undone.",
+                "Keep or delete your position?", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                null, options, options[0]);
+        if (choice == 0) controller.stopAndKeepPosition();
+        else if (choice == 1) controller.stopAndDeletePosition();
     }
 
     // -------------------------------------------------------------------------

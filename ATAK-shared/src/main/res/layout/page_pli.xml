@@ -169,6 +169,15 @@
                     android:textColor="@color/fl_text_secondary"
                     android:textSize="@dimen/fl_text_body" />
 
+                <Button
+                    android:id="@+id/pli_finish_btn"
+                    style="@style/FL.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:layout_marginTop="@dimen/fl_space_sm"
+                    android:text="Keep or Delete My Position" />
+
             </LinearLayout>
 
             <!-- ── QR CONFIGURATION ───────────────────────────────────── -->

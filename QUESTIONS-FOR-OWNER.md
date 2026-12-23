@@ -160,20 +160,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   reporters to GitHub private vulnerability reporting only. A public-safety project should publish
   a monitored address. **Default taken:** GitHub PVR as the primary channel, with the gap flagged
   in-file. Register an address and replace the PLACEHOLDER block.
-- **WP5 — PLI retention is unbounded in the implementation, not merely undocumented, and this
-  needs a decision before any operational deployment.** Verified across all three clients: there
-  is **no purge command, no TTL, no delete path and no operator-visible control** over PLI data
-  already written to the hosted ArcGIS layer. `PliHistoryOverlay` caps the *on-device* breadcrumb
-  at 5 markers, which bounds nothing already sent. Normal operation updates one row in place per
-  device, but three things defeat that: ArcGIS editor-tracking/archiving (a per-layer setting
-  FeatureLink neither reads nor sets) retains **every 30-second edit as history**; changing the
-  PLI layer orphans the previous row forever; and an update failure orphans a row and adds a new
-  one. Only an ArcGIS administrator can erase — a responder cannot remove their own data, and a
-  team lead cannot clear an incident. For CAP/SAR this is a records-retention and personal-safety
-  exposure. **Default taken:** documented truthfully in `PRIVACY.md` §6 with interim mitigations
-  (one dedicated PLI layer per incident, delete the layer at incident close, do not enable editor
-  tracking) and the purge capability specified but **not implemented** — it lives in three other
-  work packages' trees. **Decide:** is a purge capability a release blocker for 2.7.0?
+- **WP5 — PLI retention. ANSWERED 2026-12-23:** each person can delete their own position from the PLI
+  layer or choose to keep it, because incident command may need it, for example for an after action
+  review. Built in ATAK, WinTAK, TAKX and CloudTAK; `PRIVACY.md` §6 says what it does and does not remove.
 - **WP5 — there is no config export/backup in any client, and the C-15 fix makes that bite.**
   Giving each ATAK target a distinct `applicationId` (required, or the two builds mutually
   overwrite) means the new package is a *different application* to Android: it installs alongside

@@ -527,6 +527,7 @@ namespace FeatureLink.ViewModels
             private set { _pliLayerExpanded = value; RaisePropertyChanged(nameof(PliLayerExpanded)); }
         }
         public ICommand TogglePliLayerCommand { get; }
+        public ICommand KeepOrDeletePositionCommand { get; }
         private void TogglePliLayer() => PliLayerExpanded = !PliLayerExpanded;
         private bool _pliAutoCollapseDone;
 
@@ -651,6 +652,8 @@ namespace FeatureLink.ViewModels
             TogglePublicLayersCommand = new DelegateCommand(TogglePublicLayers);
             ClearAllLayersCommand = new DelegateCommand(() => Guard(OnClearAllLayers, "clear all layers"));
             TogglePliLayerCommand = new DelegateCommand(TogglePliLayer);
+            KeepOrDeletePositionCommand = new DelegateCommand(
+                () => RunGuarded(KeepOrDeletePositionAsync(), "keep or delete position"));
 
             // C-27: Prism's DelegateCommand takes an Action, so `async () => await X()` is an
             // `async void` in disguise — an exception escaping the awaited method is thrown on the
@@ -3439,6 +3442,57 @@ namespace FeatureLink.ViewModels
             {
                 cts?.Dispose();
                 Interlocked.Exchange(ref _pliSendInFlight, 0);
+            }
+        }
+
+        /// <summary>Stops sending, then keeps or deletes what this device already sent. Keeping is a
+        /// real choice: incident command may need the last position, now or for the after action
+        /// review.</summary>
+        private async Task KeepOrDeletePositionAsync()
+        {
+            bool? keep = DialogService.Choose(
+                "Keep your last position on the layer?\n\n"
+                + "Yes: it stays, so incident command can still see it or use it in the after action review.\n\n"
+                + "No: every position this device sent to the current layer is deleted. This can't be undone.\n\n"
+                + "Both stop sending your position.",
+                "Keep or delete your position?");
+            if (keep == null) return;
+            PliAutoSendEnabled = false;
+            if (keep.Value)
+            {
+                SetPliStatus("Sending stopped. Your last position stays on the layer.");
+                return;
+            }
+
+            CancellationTokenSource cts = null;
+            bool holdsSend = false;
+            try
+            {
+                string url = PliLayerUrl;
+                string uid = _locationService.GetPositionDocument()?.DocumentElement?.GetAttribute("uid");
+                var ct = LinkedToken(TimeSpan.FromMinutes(2), out cts);
+                // A send already on its way would put the row back after the delete, so wait for it and
+                // hold off new ones.
+                while (Interlocked.CompareExchange(ref _pliSendInFlight, 1, 0) != 0)
+                    await Task.Delay(200, ct).ConfigureAwait(false);
+                holdsSend = true;
+                string token = await _authService.GetTokenAsync(ct).ConfigureAwait(false);
+                if (token == null) throw new InvalidOperationException("sign in to ArcGIS first");
+                int deleted = await _restClient.DeletePliFeaturesAsync(url, token, uid, ct).ConfigureAwait(false);
+                if (url == PliLayerUrl) lock (_pliObjectIdLock) _pliObjectId = -1;
+                RunOnUi(SaveSettings);
+                SetPliStatus(deleted == 0 ? "This device has no position on the layer."
+                    : "Your position was deleted from the layer.");
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Deleting the PLI rows failed.", ex);
+                SetPliStatus("Your position was NOT deleted: " + Describe(ex));
+            }
+            finally
+            {
+                if (holdsSend) Interlocked.Exchange(ref _pliSendInFlight, 0);
+                cts?.Dispose();
             }
         }
 

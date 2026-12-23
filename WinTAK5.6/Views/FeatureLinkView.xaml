@@ -1524,10 +1524,16 @@
                                 <!-- Bound, not a hardcoded "30 seconds" literal: the interval
                                      lives in FeatureLinkDockPane.PliSendInterval and the label
                                      silently lied whenever that constant changed. -->
-                                <CheckBox Content="{Binding PliAutoSendLabel, Mode=OneWay}"
-                                          IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
-                                          IsEnabled="{Binding IsPliConfigured}"
-                                          Foreground="{StaticResource TextSecondary}" FontSize="13"/>
+                                <StackPanel>
+                                    <CheckBox Content="{Binding PliAutoSendLabel, Mode=OneWay}"
+                                              IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
+                                              IsEnabled="{Binding IsPliConfigured}"
+                                              Foreground="{StaticResource TextSecondary}" FontSize="13"/>
+                                    <Button Content="Keep or Delete My Position" Style="{StaticResource SecondaryButton}"
+                                            Command="{Binding KeepOrDeletePositionCommand}"
+                                            IsEnabled="{Binding IsPliConfigured}"
+                                            HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                </StackPanel>
                             </Border>
 
                             <!-- QR Configuration card — present for layout parity, disabled:

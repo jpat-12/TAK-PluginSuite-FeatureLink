@@ -17,6 +17,7 @@ final class FakeArcGisServer implements AutoCloseable {
     final List<String> requests = new CopyOnWriteArrayList<>();
     final List<String> postBodies = new CopyOnWriteArrayList<>();
     volatile String featuresJson;
+    volatile String deleteJson = "{\"deleteResults\":[{\"objectId\":42,\"success\":true}]}";
     volatile String layerInfoJson = "{\"name\":\"Hydrants\",\"objectIdField\":\"OBJECTID\"}";
 
     FakeArcGisServer(String featuresJson) throws IOException {
@@ -33,6 +34,8 @@ final class FakeArcGisServer implements AutoCloseable {
             if (path.endsWith("/applyEdits")) {
                 body = "{\"addResults\":[{\"objectId\":42,\"success\":true}],"
                         + "\"updateResults\":[{\"objectId\":42,\"success\":true}]}";
+            } else if (path.endsWith("/deleteFeatures")) {
+                body = this.deleteJson;
             } else if (path.endsWith("/query") && query != null && query.contains("returnCountOnly=true")) {
                 body = "{\"count\":2}";
             } else if (path.endsWith("/query")) {
