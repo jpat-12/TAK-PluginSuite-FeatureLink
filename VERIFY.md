@@ -28,7 +28,7 @@ Use only synthetic data. Nothing here should name a real unit, callsign or locat
 | **Config QR** | In the configurator's QR panel, choose **URL + Config** (Mode 2, `{"v":2,"url":…}`). Do **not** use the *Saved Dataset Link* QR for a plugin: it is a browser link to the configurator, behind sign-in (CONFIG-FORMAT.md, Mode 4). | ATAK |
 | **Config file** | Onboarding → FeatureLink → **Download** on the saved config (`GET /api/featurelink/configs/:id/download`, served verbatim from the record's `exported_config`). Also export one `.featurelinkshare` from ATAK's layer **Share** for the file-based clients. | WinTAK, TAKX, CloudTAK |
 
-Record for the run: suite `VERSION`, each client's build, the test layer URL host (not the path),
+Record for the run: each app's version, the test layer URL host (not the path),
 and which of public/private you tested.
 
 ---

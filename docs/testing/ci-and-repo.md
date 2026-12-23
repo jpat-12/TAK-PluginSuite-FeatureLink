@@ -210,15 +210,15 @@ The gate that would have caught the frozen-`versionCode` defect:
 python .github/scripts/check_versions.py --baseline HEAD~5
 ```
 
-With no `VERSION` file at the baseline it prints a note explaining that there is no baseline
+With no version at the baseline it prints a note explaining that there is no baseline
 to compare against, and does **not** treat that as a pass. After the first release, point
-`--baseline` at the previous release tag and confirm that lowering `VERSION` produces a hard
+`--baseline` at the previous release tag and confirm that lowering a version produces a hard
 failure:
 
 ```bash
-echo "2.6.0" > VERSION
+echo "2.6.0" > versions/webtak
 python .github/scripts/check_versions.py --baseline <previous-release-tag>   # must exit 1
-git checkout VERSION
+git checkout versions/webtak
 ```
 
 ---

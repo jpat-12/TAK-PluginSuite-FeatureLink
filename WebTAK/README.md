@@ -59,5 +59,5 @@ drawing on the map is possible.
 
 ```bash
 npm test          # Node 22, nothing to install
-node build.js     # rebuild dist/ after any change in plugin/ or VERSION, and commit it
+node build.js     # rebuild dist/ after any change in plugin/ or versions/webtak, and commit it
 ```

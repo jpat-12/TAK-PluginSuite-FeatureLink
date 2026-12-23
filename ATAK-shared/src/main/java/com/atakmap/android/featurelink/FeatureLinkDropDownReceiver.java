@@ -43,6 +43,7 @@ import com.atakmap.android.featurelink.arcgis.ArcGISRestClient;
 import com.atakmap.android.featurelink.arcgis.AutoIconset;
 import com.atakmap.android.featurelink.arcgis.AutoSymbology;
 import com.atakmap.android.featurelink.arcgis.LayerFilter;
+import com.atakmap.android.featurelink.plugin.BuildConfig;
 import com.atakmap.android.featurelink.plugin.R;
 import com.atakmap.android.ipc.AtakBroadcast;
 import com.atakmap.android.maps.MapGroup;
@@ -359,6 +360,39 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         navigatePage(0);
 
         registerPrefFileResultReceiver();
+        checkForUpdate();
+    }
+
+    /** Shows a line under the header when a newer FeatureLink is out for this ATAK version. Without
+     * a connection nothing happens; the next ATAK start checks again. */
+    private void checkForUpdate() {
+        // versionName is "2.12.14+atak5.6"
+        String[] build = BuildConfig.VERSION_NAME.split("\\+");
+        if (build.length != 2) return;
+        String installed = build[0], app = build[1];
+        submit(bgExecutor, () -> {
+            try {
+                String newer = UpdateCheck.findNewer(app, installed);
+                if (newer == null) return;
+                postToUi(() -> {
+                    TextView banner = mainView.findViewById(R.id.update_banner);
+                    banner.setText(pluginContext.getString(R.string.update_available,
+                            newer, app.replace("atak", ""), installed));
+                    banner.setOnClickListener(v -> openInBrowser(UpdateCheck.RELEASE_URL));
+                    banner.setVisibility(View.VISIBLE);
+                });
+            } catch (Exception e) {
+                Log.d(TAG, "update check failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private void openInBrowser(String url) {
+        try {
+            getMapView().getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(getMapView().getContext(), url, Toast.LENGTH_LONG).show();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -627,6 +661,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             refreshHomeStatusCard();
         });
 
+        pliPageView.findViewById(R.id.pli_finish_btn).setOnClickListener(v -> askKeepOrDeletePosition());
     }
 
     // -------------------------------------------------------------------------
@@ -3050,6 +3085,57 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             pliScheduler.shutdownNow();
             pliScheduler = null;
         }
+    }
+
+    /** Stops sending, then keeps or deletes what this device already sent. Keeping is a real choice:
+     * incident command may need the last position, now or for the after action review. */
+    private void askKeepOrDeletePosition() {
+        Context ctx = getMapView().getContext();
+        if (pliLayerUrl == null || pliLayerUrl.isEmpty()) {
+            Toast.makeText(ctx, "No PLI layer is set up", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(ctx)
+                .setTitle("Keep or delete your position?")
+                .setMessage("Both stop sending your position.\n\nKeep: your last position stays on the "
+                        + "layer, so incident command can still see it or use it in the after action "
+                        + "review.\n\nDelete: every position this device sent to the current layer is removed. "
+                        + "This can't be undone.")
+                .setPositiveButton("Keep", (d, w) -> {
+                    pliAutoSendCheckbox.setChecked(false);
+                    Toast.makeText(ctx, "Sending stopped. Your last position stays on the layer.",
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Delete", (d, w) -> deleteMyPosition())
+                .setNeutralButton("Cancel", null)
+                .show();
+    }
+
+    private void deleteMyPosition() {
+        ScheduledExecutorService sending = pliScheduler;
+        pliAutoSendCheckbox.setChecked(false);
+        String url = pliLayerUrl;
+        PointMapItem self = getMapView().getSelfMarker();
+        submit(executor, () -> {
+            String message;
+            try {
+                // A send already on its way would put the row back after the delete.
+                if (sending != null && !sending.awaitTermination(60, TimeUnit.SECONDS)) {
+                    throw new java.io.IOException("the last send is still running, try again");
+                }
+                String token = authManager.getToken();
+                if (token == null) throw new java.io.IOException("sign in to ArcGIS first");
+                int deleted = restClient.deletePliFeatures(url, token, self == null ? null : self.getUID());
+                if (url.equals(pliLayerUrl)) prefs.edit().remove(PREF_PLI_OBJECT_ID).apply();
+                message = deleted == 0 ? "This device has no position on the layer."
+                        : "Your position was deleted from the layer.";
+            } catch (Exception e) {
+                Log.e(TAG, "deleting the PLI rows failed", e);
+                message = "Your position was NOT deleted: " + e.getMessage();
+            }
+            String text = message;
+            postToUi(() -> Toast.makeText(getMapView().getContext(), text, Toast.LENGTH_LONG).show());
+        });
     }
 
     private void sendPliUpdate() {

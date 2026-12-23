@@ -8,7 +8,7 @@ const path = require('node:path');
 const MODULES = ['src/config.js', 'src/arcgis.js', 'src/auth.js', 'src/draw.js', 'src/styles.js',
   'src/webtak.js', 'src/panel.js', 'index.js'];
 const OUT = path.join(__dirname, 'dist', 'featurelink-webtak.plugin.js');
-const version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim();
+const version = fs.readFileSync(path.join(__dirname, '..', 'versions', 'webtak'), 'utf8').trim();
 
 const body = MODULES.map((file) => {
   const code = fs.readFileSync(path.join(__dirname, 'plugin', file), 'utf8')

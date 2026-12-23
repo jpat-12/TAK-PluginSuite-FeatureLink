@@ -46,6 +46,22 @@
                     Breadcrumb color
                     <input type='color' v-model='store.pliTeamColor' />
                 </label>
+                <button v-if='!asking' class='fl-btn' :disabled='!store.pliLayerUrl || deleting' @click='asking = true; positionMsg = ""'>
+                    {{ deleting ? 'Deleting…' : 'Keep or Delete My Position' }}
+                </button>
+                <template v-else>
+                    <p class='fl-hint'>
+                        Both stop sending your position. <b>Keep</b> leaves your last position on the layer, so
+                        incident command can still see it or use it in the after action review. <b>Delete</b>
+                        removes every position this browser sent to the current layer. This can't be undone.
+                    </p>
+                    <div class='fl-radio-row'>
+                        <button class='fl-btn primary' @click='keepPosition'>Keep</button>
+                        <button class='fl-btn danger' @click='deletePosition'>Delete</button>
+                        <button class='fl-btn' @click='asking = false'>Cancel</button>
+                    </div>
+                </template>
+                <p v-if='positionMsg' :class='["fl-status", positionOk ? "ok" : "err"]'>{{ positionMsg }}</p>
             </div>
 
             <button class='fl-btn' :disabled='!store.pliLayerUrl' @click='shareEndpoint'>Share PLI Endpoint</button>
@@ -62,6 +78,7 @@ import { PLI_NEEDS_HTTPS } from '../../lib/importConfig.ts';
 import { authState, isAuthenticated, getToken, getUsername, getPortalUrl } from '../../lib/arcgisAuth.ts';
 import * as rest from '../../lib/arcgisRest.ts';
 import { copyToClipboard } from '../../lib/layerShare.ts';
+import { deleteMyPositions } from '../../lib/scheduler.ts';
 
 const isAuthed = computed(() => { void authState.username; return isAuthenticated(); });
 const pliConnected = computed(() => { void authState.username; return isPliConnected(); });
@@ -74,6 +91,32 @@ const statusMsg = ref('');
 const statusOk = ref(false);
 const shareMsg = ref('');
 const layerSectionExpanded = ref(true);
+const asking = ref(false);
+const deleting = ref(false);
+const positionMsg = ref('');
+const positionOk = ref(true);
+
+function keepPosition(): void {
+    asking.value = false;
+    store.pliAutoSend = false;
+    positionOk.value = true;
+    positionMsg.value = 'Sending stopped. Your last position stays on the layer.';
+}
+
+async function deletePosition(): Promise<void> {
+    asking.value = false;
+    deleting.value = true;
+    try {
+        const deleted = await deleteMyPositions();
+        positionOk.value = true;
+        positionMsg.value = deleted ? 'Your position was deleted from the layer.' : 'This browser has no position on the layer.';
+    } catch (e) {
+        positionOk.value = false;
+        positionMsg.value = `Your position was NOT deleted: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+        deleting.value = false;
+    }
+}
 
 // Collapses the "PLI Feature Layer" section the first time it's found connected — once
 // it's set up, there's nothing left to look at there, so this saves a scroll/tap on every
@@ -138,6 +181,7 @@ async function shareEndpoint(): Promise<void> {
 .fl-hint { font-size: 11px; opacity: .65; margin: 0; }
 .fl-btn { padding: 8px 12px; border-radius: 4px; border: 1px solid #555; background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
 .fl-btn.primary { border-color: #4caf50; color: #4caf50; }
+.fl-btn.danger { border-color: #ff5722; color: #ff5722; }
 .fl-btn:disabled { opacity: .5; cursor: default; }
 .fl-status { font-size: 12px; margin: 0; }
 .fl-status.ok { color: #4caf50; }

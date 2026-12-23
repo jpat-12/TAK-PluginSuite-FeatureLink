@@ -36,6 +36,7 @@ CP="${CP#:}"
 
 SOURCES=(
   "$MAIN/DisplayConfig.java"
+  "$MAIN/UpdateCheck.java"
   "$MAIN/arcgis/AutoSymbology.java"
   "$MAIN/arcgis/LayerFilter.java"
   "$MAIN/arcgis/ArcGISLayer.java"

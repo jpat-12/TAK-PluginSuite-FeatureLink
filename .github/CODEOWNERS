@@ -20,7 +20,7 @@
 /CONFIG-FORMAT.md                   @jpat-12
 /AUTO-ICONSET-SPEC.md               @jpat-12
 /VERSIONING.md                      @jpat-12
-/VERSION                            @jpat-12
+/versions/                          @jpat-12
 
 # ── Security, privacy and licensing posture ──────────────────────────────────
 # PRIVACY.md governs what leaves a responder's device. It is not a docs change.

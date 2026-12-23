@@ -45,6 +45,7 @@ main { max-width: 960px; margin: 0 auto; padding: 36px 24px 72px; }
 .intro { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .intro p { margin-top: 6px; color: var(--muted); max-width: 56ch; }
 section { margin-top: 36px; }
+#update { margin-top: 20px; }
 .status:not(:empty) { margin-top: 20px; padding: 10px 14px; background: var(--surface-2); border-radius: 6px; }
 .hint, .meta { color: var(--muted); font-size: 13px; }
 

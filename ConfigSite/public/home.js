@@ -2,6 +2,8 @@
 (function () {
   'use strict';
 
+  const VERSION = '2.12.14';   // must equal versions/configsite
+
   const $ = (id) => document.getElementById(id);
   const links = window.FeatureLinkLinks;
   let me = {};
@@ -47,6 +49,20 @@
     if (sharing.groups.length > 2) return `Shared with ${sharing.groups.length} groups`;
     if (sharing.groups.length) return `Shared with ${sharing.groups.join(' and ')}`;
     return 'Private';
+  }
+
+  // Tells admins when a newer version of this site is out. Reads the version list of the latest FeatureLink
+  // release (VERSIONING.md section 4). The request holds nothing about the user. Offline, nothing is shown.
+  async function showUpdate() {
+    const repo = 'jpat-12/TAK-PluginSuite-FeatureLink';
+    try {
+      const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+      const newest = r.ok && (await r.text()).match(/`configsite (\d+\.\d+\.\d+)`/)?.[1];
+      if (!newest || newest.localeCompare(VERSION, 'en', { numeric: true }) <= 0) return;
+      $('update-link').textContent = `FeatureLink ${newest} is out for this site. You have ${VERSION}. See what changed.`;
+      $('update-link').href = `https://github.com/${repo}/releases/latest`;
+      $('update').hidden = false;
+    } catch { /* offline or blocked */ }
   }
 
   const date = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
@@ -253,6 +269,7 @@
       me = await api('/api/featurelink/configs/capabilities');
       $('who-name').textContent = me.displayName;
       $('who-admin').hidden = !me.isAdmin;
+      if (me.isAdmin) showUpdate();
       $('new-config').hidden = !me.canEditDisplay;
       await load();
     } catch (err) {
