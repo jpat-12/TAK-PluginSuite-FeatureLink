@@ -27,7 +27,7 @@ each surface. **Part 2** tracks FeatureLink's actual feature parity across them.
 **Key platform-level takeaways:**
 - **WinTAK's biggest open unknowns are extension points**, not the ArcGIS logic itself: no confirmed radial-menu/context-menu API, no confirmed Mission-Package API, no confirmed per-item visibility API, and an inferred (undocumented) self-location API. These block feature parity more than anything ArcGIS-side.
 - **CloudTAK's constraints are platform-inherent, not fixable in-plugin**: no self-position API (yet), no camera access model, and a server-side CSP header that must be configured by whoever runs CloudTAK (`NGINX_CSP_CONNECT_SRC`) or every ArcGIS call fails.
-- **ATAK 5.7 and WinTAK 5.7 have zero code** — both folders exist in the repo but are empty. Nothing to compare yet; see Part 2 gap table.
+- **ATAK 5.7 and WinTAK 5.7 build the same code as their 5.6 versions** (`ATAK-shared/`, `WinTAK5.6/`): read the 5.6 columns for both, also where a 5.7 column still says "Unknown" or "—".
 - **TAKX 5.8 has a real plugin API and CoT importer**, so the port is close to ATAK in capability; its gaps are hardware/UI hooks (no camera, no radial menu for app plugins) rather than ArcGIS logic. Markers go through TAKX's CoT importer because TAKX refused direct `gov.tak.cot/Marker` creation.
 - **TAK Portal and Infra-TAK aren't "plugins" in the SDK sense** — they're idempotent source patches to someone else's codebase. That trades a real extension API for update-safety (a plain `git pull` + re-run `install.sh` survives upstream changes), at the cost of "drift risk" if upstream restructures the anchor strings `install.sh` patches against.
 
@@ -60,7 +60,7 @@ Status legend: ✅ done · 🟡 partial/stubbed · 🚧 designed but not built �
 
 **Key parity takeaways:**
 - **ATAK 5.6 is the reference implementation** — every other platform is either a direct port of it (WinTAK, CloudTAK) or consumes/produces the same config format (TAK Portal, Infra-TAK).
-- **ATAK 5.7 and WinTAK 5.7 are both empty folders** — not started, no code to assess. Treat these as "port ATAK 5.6 → 5.7" and "stabilize WinTAK 5.6, then port to 5.7" respectively once prioritized.
+- **ATAK 5.7 and WinTAK 5.7 have the features of their 5.6 versions**, because they build the same code. WinTAK 5.7 has not been loaded in the real app yet.
 - **WinTAK 5.6's gap list is entirely platform-capability-gated**, not effort-gated: QR, radial send-to-layer, Mission Package share, and DisplayConfig mapping are all "deferred until an extension point is confirmed" rather than "deferred, low priority."
 - **CloudTAK's gap list is a mix of by-design adaptations** (QR → JSON paste/download, radial → in-panel picker — these are *done*, not gaps) **and real blockers** (self-position API, contact-send auto-import).
 - **Auto-iconset is the newest cross-cutting feature** (not yet field-tested anywhere) — live on ATAK + TAK Portal, explicitly not yet on CloudTAK/WinTAK. It's the one feature actively rolling out suite-wide right now.
@@ -77,6 +77,6 @@ Status legend: ✅ done · 🟡 partial/stubbed · 🚧 designed but not built �
 4. **Auto-iconset rollout to CloudTAK + WinTAK**, plus Web Map link resolution (currently FeatureServer/layer URLs only) and class-break self-render — tracked in `WebMapFeatureLayer-AutoConfigurator.md`.
 5. **ATAK 5.6 known-gaps cleanup** (`WORKSTATUS.md` §9) — token auto-refresh, layer-0-only assumption, empty `source_layer`/`source_objectid` fields, orphaned CSV schema-template row. Low platform-risk, just unfinished.
 6. **Field-test everything flagged "not yet field-tested"** — auto-iconset (ATAK + TAK Portal) has never run against real hardware/live layers.
-7. **ATAK 5.7 / WinTAK 5.7 ports** — not started; lowest urgency until 5.6.x lines stabilize (explicit sequencing already stated in the root README).
+7. **WinTAK 5.7** — built from the 5.6 code; what is left is loading it once in the real WinTAK 5.7.
 8. **WinTAK icon assets** — `Assets/Large.png`/`Small.png` are missing entirely; the project won't even build in Release without them being added.
 9. **Infra-TAK**: no further investment planned (deprecated) — only relevant to teams not yet migrated to TAK Portal.
