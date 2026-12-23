@@ -6,6 +6,8 @@ entry under **Administration** to an existing
 deployed by [infra-TAK](https://github.com/jpat-12/infra-TAK), default
 `~/TAK-Portal`, Docker Compose).
 
+Running the portal? Start with the [admin guide](ADMIN-GUIDE.md).
+
 **Administration → FeatureLink Configs** is the full FeatureLink Display
 Configurator — the same tool infra-TAK runs at `Infra-TAK/`
 (`featurelink_displayconfig_assets/index.html`), ported into TAK Portal as its
