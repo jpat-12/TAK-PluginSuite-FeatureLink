@@ -140,6 +140,10 @@ APPS = ("atak5.6", "atak5.7", "wintak5.6", "wintak5.7", "takx5.8",
         "cloudtak", "takportal", "infratak", "webtak")
 
 
+def number(version: str) -> tuple[int, ...]:
+    return tuple(int(n) for n in version.split("."))
+
+
 def load_versions() -> dict[str, str]:
     found = {}
     for app in APPS:
@@ -157,7 +161,16 @@ def load_versions() -> dict[str, str]:
     if extra:
         fail("versions", f"unknown app(s): {', '.join(sorted(extra))}",
              "add the app to APPS here and to PLACES in set_version.py, or delete the file")
+    if len({number(v)[:2] for v in found.values()}) > 1:
+        fail("versions", "the apps are not all on the same MAJOR.MINOR (VERSIONING.md section 1): "
+             + ", ".join(f"{a} {v}" for a, v in found.items()),
+             "raise MAJOR or MINOR for all apps at once: set_version.py all <version>")
     return found
+
+
+def release_version(versions: dict[str, str]) -> str:
+    """The number of the next release: the highest version of any app."""
+    return max(versions.values(), key=number)
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +331,7 @@ def check_atak_identity(versions: dict[str, str]) -> None:
         shared = next(iter(namespaces.values()))
         exempt("atak-shared-applicationid",
                f"ATAK5.6/ATAK5.7 both declare package identity {shared!r}")
-        older, newer = (tuple(map(int, versions[f"atak{t}"].split("."))) for t in ("5.6", "5.7"))
+        older, newer = (number(versions[f"atak{t}"]) for t in ("5.6", "5.7"))
         if newer < older:
             fail("ATAK5.7", f"version {versions['atak5.7']} is lower than ATAK 5.6's {versions['atak5.6']}. "
                             "Both are one app to Android, so someone who updates ATAK 5.6 to 5.7 could "
@@ -383,6 +396,26 @@ def check_monotonic(versions: dict[str, str], baseline: str) -> None:
                       f"2.6.24 became 2.7.24).", f"use {after[0]}.{after[1]}.0")
 
 
+def check_release_number(versions: dict[str, str]) -> None:
+    """Every app changed since the last release carries the number of the next one, so a release
+    number is never used twice and an unchanged app keeps its version."""
+    out = subprocess.run(["git", "tag", "--list", "v*"], cwd=ROOT, capture_output=True, text=True, check=False)
+    tags = [t for t in out.stdout.split() if SEMVER_RE.match(t[1:])]
+    if not tags:
+        note("no v<version> release tag yet, so there is no last release to compare against.")
+        return
+    last = max(tags, key=lambda t: number(t[1:]))
+    one_version = git_show(last, "VERSION")
+    changed = {app: v for app, v in versions.items()
+               if v != (git_show(last, f"versions/{app}") or one_version or "").strip()}
+    want = max([number(last[1:])[:2] + (number(last[1:])[2] + 1,), *map(number, changed.values())])
+    for app, version in changed.items():
+        if number(version) != want:
+            target = ".".join(map(str, want))
+            fail(app, f"{version} changed since {last}, but the next release is {target}.",
+                 f"set_version.py {app} {target}")
+
+
 # ---------------------------------------------------------------------------
 
 def main() -> int:
@@ -390,9 +423,13 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--baseline", default=None,
                     help="git ref to compare the versions against (e.g. the PR merge base)")
+    ap.add_argument("--release-version", action="store_true", help="only print the number of the next release")
     args = ap.parse_args()
 
     versions = load_versions()
+    if args.release_version:
+        print(release_version(versions))
+        return 0
     for app, version in versions.items():
         code = f"  (versionCode {version_code(version, app[4:])})" if app.startswith("atak") else ""
         print(f"{app:10} {version}{code}")
@@ -401,6 +438,7 @@ def main() -> int:
     check_declarations(versions)
     check_atak_identity(versions)
     check_wintak_identity()
+    check_release_number(versions)
     if args.baseline:
         check_monotonic(versions, args.baseline)
 

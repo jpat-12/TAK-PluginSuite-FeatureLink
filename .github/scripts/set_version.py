@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Set one app's version everywhere it is written, then run check_versions.py.
+"""Set a version everywhere it is written, then run check_versions.py.
 
-    python .github/scripts/set_version.py wintak5.6 2.12.15
+    python .github/scripts/set_version.py wintak5.6 2.12.15     # a fix in one app
+    python .github/scripts/set_version.py all 2.13.0            # a new MAJOR or MINOR, for every app
 
-Each app has its own version, in versions/<app> (VERSIONING.md).
+Each app's version is in versions/<app> (VERSIONING.md).
 """
 
 import re
@@ -32,11 +33,13 @@ PLACES = {
 
 
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in PLACES or not re.fullmatch(V, sys.argv[2]):
-        sys.exit(f"{__doc__}\nApps: {', '.join(PLACES)}")
-    app, version = sys.argv[1:]
+    if len(sys.argv) != 3 or sys.argv[1] not in ("all", *PLACES) or not re.fullmatch(V, sys.argv[2]):
+        sys.exit(f"{__doc__}\nApps: all, {', '.join(PLACES)}")
+    apps = list(PLACES) if sys.argv[1] == "all" else [sys.argv[1]]
+    version = sys.argv[2]
     changed = {}
-    for name, (before, count) in {f"versions/{app}": (r"\A", 1), **PLACES[app]}.items():
+    places = {name: place for app in apps for name, place in {f"versions/{app}": (r"\A", 1), **PLACES[app]}.items()}
+    for name, (before, count) in places.items():
         raw = (ROOT / name).read_bytes().decode("utf-8")
         text, found = re.subn(f"({before}){V}", rf"\g<1>{version}", raw, flags=re.M)
         if found != count:
@@ -44,7 +47,7 @@ def main() -> int:
         changed[name] = text
     for name, text in changed.items():
         (ROOT / name).write_bytes(text.encode("utf-8"))
-    if app == "webtak":
+    if "webtak" in apps:
         subprocess.run(["node", str(ROOT / "WebTAK/build.js")], check=True)
     return subprocess.run([sys.executable, str(ROOT / ".github/scripts/check_versions.py")]).returncode
 

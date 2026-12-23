@@ -19,10 +19,11 @@ declared version strings; §4.2 carries the defects. The headline defect it fixe
 
 ---
 
-## 1. Each app has its own version
+## 1. One suite, with a patch number per app
 
-Every app has its own version, in SemVer 2.0.0 form `MAJOR.MINOR.PATCH`. An app is one program for one
-TAK version, so ATAK 5.6 and ATAK 5.7 are two apps. A fix in one app does not touch the others.
+All apps share `MAJOR.MINOR`, so FeatureLink 2.12 is one release for every version of TAK. `PATCH` belongs to
+one app: a bug fix raises only the apps it changes, and the others keep their number. Versions are SemVer
+2.0.0. An app is one program for one TAK version, so ATAK 5.6 and ATAK 5.7 are two apps.
 
 The source of truth is `versions/<app>`: one line with the version and nothing else.
 
@@ -36,17 +37,26 @@ The source of truth is `versions/<app>`: one line with the version and nothing e
 | `infratak` | `Infra-TAK/featurelink_displayconfig.py` → `__version__` |
 | `webtak` | `WebTAK/dist/featurelink-webtak.plugin.js`, written by `WebTAK/build.js` |
 
-To change one, run `python .github/scripts/set_version.py <app> <new version>`. It updates every place
-in the table, then runs the check.
+`set_version.py` updates every place in the table, then runs the check:
+
+```bash
+python .github/scripts/set_version.py wintak5.6 2.12.15    # a fix in one app
+python .github/scripts/set_version.py all 2.13.0           # new features: every app
+```
 
 **MUST:** every declaration equals its file in `versions/`.
+
+**MUST:** all apps have the same `MAJOR.MINOR`.
+
+**MUST:** an app that changed since the last release takes the number of the next release: the last release's
+number plus one patch. Example: 2.12.15 fixes only WinTAK 5.6. The next fix is in TAKX, so TAKX goes from
+2.12.14 to 2.12.16. So no release number is used twice, and an app's number names the release it last changed in.
 
 **MUST:** `atak5.7` is never lower than `atak5.6`. The two still share one `applicationId` (section 8), so
 Android would refuse the lower one when someone moves from ATAK 5.6 to 5.7. Raise both together.
 
 **Which versions work together** is decided by the share format, not by these numbers: see
-`_version` in `CONFIG-FORMAT.md`. All apps started from 2.12.14 on 2026-12-23. Until then the suite had one
-shared number.
+`_version` in `CONFIG-FORMAT.md`.
 
 ### 1.1 What increments what
 
@@ -158,7 +168,9 @@ Gradle script from `PLUGIN_VERSION` and `ATAK_VERSION`.
 5. The two WinTAK trees declare **different** `MANIFEST.xml` `<id>` values.
 6. `MANIFEST.xml` `<version>` equals `AssemblyVersion` equals `AssemblyFileVersion` equals
    the tree's file in `versions/`.
-7. **Monotonicity:** no app's version is lower than at the merge base (on a PR) or at the previous
+7. All apps have the same `MAJOR.MINOR`, and each app changed since the last release has the number of the next
+   one.
+8. **Monotonicity:** no app's version is lower than at the merge base (on a PR) or at the previous
    release tag (on `main`), so `versionCode` can't fall either. `atak5.7` is never below `atak5.6`. This is the assertion whose absence let nine releases ship with a
    frozen upgrade discriminator.
 
@@ -166,21 +178,22 @@ The gate fails the build. It does not warn.
 
 ---
 
-## 4. Release tags and update messages
+## 4. Releases and update messages
 
-Each app is released on its own:
+One GitHub release carries every app, each at its own version:
 
 ```
-<app>-v<version>        e.g. wintak5.6-v2.12.15
+v<number>        e.g. v2.12.15, where the number is the highest one in versions/
 ```
 
-Each app looks for the newest published release with its own prefix, and shows a message when that is
-newer than itself. So a release MUST only be published when people can install it, and pre-releases are
+An app that did not change is in the release with the file it already had. The release notes list the version
+of each app, and mark the new ones. The apps read that list in the latest release, and show a message only
+when their own number went up. So a release MUST only be published when people can install it. Pre-releases are
 never announced.
 
 **MUST:** a release is cut by one `workflow_dispatch` of `.github/workflows/release.yml`, which
-derives the tag from the chosen app and its file in `versions/`. The tag is never typed by a human
-for the workflow, and never created by `git tag` on a workstation.
+derives the tag from `versions/`. The tag is never typed by a human for the workflow, and never created by
+`git tag` on a workstation.
 
 **MUST:** the tag points at the exact commit the workflow ran on (`gh release edit --target
 "$GITHUB_SHA"`). Without it `gh` creates the tag on the default branch's HEAD, which is
@@ -191,11 +204,10 @@ artifacts came from.
 checksum and attestation already distributed against it. To correct a bad release, raise the
 version and cut another. The workflow refuses to overwrite an existing tag.
 
-### 4.1 Tags per app were tried before
+### 4.1 Tags per target were tried before
 
-An earlier policy had tags per target and was withdrawn, because every one of those releases carried
-the same files. The workflow now takes one app, and `check_release_assets.py` stops a release that
-lacks that app's file or has another app's file attached.
+An earlier policy had one tag per target. It was withdrawn, because every one of those releases carried the
+same files.
 
 **Legacy tags.** Two release tags predate this policy and do not conform to it: `ATAK5.6-v2.6.22` and
 `2.6Release1`. They are left in place — see the MUST NOT above; deleting a published tag is the

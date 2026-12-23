@@ -152,8 +152,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   might not. Symptom would be: public layers fine, every private layer fails. This is the single
   change most in need of live testing — see `docs/testing/cloudtak.md` §4.1. Fallback if it bites:
   move the token to a POST form field instead.
-- **WP5 (cross-cutting) — the version number. ANSWERED 2026-12-23:** no single number for the suite.
-  Each app has its own version in `versions/` (`VERSIONING.md` section 1).
+- **WP5 (cross-cutting) — the version number. ANSWERED 2026-12-23:** all apps share
+  `MAJOR.MINOR` and one release. A bug fix raises the patch number of only the apps it changes
+  (`VERSIONING.md` section 1).
 - **WP5 — `CODEOWNERS`. ANSWERED 2026-12-23:** every line now names `@jpat-12`.
 - **WP5 — `SECURITY.md` has no monitored security contact address.** The document currently routes
   reporters to GitHub private vulnerability reporting only. A public-safety project should publish
