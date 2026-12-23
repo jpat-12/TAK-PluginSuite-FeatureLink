@@ -639,8 +639,11 @@ public class ArcGISRestClient {
         params.put("f",           "json");
         params.put("token",       token);
 
+        // ArcGIS refuses a second item with the same file name in one account, so
+        // each upload needs its own.
+        String fileName = "featurelink_schema_" + java.util.UUID.randomUUID() + ".csv";
         String resp = httpPostMultipart(endpoint, params,
-                "featurelink_schema.csv", csvBytes, "text/csv");
+                fileName, csvBytes, "text/csv");
         if (resp == null) return null;
 
         JSONObject json = new JSONObject(resp);
