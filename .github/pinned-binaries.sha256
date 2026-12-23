@@ -21,10 +21,11 @@
 # same time.
 
 # ── Gradle wrapper (executed by ./gradlew) ───────────────────────────────────
-# Provenance: the Gradle project. Apache-2.0. Both trees carry a byte-identical copy.
+# Provenance: the Gradle project. Apache-2.0. The ATAK trees carry a byte-identical copy, the
+# Gradle 8.14.9 wrapper jar, checked against services.gradle.org's published sha256 (2026-12-23).
 # NOTE: gradle/wrapper/gradle-wrapper.properties additionally carries a distributionSha256Sum
 # for the Gradle distribution itself; this pin covers only the bootstrap jar.
-ATAK5.6/gradle/wrapper/gradle-wrapper.jar  76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3
-ATAK5.7/gradle/wrapper/gradle-wrapper.jar  76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3
-# TAKX5.8 reuses the same byte-identical wrapper jar (it bootstraps Gradle 8.14.3 there).
+ATAK5.6/gradle/wrapper/gradle-wrapper.jar  ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0
+ATAK5.7/gradle/wrapper/gradle-wrapper.jar  ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0
+# TAKX5.8 still carries the earlier wrapper jar (it bootstraps Gradle 8.14.3 there).
 TAKX5.8/gradle/wrapper/gradle-wrapper.jar  76805e32c009c0cf0dd5d206bddc9fb22ea42e84db904b764f3047de095493f3
