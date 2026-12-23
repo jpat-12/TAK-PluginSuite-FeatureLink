@@ -327,7 +327,7 @@ def getCommandFlavor() {
 dependencies {
     implementation fileTree(dir: 'libs', include: '*.jar')
     implementation 'com.google.zxing:core:3.5.4'
-    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.2.0"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.2.21"
 
     if (atakSdkPath) {
         compileOnly files("${atakSdkPath}/main.jar")
