@@ -1,0 +1,68 @@
+// Picks the signing keys for both ATAK plugins. No key is in this repository.
+//
+// ATAK loads a plugin only if it is signed by TAK Product Center, or by the same key as ATAK
+// itself. (ATAK 5.6 and 5.7 hold a fixed list of seven certificates in AtakPluginRegistry.) So:
+//
+//   * Testing: the SDK's public development key works with the developer ATAK in the SDK. The
+//     debug build always uses it. So does the release build when no other key is set.
+//   * Giving the plugin to anyone: submit the source zip (scripts/tpc-source-zip.sh) and TAK.gov
+//     signs it. An APK signed with a key of your own does not load in ATAK from the Play Store.
+//
+// A private release key can still be set with takReleaseKeyFile, takReleaseKeyFilePassword,
+// takReleaseKeyAlias and takReleaseKeyPassword, as -P or in local.properties (gitignored).
+
+def localProps = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.isFile()) localFile.withInputStream { localProps.load(it) }
+def prop = { String name -> project.findProperty(name) ?: localProps.getProperty(name) }
+
+// takdev copies the SDK's key to this path, and also writes this path into local.properties as
+// the default "release key". It is still the development key, so it must not count as a private one.
+def takdevCopy = new File(project.buildDir, 'android_keystore')
+def isDevKeyPath = { String path ->
+    path == null || project.file(path).canonicalFile == takdevCopy.canonicalFile
+}
+
+def devKeystore = {
+    def places = [takdevCopy]
+    ['sdk.path', 'atak.sdk.path'].each { if (prop(it)) places << new File(prop(it), 'android_keystore') }
+    places << new File(rootDir, '../../android_keystore')
+    places.find { it.isFile() } ?: takdevCopy
+}
+
+// The password and alias are the ones published in the SDK. The key is public, so this is no secret.
+def devKey = { ->
+    [storeFile    : devKeystore(),
+     storePassword: prop('takDebugKeyFilePassword') ?: 'tnttnt',
+     keyAlias     : prop('takDebugKeyAlias') ?: 'wintec_mapping',
+     keyPassword  : prop('takDebugKeyPassword') ?: 'tnttnt']
+}
+
+ext.debugSigning = devKey()
+
+def releaseKeyPath = prop('takReleaseKeyFile')
+if (isDevKeyPath(releaseKeyPath)) {
+    ext.releaseSigning = devKey()
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.project == project && it.name ==~ /(assemble|package|bundle).*Release.*/ }) {
+            logger.warn('WARNING: this release build is signed with the public ATAK SDK development ' +
+                    'key. It loads only in the developer ATAK from the SDK. For an APK to give to ' +
+                    'other people, submit scripts/tpc-source-zip.sh output to TAK.gov.')
+        }
+    }
+} else {
+    // A private key that is set but unusable stops the build. Falling back to the public key
+    // would hand out an APK that anyone can replace with their own "update".
+    if (!project.file(releaseKeyPath).isFile()) {
+        throw new GradleException("takReleaseKeyFile is set to ${releaseKeyPath}, which does not exist. " +
+                'Fix the path, or remove the line to build with the SDK development key.')
+    }
+    def required = { String name ->
+        prop(name) ?: { throw new GradleException("takReleaseKeyFile is set but ${name} is not.") }()
+    }
+    ext.releaseSigning = [
+        storeFile    : project.file(releaseKeyPath),
+        storePassword: required('takReleaseKeyFilePassword'),
+        keyAlias     : required('takReleaseKeyAlias'),
+        keyPassword  : required('takReleaseKeyPassword')]
+}

@@ -1,7 +1,8 @@
 # FeatureLink Plugin — Work Status & Handoff
 
 > **For a new agent:** Read this top-to-bottom before touching any file.
-> All paths are relative to the repo root (`samples/FeatureLink/`).
+> Paths starting `app/src/` are in `../ATAK-shared/src/`, which both ATAK versions build. The one
+> exception is `ShareImportResolver.java`, which is in this folder.
 
 ---
 
@@ -65,8 +66,6 @@ app/src/main/res/
 
 app/src/main/AndroidManifest.xml      — Permissions (INTERNET, CAMERA) + QrScanActivity
 app/build.gradle                      — Dependencies: ZXing 3.5.2; compileSdk 36, targetSdk 34
-buildtools/                           — atak-gradle-takdev.jar must be committed here (see §7)
-.github/workflows/build.yml           — GitHub Actions CI (see §7)
 ```
 
 ---
@@ -184,44 +183,8 @@ not load reliably across devices — fall back to the built-in icon if needed.
 
 ## 7. Build Setup
 
-### Local build
-```
-ATAK-CIV-5.6.0-SDK/
-  atak-gradle-takdev.jar   ← Gradle plugin (151 KB)
-  main.jar                 ← ATAK SDK compile classes (32 MB)
-  atak.apk                 ← Full ATAK app (378 MB, needed by takdev)
-  android_keystore         ← Debug keystore (password: tnttnt)
-  samples/FeatureLink/     ← This repo
-```
-`local.properties` (gitignored) must contain `sdk.dir=<path to Android SDK>`.
-The takdev plugin finds `main.jar` and `atak.apk` via the `../../` relative path.
-
-### GitHub Actions CI (`.github/workflows/build.yml`)
-
-**One-time setup** before the first CI run:
-
-1. **Commit the build plugin**
-   ```bash
-   mkdir buildtools
-   cp ../../atak-gradle-takdev.jar buildtools/
-   git add buildtools/atak-gradle-takdev.jar
-   git commit -m "add TAK build plugin"
-   ```
-
-2. **Add GitHub Secrets** (Settings → Secrets → Actions):
-   | Secret | Value |
-   |--------|-------|
-   | `TAKREPO_URL` | TAK developer maven repo URL (from your TAK account) |
-   | `TAKREPO_USER` | TAK repo username |
-   | `TAKREPO_PASSWORD` | TAK repo password |
-   
-   Without these, the build falls back to the local jar only — it will **not**
-   have `main.jar` and will fail with unresolved ATAK imports.
-   If you don't have TAK repo access, upload `main.jar` as a GitHub Release
-   asset and add a download step before `assembleCivDebug`.
-
-3. **Push** — the workflow triggers on push to `main`, `master`, or `develop`.
-   The APK appears under **Actions → (run) → Artifacts**.
+See "Build" in `README.md`, and "Who signs what" in `../SECURITY.md`. Public CI cannot build this
+plugin because the ATAK SDK is licensed. It runs the unit tests only.
 
 ---
 
@@ -250,5 +213,4 @@ The takdev plugin finds `main.jar` and `atak.apk` via the `../../` relative path
 - [ ] **Schema template row** — the `SCHEMA_TEMPLATE` row inserted during CSV publish is never deleted; add a cleanup call after layer creation
 - [ ] **`source_layer` / `source_objectid`** — always written as empty; intended to track which ATAK layer / objectid the feature originated from
 - [ ] **Upload display prefs** — `showPrefFileDialog()` opens a file picker but does not actually parse or upload the JSON; implementation is a stub
-- [ ] **Release build signing** — `proguard-gradle.txt` / repackage config exists but release keystore management is not documented
 - [ ] **Mode 3 Esri renderer mapping unverified** — `SymConfig.fromEsriRenderer()` (`DisplayConfig.java`) translates `_v`-schema `symbology` JSON assuming the *standard* Esri REST renderer/symbol format (simple/uniqueValue/classBreaks over esriSMS/esriPMS, `color` as `[r,g,b,a]` 0-255 arrays). This was never checked against a real payload from the FeatureLink Display Configurator console — if it emits a custom shape instead, get a sample payload and correct the mapping.

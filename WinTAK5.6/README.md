@@ -110,7 +110,7 @@ layout stays recognizable without pretending the feature works:
 ## Where the WinTAK UI diverges from ATAK
 
 `Views/FeatureLinkView.xaml` mirrors the ATAK plugin's actual layout XML (under
-`ATAK5.6/app/src/main/res/layout/` and `res/values/colors.xml` / `dimens.xml` / `styles.xml`) as
+`ATAK-shared/src/main/res/layout/` and `res/values/colors.xml` / `dimens.xml` / `styles.xml`) as
 closely as WPF allows — same tab order (Home/Layers/PLI), same header (icon + title + account
 button), same card groupings per page, same collapsible-section chevrons, the same "pushed
 full-panel overlay" navigation for Account and Add Layer (rather than popup dialogs), and the same

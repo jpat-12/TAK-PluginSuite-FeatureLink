@@ -88,9 +88,8 @@ updates:
       prefix: "deps(wintak5.7)"
 
   # ── Gradle (both ATAK trees) ──────────────────────────────────────────────
-  # NOTE: this does NOT cover buildtools/atak-gradle-takdev.jar, which is a tracked binary
-  # blob rather than a resolved dependency. That is pinned by SHA-256 in
-  # .github/pinned-binaries.sha256 and verified by the `pinned-binaries` job.
+  # NOTE: this does NOT cover the ATAK SDK's atak-gradle-takdev.jar, which each build reads
+  # from the SDK it targets.
   - package-ecosystem: gradle
     directory: "/ATAK5.6"
     target-branch: dev

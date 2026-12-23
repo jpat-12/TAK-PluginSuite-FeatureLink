@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- FeatureLink plugin icon: layered-map / feature-layer concept
-     Converted from ATAK5.6/app/src/main/res/drawable/ic_launcher.xml -->
+     Converted from ATAK-shared/src/main/res/drawable/ic_launcher.xml -->
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
   <path fill="#0099CC" d="M24,40 L4,32 L24,24 L44,32 Z" />
   <path fill="#00BBEE" d="M24,32 L4,24 L24,16 L44,24 Z" />

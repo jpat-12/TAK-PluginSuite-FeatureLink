@@ -34,12 +34,19 @@ An ATAK plugin that bridges ATAK and ArcGIS Feature Services, enabling operators
 ### Prerequisites
 
 1. Install Android Studio (Hedgehog or later recommended).
-2. Place the ATAK SDK JARs in the SDK's expected location, or configure `takrepo.url`, `takrepo.user`, and `takrepo.password` in `local.properties` if you have access to the TAK Maven repo.
-3. The `atak-gradle-takdev.jar` plugin must be present at `../../atak-gradle-takdev.jar` relative to the `app/` directory, or override the path in `local.properties`:
+2. Unpack the ATAK-CIV 5.6.0 SDK somewhere outside this repository.
+3. Create `ATAK5.6/local.properties` (gitignored):
 
 ```properties
-takdev.plugin=/absolute/path/to/atak-gradle-takdev.jar
+sdk.dir=/path/to/Android/Sdk
+sdk.path=/path/to/ATAK-CIV-5.6.0-SDK
 ```
+
+If you have access to the TAK Maven repository, set `takrepo.url`, `takrepo.user` and
+`takrepo.password` instead of `sdk.path`.
+
+The code is in [`../ATAK-shared`](../ATAK-shared), which both ATAK versions build. Only
+`ShareImportResolver.java` differs between them.
 
 ### Build commands
 
@@ -50,6 +57,9 @@ takdev.plugin=/absolute/path/to/atak-gradle-takdev.jar
 # Release APK
 ./gradlew assembleCivRelease
 ```
+
+Both are signed with the SDK's development key, so they load only in the developer ATAK from the
+SDK. To get an APK for other people, see "Making a release" in [`../SECURITY.md`](../SECURITY.md).
 
 The output APK will be in `app/build/outputs/apk/civ/debug/` or `.../release/`.
 

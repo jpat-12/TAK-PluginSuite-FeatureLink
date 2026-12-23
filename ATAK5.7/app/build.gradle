@@ -42,8 +42,15 @@ buildscript {
     ext.takrepoUrl = getProperty(urlKey, 'https://localhost/')
     ext.takrepoUser = getProperty('takrepo.user', 'invalid')
     ext.takrepoPassword = getProperty('takrepo.password', 'invalid')
-    ext.takdevPlugin = getProperty('takdev.plugin', "${rootDir}/buildtools/atak-gradle-takdev.jar")
-    ext.atakSdkPath  = getProperty('atak.sdk.path', null)
+    // The SDK, from sdk.path or atak.sdk.path in local.properties, or the folder this checkout
+    // sits in when it is unpacked inside the SDK.
+    def sdkDirs = [getProperty('sdk.path', null), getProperty('atak.sdk.path', null),
+            "${rootDir}/../.."].findAll { it != null }
+    ext.atakSdkPath  = sdkDirs.find { new File(it, 'main.jar').isFile() }
+    // TAK's Gradle plugin comes from the SDK. It is not ours to redistribute, and each ATAK
+    // version ships its own.
+    ext.takdevPlugin = ([getProperty('takdev.plugin', null)] +
+            sdkDirs.collect { "${it}/atak-gradle-takdev.jar" }).find { it != null && new File(it).isFile() }
 
     repositories {
         google()
@@ -63,8 +70,11 @@ buildscript {
     dependencies {
         if (isDevKitEnabled()) {
             classpath "com.atakmap.gradle:atak-gradle-takdev:${takdevVersion}"
-        } else {
+        } else if (takdevPlugin != null) {
             classpath files(takdevPlugin)
+        } else {
+            throw new GradleException('atak-gradle-takdev.jar not found. Set sdk.path in ' +
+                    "local.properties to the unpacked ATAK-CIV ${ATAK_VERSION} SDK.")
         }
     }
 }
@@ -94,20 +104,12 @@ def supportedFlavors =
     [ name : 'gov' ],
 ]
 
-// Release signing reads a private key from -P or local.properties (takReleaseKeyFile,
-// takReleaseKeyFilePassword, takReleaseKeyAlias, takReleaseKeyPassword). Without one it
-// falls back to the public ATAK SDK dev key, which anyone can sign with: fine for testing,
-// not for APKs handed to other people.
-def releaseSigningProp = { name, defValue ->
-    def value = project.findProperty(name)
-    def localProps = rootProject.file('local.properties')
-    if (value == null && localProps.exists()) {
-        def props = new Properties()
-        localProps.withInputStream { props.load(it) }
-        value = props.getProperty(name)
-    }
-    return value ?: defValue
-}
+// Everything the two ATAK plugins share is in ../ATAK-shared. In a TAK.gov source zip
+// (scripts/tpc-source-zip.sh) the same files sit inside this project instead.
+def sharedDir = rootProject.file('../ATAK-shared')
+def isMonorepo = sharedDir.isDirectory()
+apply from: isMonorepo ? "${sharedDir}/signing.gradle" : "${rootDir}/signing.gradle"
+def signingKeys = [debug: debugSigning, release: releaseSigning]
 
 android {
     compileSdk 36
@@ -135,17 +137,13 @@ android {
     }
 
     signingConfigs {
-        debug {
-            storeFile file("${projectDir}/featurelink.keystore")
-            storePassword "tnttnt"
-            keyAlias "wintec_mapping"
-            keyPassword "tnttnt"
-        }
-        release {
-            storeFile file(releaseSigningProp('takReleaseKeyFile', "${projectDir}/featurelink.keystore"))
-            storePassword releaseSigningProp('takReleaseKeyFilePassword', 'tnttnt')
-            keyAlias releaseSigningProp('takReleaseKeyAlias', 'wintec_mapping')
-            keyPassword releaseSigningProp('takReleaseKeyPassword', 'tnttnt')
+        signingKeys.each { name, key ->
+            maybeCreate(name).with {
+                storeFile key.storeFile
+                storePassword key.storePassword
+                keyAlias key.keyAlias
+                keyPassword key.keyPassword
+            }
         }
     }
 
@@ -197,6 +195,8 @@ android {
         gov.assets.srcDir 'src/gov/assets'
         gov.res.srcDir 'src/gov/res'
 
+        if (isMonorepo) test.java.srcDirs = ["${sharedDir}/src/test/java"]
+
         debug.setRoot('build-types/debug')
         release.setRoot('build-types/release')
 
@@ -205,6 +205,12 @@ android {
         // ATAK-Plugin-FeatureLink-2.6.18-ATAK-5.6-civ-release.aab — matching the .apk naming
         // below instead of the generic default.
         main {
+            if (isMonorepo) {
+                manifest.srcFile "${sharedDir}/src/main/AndroidManifest.xml"
+                java.srcDir "${sharedDir}/src/main/java"
+                res.srcDirs = ["${sharedDir}/src/main/res"]
+                assets.srcDirs = ["${sharedDir}/src/main/assets"]
+            }
             setProperty("archivesBaseName", "ATAK-Plugin-FeatureLink-" + PLUGIN_VERSION + "-ATAK-" + atakMajorMinor())
         }
     }

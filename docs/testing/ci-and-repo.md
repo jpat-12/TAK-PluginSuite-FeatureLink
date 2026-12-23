@@ -64,17 +64,6 @@ github/codeql-action        gitleaks/gitleaks-action  gradle/actions/setup-gradl
 microsoft/setup-msbuild     NuGet/setup-nuget         anchore/sbom-action
 ```
 
-**b) The four dead workflows are still in the tree.** WP5 did **not** delete
-`ATAK5.{6,7}/workflows/` — their content has been superseded by `.github/workflows/`, but
-they were left in place so you can diff old against new before they go. They are inert
-(GitHub does not read that path), so leaving them costs nothing but confusion. Once you have
-reviewed the replacement:
-
-```bash
-git rm -r ATAK5.6/workflows ATAK5.7/workflows
-git commit -m "Remove the four dead workflows superseded by .github/workflows/ (C-13)"
-```
-
 ---
 
 ## 2. What to expect on the first run
@@ -114,7 +103,7 @@ It goes green when the 14 cross-package fixes in §3.2 land.
 |---|---|---|
 | CI | `version-policy` | **Correctly detecting C-15.** 14 violations. Green only after the §3.2 fixes. |
 | CI | `ci-required` | Aggregate gate. Red because `version-policy`, `atak` and `wintak` are red. Correct. |
-| Security | `secret-scan` | May flag `ATAK5.{6,7}/app/featurelink.keystore` — that is the **correct** detection of C-40. The keystore is still tracked (adjudicated MEDIUM, no history rewrite warranted, remediation is to rotate forward). Add a `.github/gitleaks.toml` allowlist entry only once you have consciously accepted it. Also see §2.4 on the licence requirement. |
+| Security | `secret-scan` | May flag `ATAK5.{6,7}/app/featurelink.keystore` in old commits (C-40). The file is no longer tracked. Also see §2.4 on the licence requirement. |
 
 ### 2.3 Expected **RED — blocked, cannot run**
 
@@ -490,22 +479,15 @@ while read -r path digest; do
 done < <(sed 's/#.*//' .github/pinned-binaries.sha256 | awk 'NF==2')
 ```
 
-Actual output — all eight pass:
+Expected output:
 
 ```
-OK  ATAK5.6/buildtools/atak-gradle-takdev.jar
-OK  ATAK5.7/buildtools/atak-gradle-takdev.jar
 OK  ATAK5.6/gradle/wrapper/gradle-wrapper.jar
 OK  ATAK5.7/gradle/wrapper/gradle-wrapper.jar
-OK  ATAK5.6/.takdev/aars/takdevlint.aar
-OK  ATAK5.7/.takdev/aars/takdevlint.aar
-OK  ATAK5.6/app/featurelink.keystore
-OK  ATAK5.7/app/featurelink.keystore
+OK  TAKX5.8/gradle/wrapper/gradle-wrapper.jar
 ```
 
-The important one is `atak-gradle-takdev.jar`: a 148 KB tracked binary **executed as a Gradle
-classpath dependency**, previously pinned by nothing — the old workflow only checked that the
-file existed and printed its byte count.
+The ATAK SDK's files are no longer tracked, so they are not in this list.
 
 ### 8.2 No unpinned executable blobs
 
@@ -600,12 +582,12 @@ for f in TAKPortal/install.sh Infra-TAK/install.sh CloudTAK/install.sh; do bash 
 | `version-policy` red, 14 violations | **Correct.** C-15 is unfixed. | §3.2. Do not weaken the gate. |
 | `atak`/`wintak` red, "SDK not configured" | **Correct.** No secrets. | §7 |
 | `atak` job **green** without SDK secrets | Gate broken — false assurance | Investigate immediately |
-| `secret-scan` red on `featurelink.keystore` | **Correct.** C-40. | Rotate forward per `SECURITY.md`; allowlist only after conscious acceptance |
+| `secret-scan` red on `featurelink.keystore` | An old commit (C-40). The file is no longer tracked | Nothing to rotate, see `SECURITY.md` |
 | `secret-scan` red with a licence error | Org-owned repo | Set `GITLEAKS_LICENSE` |
 | `icon-corpus-parity` red | Corpora diverged | Apply the change to **both** corpora |
 | `clean-clone-build` red, "UNRESOLVED IMPORT" | **Correct.** C-29 recurring: a tracked file imports an untracked one | `git add` the missing source |
 | `cloudtak` red on missing lockfile | C-30 regressed | Ensure `package-lock.json` is committed and unignored |
-| Gradle cannot resolve ATAK API symbols | The C-13 property-key bug | `local.properties` must say `atak.sdk.path`, **not** `sdk.path` |
+| Gradle cannot resolve ATAK API symbols | The C-13 property-key bug | `local.properties` must set `sdk.path` (or `atak.sdk.path`) to the SDK folder |
 | `bad interpreter: /bin/bash^M` on a server | CRLF `.sh` from an old checkout | §6.3 |
 | Every action fails to resolve | Org action allowlist | §1.2(a) |
 

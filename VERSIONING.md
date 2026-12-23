@@ -185,7 +185,7 @@ and WebTAK are installed from the repository, at the same tag.
 which derives the tag from the tracked `VERSION` file. The tag is never typed by a human,
 and never created by `git tag` on a workstation.
 
-**MUST:** the tag points at the exact commit that was built (`gh release create --target
+**MUST:** the tag points at the exact commit the workflow ran on (`gh release edit --target
 "$GITHUB_SHA"`). Without it `gh` creates the tag on the default branch's HEAD, which is
 whatever `main` happens to be when the workflow runs — not necessarily the tree the
 artifacts came from.
