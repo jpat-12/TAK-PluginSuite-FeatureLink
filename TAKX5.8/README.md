@@ -6,7 +6,7 @@ symbology, or a FeatureLink display config), keeps them refreshed, streams this 
 reads and writes the same QR / config / `.featurelinkshare` payloads as the ATAK, WinTAK,
 CloudTAK and TAK Portal parts of the suite.
 
-> **Status: available, version 2.12.13.** Confirmed working in TAKX 5.8 on Windows: sign-in,
+> **Status: available.** Version 2.12.13 was confirmed working in TAKX 5.8 on Windows: sign-in,
 > layer list, download, auto-refresh and ArcGIS symbology. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
@@ -76,12 +76,12 @@ data, preferences and TAK Server connections). Since TAKX 5.7 every app in that 
 installed automatically, so after the jar is in place you only press **Start**.
 
 - **Windows installer (easiest):** `./gradlew takxInstaller` builds
-  `build/dist/FeatureLink-TAKX-Setup-2.12.13.exe` with NSIS (`makensis` must be on the PATH;
+  `build/dist/FeatureLink-TAKX-Setup-<version>.exe` with NSIS (`makensis` must be on the PATH;
   the task is skipped otherwise). It finds `C:\Program Files\TAKX*` (or asks), replaces any
   older FeatureLink jar in `plugins`, and registers an uninstaller under Windows Installed apps.
   Source: `installer/FeatureLink-TAKX.nsi`. `./gradlew takxInstallerZip` also wraps it in
   `FeatureLink-TAKX-Setup-<version>.zip` for browsers that block a bare `.exe`.
-- **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-2.12.13.zip`, which holds the jar, an
+- **Zip:** `./gradlew build` also makes `build/dist/FeatureLink-TAKX-<version>.zip`, which holds the jar, an
 `Install-FeatureLink.bat` that copies it into your TAKX `plugins` folder (asks for admin rights,
 finds `C:\Program Files\TAKX*`, or takes a folder argument), and a short README. After it runs,
 restart TAKX, select FeatureLink in the Plugins panel and click **Start**.
@@ -92,7 +92,7 @@ Requirements: JDK 17 or newer. Gradle comes from the wrapper.
 
 ```bash
 cd TAKX5.8
-./gradlew build                                   # jar in build/libs/plugin.featurelink-2.12.13.jar
+./gradlew build                                   # jar in build/libs/plugin.featurelink-<version>.jar
 ./gradlew install -PtakxInstallDir="C:/Program Files/TAKX-CIV"   # build + copy to TAKX's plugins folder
 ```
 

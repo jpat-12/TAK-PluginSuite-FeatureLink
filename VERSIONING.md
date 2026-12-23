@@ -39,7 +39,10 @@ component declares that same number. There is no per-component version line.
 The canonical source is `VERSION` at the repository root: a single line containing the
 suite version and nothing else. Every other declaration is checked against it.
 
-**MUST:** all seven declarations equal the contents of `VERSION`.
+To change it, run `python .github/scripts/set_version.py <new version>`. It updates every place in the
+table, then runs the check.
+
+**MUST:** every declaration equals the contents of `VERSION`.
 **MUST NOT:** any component carry an independent version line. `CloudTAK/plugin/package.json`
 was at `0.1.0` — unrelated to the suite's `2.x` — so nothing mapped a CloudTAK build to the
 ATAK/WinTAK release it was interop-compatible with, despite all three sharing the
@@ -149,7 +152,7 @@ Gradle script from `PLUGIN_VERSION` and `ATAK_VERSION`.
 
 `.github/scripts/check_versions.py`, run on every push and pull request, asserts:
 
-1. Every one of the seven component declarations equals `VERSION`.
+1. Every component declaration equals `VERSION`.
 2. `VERSION` is well-formed SemVer, and PATCH is `0` whenever MINOR changed relative to the
    merge base.
 3. Each ATAK tree's `versionCode` equals the formula applied to `VERSION` and its own
@@ -172,8 +175,11 @@ The gate fails the build. It does not warn.
 One suite version, one tag, one release:
 
 ```
-v{version}        e.g. v2.7.0 — carries every artifact as a separate asset
+v{version}        e.g. v2.12.15 — carries every artifact as a separate asset
 ```
+
+There is no separate tag for ATAK, WinTAK, TAKX, CloudTAK, TAK Portal or WebTAK. CloudTAK, TAK Portal
+and WebTAK are installed from the repository, at the same tag.
 
 **MUST:** a release is cut by one `workflow_dispatch` of `.github/workflows/release.yml`,
 which derives the tag from the tracked `VERSION` file. The tag is never typed by a human,
@@ -212,12 +218,9 @@ Three of the eight namespaces (`-cloudtak`, `-takportal`, `-infratak`) and the u
 were unreachable in any case: `release.yml`'s `target` input only ever offered the four
 ATAK/WinTAK values.
 
-**Legacy tags.** Three tags predate this policy and do not conform to it:
-`ATAK5.6-v2.6.13`, `ATAK5.6-v2.6.22` (lightweight, and pointing at an *older* commit than
-`2.6.13`), and `TAKPortal-v2.3.1`. They are left in place — see the MUST NOT above; deleting
-a published tag is the same class of harm as re-pointing one. `CHANGELOG.md` records that
-pre-`2.7.0` tags use the superseded `Component-vX.Y.Z` scheme and that no artifact released
-under it has provenance (§6).
+**Legacy tags.** Two release tags predate this policy and do not conform to it: `ATAK5.6-v2.6.22` and
+`2.6Release1`. They are left in place — see the MUST NOT above; deleting a published tag is the
+same class of harm as re-pointing one. No artifact released under them has provenance (§6).
 
 **MUST:** every published artifact is accompanied by a `SHA256SUMS` file and a CycloneDX
 SBOM, and is covered by an `actions/attest-build-provenance` attestation (C-35, EO 14028 /

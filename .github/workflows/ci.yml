@@ -449,6 +449,10 @@ jobs:
       - name: Show toolchain
         run: dotnet --info
 
+      # The published 2.6.9 .wpk had no Newtonsoft.Json.dll in it.
+      - name: Package contents (stand-in DLLs)
+        run: python .github/scripts/test_wpk.py
+
       - name: Unit tests (net8.0, no WinTAK SDK)
         run: |
           set -euo pipefail

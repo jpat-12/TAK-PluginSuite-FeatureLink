@@ -10,9 +10,9 @@ using System.Windows;
 // dependency; see CROSS-PACKAGE REQUESTS in docs/remediation/wp3-wintak.md.
 [assembly: AssemblyTitle("FeatureLink")]
 [assembly: AssemblyDescription("Sync ArcGIS Feature Layers and send Position Location Information (PLI) from WinTAK")]
-[assembly: AssemblyCompany("Civil Air Patrol — FeatureLink project")]
+[assembly: AssemblyCompany("Jonathan Pattara")]
 [assembly: AssemblyProduct("FeatureLink for WinTAK")]
-[assembly: AssemblyCopyright("Copyright © 2026 Civil Air Patrol — FeatureLink project. Licensed under the Apache License, Version 2.0.")]
+[assembly: AssemblyCopyright("Copyright © 2026 Jonathan Pattara. Licensed under the Apache License, Version 2.0.")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyMetadata("License", "Apache-2.0")]
 [assembly: AssemblyMetadata("LicenseUrl", "https://www.apache.org/licenses/LICENSE-2.0")]
