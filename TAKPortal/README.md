@@ -55,8 +55,8 @@ created it (`created_by`, stamped server-side) or an admin. The Administration h
 - **Open in TAKX** (same three places) is the recommended desktop hand-off. A web page can't open
   TAKX itself, so the button downloads the config as a `.featurelinkshare` file and shows the next
   step: in TAKX, **FeatureLink → Layers → + Add Layer → Open file…** and pick the file.
-- **Open in WinTAK** downloads the same file. The WinTAK 5.6 plugin watches the Downloads
-  folder and asks before it adds the layer; WinTAK 5.7 has no receiver. WinTAK is in long-term support, so
+- **Open in WinTAK** downloads the same file. The WinTAK plugin (5.6 or 5.7) watches
+  the Downloads folder and asks before it adds the layer. WinTAK is in long-term support, so
   use TAKX where you can.
 
   Both use `GET /api/featurelink/configs/:id/download?as=featurelinkshare`, the same JSON and the
