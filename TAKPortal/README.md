@@ -216,13 +216,9 @@ permission by default).
 
 ## Updating
 
-Re-run `bash install.sh` — it's idempotent (each patch checks for its own
-marker before applying) and safe to run repeatedly, including after `git
-pull`ing a newer TAK Portal `main` from upstream. If the module's own repo
-has a git remote, `install.sh` pulls it first automatically. If you're
-updating from the pre-configurator-port version of this module, `install.sh`
-migrates the old mount away automatically — verified with a round-trip test
-(old state → migrated → uninstalled) that reproduces upstream byte-for-byte.
+Run `bash install.sh` again. It is safe to repeat, and it replaces what older versions of this
+module added. Do it after every `./takportal update` too: the updater checks out a clean copy of
+TAK Portal, which takes FeatureLink's hooks out.
 
 ## Uninstall
 
@@ -234,16 +230,24 @@ Reverses the patches, deletes the copied files (including the configurator
 assets), and rebuilds. Leaves `data/featurelink-configs/` in place — delete
 it by hand if you also want the saved dataset configs gone.
 
-## Known assumption / drift risk
+## Supported TAK Portal versions
 
-The patches in `install.sh` anchor on exact strings from TAK Portal's
-`server.js`, `permissions.registry.js`, `portalAuth.middleware.js`, and
-`views/partials/sidebar.ejs` as of the version this module was written
-against (verified against the live upstream source, including a round-trip
-install/uninstall check that reproduces the original files byte-for-byte). If
-upstream restructures those files significantly, a patch step will print an
-`ERROR: could not find ... anchor` and exit rather than silently corrupt the
-file — re-check the anchor against the new upstream source if that happens.
+TAK Portal **1.3.22 and newer, including every 2.x release up to 2.1.12**. The installer checks
+first (`node patch-portal.js --check <portal>`). If a TAK Portal release has moved something this
+module attaches to, it says what is missing and leaves the portal unchanged.
+
+To check a new release before you update the server:
+
+```bash
+bash test/upstream/check-upstream.sh            # newest release of each line, plus main
+bash test/upstream/check-upstream.sh 2.1.12     # one release
+```
+
+CI runs the same check every Monday (`.github/workflows/portal-upstream.yml`).
+
+FeatureLink stays a patch set, not a fork or an upstream pull request: everything it changes in
+TAK Portal's own files is in `patch-portal.js`, between `featurelink:begin` and `featurelink:end`
+comments.
 
 The ported `index.html` itself is a snapshot of infra-TAK's configurator as
 of when this module was built — it does not auto-update if infra-TAK's own
