@@ -20,7 +20,7 @@ namespace FeatureLink.Tests
 
         private static readonly string[] ItemTypes = { "Compile", "Page", "Resource" };
 
-        private static XDocument Project(string dir) => XDocument.Load(Path.Combine(dir, "FeatureLink.csproj"));
+        private static XDocument Project(string dir) => XDocument.Load(Path.Join(dir, "FeatureLink.csproj"));
 
         /// <summary>Files of one item type, as paths relative to WinTAK5.6 with wildcards expanded.</summary>
         private static List<string> Files(string dir, string itemType)
@@ -30,7 +30,7 @@ namespace FeatureLink.Tests
             {
                 string include = ((string)item.Attribute("Include")).Replace('\\', '/');
                 if (include.EndsWith("Properties/AssemblyInfo.cs", StringComparison.Ordinal)) continue;
-                string full = Path.Combine(dir, include);
+                string full = Path.Join(dir, include);
                 string folder = Path.GetFullPath(Path.GetDirectoryName(full));
                 foreach (var f in Directory.GetFiles(folder, Path.GetFileName(full)))
                     files.Add(Path.GetRelativePath(Dir56, f).Replace('\\', '/'));
@@ -94,9 +94,9 @@ namespace FeatureLink.Tests
         {
             // WinTAK refuses a plugin whose major.minor differs from its own.
             string dir = RepoLocator.Path0(folder);
-            string manifest = XDocument.Load(Path.Combine(dir, "MANIFEST.xml"))
+            string manifest = XDocument.Load(Path.Join(dir, "MANIFEST.xml"))
                 .Descendants("sdkVersion").Single().Value.Trim();
-            string assembly = Regex.Match(File.ReadAllText(Path.Combine(dir, "Properties", "AssemblyInfo.cs")),
+            string assembly = Regex.Match(File.ReadAllText(Path.Join(dir, "Properties", "AssemblyInfo.cs")),
                 @"TakSdkVersion\(""([^""]+)""\)").Groups[1].Value;
             string project = Project(dir).Descendants().Single(e => e.Name.LocalName == "TakSdkVersion").Value;
 
