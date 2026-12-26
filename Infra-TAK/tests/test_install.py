@@ -6,6 +6,7 @@ the lines the installer looks for are the console's own.
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -104,14 +105,15 @@ def test_installs_and_uninstalls(tmp_path, before):
     assert r.returncode == 0, r.stderr
     patched = c.app.read_text(encoding='utf-8')
 
-    calls = []
-    fake = type('M', (), {'register_routes': staticmethod(lambda app, login: calls.append(app))})
-    scope = {'__name__': 'app', '__builtins__': {**vars(__import__('builtins')), '__import__': (
-        lambda name, *a, **k: fake if name == 'featurelink_displayconfig' else __import__(name, *a, **k))}}
-    exec(compile(patched, 'app.py', 'exec'), scope)
-    assert calls == [scope['app']]
-    assert scope['render_sidebar']() == ['/featurelink', '/marketplace']
-    assert scope['detect_modules']()['featurelink_displayconfig']['route'] == '/featurelink'
+    # Load it like the console does, with a stand-in module (the real one needs Flask).
+    stub = tmp_path / 'stub'
+    stub.mkdir()
+    (stub / 'featurelink_displayconfig.py').write_text('def register_routes(app, login_required): print("registered")\n')
+    shutil.copy(c.app, stub)
+    out = subprocess.run([sys.executable, '-c', 'import app; print(app.render_sidebar()); '
+                          'print(app.detect_modules()["featurelink_displayconfig"]["route"])'],
+                         cwd=stub, capture_output=True, text=True)
+    assert out.stdout.splitlines() == ['registered', "['/featurelink', '/marketplace']", '/featurelink'], out.stderr
 
     assert c.files() == ['app.py', 'featurelink_displayconfig.py', 'featurelink_displayconfig_assets']
     assets = c.dir / 'featurelink_displayconfig_assets'
