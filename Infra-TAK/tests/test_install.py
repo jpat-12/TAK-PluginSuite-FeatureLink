@@ -113,7 +113,8 @@ def test_installs_and_uninstalls(tmp_path, before):
     out = subprocess.run([sys.executable, '-c', 'import app; print(app.render_sidebar()); '
                           'print(app.detect_modules()["featurelink_displayconfig"]["route"])'],
                          cwd=stub, capture_output=True, text=True)
-    assert out.stdout.splitlines() == ['registered', "['/featurelink', '/marketplace']", '/featurelink'], out.stderr
+    # The old console also reports that its own Esri module is missing here.
+    assert out.stdout.splitlines()[-3:] == ['registered', "['/featurelink', '/marketplace']", '/featurelink'], out.stderr
 
     assert c.files() == ['app.py', 'featurelink_displayconfig.py', 'featurelink_displayconfig_assets']
     assets = c.dir / 'featurelink_displayconfig_assets'
