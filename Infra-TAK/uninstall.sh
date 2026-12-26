@@ -30,8 +30,11 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-CONSOLE_DIR=""
-for d in /opt/infra-TAK /opt/infra-tak /root/infra-TAK /root/infra-tak "$HOME/infra-TAK" "$HOME/infra-tak"; do
+# The service knows which folder it runs from. Ask it first: consoles that moved to
+# their own user run from /opt/infratak and can leave the old checkout behind.
+CONSOLE_DIR="$(systemctl show -p WorkingDirectory --value "$CONSOLE_SERVICE" 2>/dev/null || true)"
+[ -n "$CONSOLE_DIR" ] && [ -f "$CONSOLE_DIR/app.py" ] || CONSOLE_DIR=""
+[ -n "$CONSOLE_DIR" ] || for d in /opt/infratak /opt/infra-TAK /opt/infra-tak /root/infra-TAK /root/infra-tak "$HOME/infra-TAK" "$HOME/infra-tak"; do
     if [ -f "$d/app.py" ]; then
         CONSOLE_DIR="$d"; break
     fi
