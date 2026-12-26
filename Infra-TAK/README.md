@@ -237,18 +237,20 @@ sudo bash install.sh
 This:
 1. If this checkout tracks a git remote, pulls the latest first (harmless
    no-op when run from inside the monorepo checkout).
-2. Copies `featurelink_displayconfig.py` and
-   `featurelink_displayconfig_assets/` (the page + bundled iconsets) into
-   the detected infra-TAK install directory.
-3. Patches `app.py` (idempotently — safe to re-run; migrates any pre-v1.2.0
-   patches to the current route/icon first) to:
-   - register the module's routes at startup, following the same
-     `register_routes(app, login_required)` convention infra-TAK already
-     uses for its other modules
+2. Works out the `app.py` patch on a copy first. If this infra-TAK version
+   doesn't fit, it says so and stops with nothing changed.
+3. Moves `featurelink_displayconfig.py`, `featurelink_displayconfig_assets/`
+   (the page, its libraries and the bundled iconsets) and the patched
+   `app.py` into the folder the console service runs from. The patch is safe
+   to re-run and migrates any pre-v1.2.0 patches first. It makes `app.py`:
+   - register the module's routes at startup
    - add the **FeatureLink** link (sorted last) to the sidebar
    - add a module card for it to the console home page (`detect_modules()`),
      also sorted last
 4. Restarts `takwerx-console` so the link and card show up immediately.
+
+Tried against infra-TAK 0.9.60, 10.0.1 and 10.5.2. An infra-TAK update replaces
+`app.py`, which takes the link away: run `install.sh` again afterwards.
 
 ## Updating
 

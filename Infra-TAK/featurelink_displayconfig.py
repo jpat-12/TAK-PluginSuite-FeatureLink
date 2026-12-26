@@ -428,6 +428,11 @@ def register_routes(app, login_required):
     def featurelink_displayconfig_icon(filename):
         return send_from_directory(os.path.join(ASSETS_DIR, 'icons'), filename)
 
+    @app.route('/featurelink/featurelink-display-config/vendor/<path:filename>')
+    @login_required
+    def featurelink_displayconfig_vendor(filename):
+        return send_from_directory(os.path.join(ASSETS_DIR, 'vendor'), filename)
+
     # Legacy redirects — the module used to live directly at
     # /featurelink-display-config (and /featurelink-display-config/admin)
     # before the /featurelink hub was added. Preserve any already-shared
