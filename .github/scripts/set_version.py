@@ -18,8 +18,7 @@ GRADLE = r'ext\.PLUGIN_VERSION\s*=\s*"'
 ASSEMBLY = r'^\[assembly: Assembly(?:File|Informational)?Version\("'
 # app -> {file: (text before the version, how many times it must be there)}
 PLACES = {
-    "atak5.6": {"ATAK5.6/app/build.gradle": (GRADLE, 1)},
-    "atak5.7": {"ATAK5.7/app/build.gradle": (GRADLE, 1)},
+    **{f"atak{v}": {f"ATAK{v}/app/build.gradle": (GRADLE, 1)} for v in ("5.6", "5.7", "5.8", "5.9")},
     "wintak5.6": {"WinTAK5.6/MANIFEST.xml": (r"<version>", 1), "WinTAK5.6/Properties/AssemblyInfo.cs": (ASSEMBLY, 3)},
     "wintak5.7": {"WinTAK5.7/MANIFEST.xml": (r"<version>", 1), "WinTAK5.7/Properties/AssemblyInfo.cs": (ASSEMBLY, 3)},
     "takx5.8": {"TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java": (r'\bVERSION = "', 1)},

@@ -29,7 +29,7 @@
 # ---------------------
 # GitHub cannot build the ATAK or WinTAK plugins (their SDKs are licensed) and cannot sign the
 # ATAK ones (only TAK.gov can, see SECURITY.md). So:
-#   1. Create a DRAFT release for tag v<number> and attach both APKs as TAK.gov returned them, plus
+#   1. Create a DRAFT release for tag v<number> and attach every APK as TAK.gov returned them, plus
 #      the WinTAK .wpk files (without one, that WinTAK version is left out). The number is the highest one in versions/. For an app that did not
 #      change, attach the same file as in the last release.
 #   2. Run this workflow. It builds the TAKX plugin and the SBOMs, checks that every file is

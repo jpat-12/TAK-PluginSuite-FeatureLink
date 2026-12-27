@@ -168,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           missing=0
-          for tree in ATAK5.6 ATAK5.7; do
+          for tree in ATAK5.6 ATAK5.7 ATAK5.8 ATAK5.9; do
             # The plugin is ATAK-shared plus the one class each ATAK version needs of its own.
             own="/tmp/clean/$tree/app/src/main/java"
             shared="/tmp/clean/ATAK-shared/src/main/java"

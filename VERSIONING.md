@@ -23,13 +23,13 @@ declared version strings; §4.2 carries the defects. The headline defect it fixe
 
 All apps share `MAJOR.MINOR`, so FeatureLink 2.12 is one release for every version of TAK. `PATCH` belongs to
 one app: a bug fix raises only the apps it changes, and the others keep their number. Versions are SemVer
-2.0.0. An app is one program for one TAK version, so ATAK 5.6 and ATAK 5.7 are two apps.
+2.0.0. An app is one program for one TAK version, so ATAK 5.6, 5.7, 5.8 and 5.9 are four apps.
 
 The source of truth is `versions/<app>`: one line with the version and nothing else.
 
 | App | Where else the version MUST appear |
 |---|---|
-| `atak5.6`, `atak5.7` | `ATAK5.x/app/build.gradle` → `ext.PLUGIN_VERSION` |
+| `atak5.6` to `atak5.9` | `ATAK5.x/app/build.gradle` → `ext.PLUGIN_VERSION` |
 | `wintak5.6`, `wintak5.7` | `WinTAK5.x/MANIFEST.xml` → `<version>`, and the three versions in `Properties/AssemblyInfo.cs` |
 | `takx5.8` | `TAKX5.8/src/main/java/com/featurelink/takx/FeatureLinkConstants.java` → `VERSION` |
 | `cloudtak` | `CloudTAK/plugin/package.json` → `version`, and `VERSION` in `CloudTAK/plugin/lib/updateCheck.ts` |
@@ -53,8 +53,9 @@ python .github/scripts/set_version.py all 2.13.0           # new features: every
 number plus one patch. Example: 2.12.15 fixes only WinTAK 5.6. The next fix is in TAKX, so TAKX goes from
 2.12.14 to 2.12.16. So no release number is used twice, and an app's number names the release it last changed in.
 
-**MUST:** `atak5.7` is never lower than `atak5.6`. The two still share one `applicationId` (section 8), so
-Android would refuse the lower one when someone moves from ATAK 5.6 to 5.7. Raise both together.
+**MUST:** a newer ATAK version's app is never lower than an older one's, such as `atak5.7` and `atak5.6`. They
+still share one `applicationId` (section 8), so Android would refuse the lower one when someone updates ATAK.
+Raise them together.
 
 **Which versions work together** is decided by the share format, not by these numbers: see
 `_version` in `CONFIG-FORMAT.md`.
@@ -132,7 +133,7 @@ increase on every release, and it must never be typed by a human.
 versionCode = MAJOR * 1_000_000
             + MINOR *    10_000
             + PATCH *       100
-            + ATAK_TARGET_ORDINAL          # 6 for ATAK 5.6, 7 for ATAK 5.7
+            + ATAK_TARGET_ORDINAL          # 6 for ATAK 5.6, 7 for 5.7, 8 for 5.8, 9 for 5.9
 ```
 
 Worked example — version `2.7.0`:
@@ -172,7 +173,7 @@ Gradle script from `PLUGIN_VERSION` and `ATAK_VERSION`.
 7. All apps have the same `MAJOR.MINOR`, and each app changed since the last release has the number of the next
    one.
 8. **Monotonicity:** no app's version is lower than at the merge base (on a PR) or at the previous
-   release tag (on `main`), so `versionCode` can't fall either. `atak5.7` is never below `atak5.6`. This is the assertion whose absence let nine releases ship with a
+   release tag (on `main`), so `versionCode` can't fall either. No newer ATAK version is below an older one. This is the assertion whose absence let nine releases ship with a
    frozen upgrade discriminator.
 
 The gate fails the build. It does not warn.
@@ -274,7 +275,7 @@ conform.
 
 | Key | Deviation | Why it is deliberate | Remove when |
 |---|---|---|---|
-| `atak-shared-applicationid` | `ATAK5.6` and `ATAK5.7` share one `applicationId` | Splitting it makes the new package a different application to Android, so it installs **alongside** the old one; uninstalling the old one destroys all saved layers, display configs and PLI settings, and no config export/import path exists yet (§7). | Config export/import ships (§7); then give each target a distinct `applicationId` per §2. |
+| `atak-shared-applicationid` | `ATAK5.6` to `ATAK5.9` share one `applicationId` | Splitting it makes the new package a different application to Android, so it installs **alongside** the old one; uninstalling the old one destroys all saved layers, display configs and PLI settings, and no config export/import path exists yet (§7). | Config export/import ships (§7); then give each target a distinct `applicationId` per §2. |
 
 An exemption is a debt with a name and a payoff condition, kept visible in every CI run — not
 a silent suppression. Making the gate green this way keeps "green" honest: it means *every

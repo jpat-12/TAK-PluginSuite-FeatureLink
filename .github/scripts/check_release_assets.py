@@ -4,7 +4,7 @@
     python .github/scripts/check_release_assets.py <folder> [<file for the version list>]
 
 One release carries every app, each at its own version from versions/ (VERSIONING.md section 4). The
-folder must hold an APK for ATAK 5.6 and for ATAK 5.7, and the TAKX jar and installer zip. Without a
+folder must hold an APK for each ATAK version, and the TAKX jar and installer zip. Without a
 .wpk, that WinTAK version is left out of the release. The other apps are installed from the repository.
 Each APK must be signed, and not with the ATAK SDK's public development key: that key is public, so
 anyone could sign a fake update, and released ATAK does not load it anyway.
@@ -24,7 +24,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from check_versions import load_versions, release_version
+from check_versions import ATAK_APPS, load_versions, release_version
 
 # SHA-256 of the certificate in the SDK's android_keystore (alias wintec_mapping).
 SDK_DEV_CERT = "ccb0994def1e512877a02bf84ef1099ebae3d156dd78e638b77f5c31c9ac7234"
@@ -89,14 +89,14 @@ def check(folder: Path, versions: dict[str, str]) -> tuple[list[str], list[str]]
     for apk in (p for p in files if p.suffix == ".apk"):
         name, problems = check_apk(apk)
         errors += problems
-        app = next((a for a in ("atak5.6", "atak5.7") if (name or "").endswith("+" + a)), None)
+        app = next((a for a in ATAK_APPS if (name or "").endswith("+" + a)), None)
         add(app, apk, name, f"{versions.get(app)}+{app}")
     for wpk in (p for p in files if p.suffix == ".wpk"):
         sdk = wpk_field(wpk, "sdkVersion") or ""
         app = next((a for a in ("wintak5.6", "wintak5.7") if sdk.startswith(a[6:] + ".")), None)
         add(app, wpk, wpk_field(wpk, "version"), versions.get(app, ""))
 
-    errors += [f"No APK for ATAK {a[4:]}." for a in ("atak5.6", "atak5.7") if a not in found]
+    errors += [f"No APK for ATAK {a[4:]}." for a in ATAK_APPS if a not in found]
     for app in ("wintak5.6", "wintak5.7"):
         if app not in found:
             print(f"::warning::No .wpk for WinTAK {app[6:]}, so this release leaves that app out.")

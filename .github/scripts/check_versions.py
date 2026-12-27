@@ -39,7 +39,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # ATAK target ordinal -> the last two digits of versionCode. See VERSIONING.md section 3.
-ATAK_TARGET_ORDINAL = {"5.6": 6, "5.7": 7}
+ATAK_TARGET_ORDINAL = {"5.6": 6, "5.7": 7, "5.8": 8, "5.9": 9}
 
 SEMVER_RE = re.compile(r"^(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)$")
 
@@ -53,7 +53,7 @@ exemptions_applied: list[str] = []
 # One of this suite's version-policy deviations is a DELIBERATE engineering decision,
 # recorded in VERSIONING.md, not a defect to be "fixed" by editing a number:
 #
-#   * ATAK 5.6 and 5.7 share one applicationId on purpose (VERSIONING.md §7). Splitting
+#   * ATAK 5.6 to 5.9 share one applicationId on purpose (VERSIONING.md §7). Splitting
 #     them makes the new package a different application to Android, so it installs
 #     ALONGSIDE the old one; uninstalling the old one destroys all saved layers, display
 #     configs and PLI settings, and no config export/import path exists yet. §7's own
@@ -65,7 +65,7 @@ exemptions_applied: list[str] = []
 # which it must be removed. See VERSIONING.md §8.
 EXEMPTIONS: dict[str, dict[str, str]] = {
     "atak-shared-applicationid": {
-        "reason": "ATAK 5.6 and 5.7 share one applicationId on purpose (VERSIONING.md §7): "
+        "reason": "ATAK 5.6 to 5.9 share one applicationId on purpose (VERSIONING.md §7): "
                   "splitting it strands saved layers, display configs and PLI settings on "
                   "upgrade, and no config export/import path exists yet.",
         "until": "config export/import ships (VERSIONING.md §7) — then split the applicationIds.",
@@ -136,7 +136,8 @@ def first_group(pattern: str, text: str | None, flags: int = 0) -> str | None:
 # 1. The canonical version of each app
 # ---------------------------------------------------------------------------
 
-APPS = ("atak5.6", "atak5.7", "wintak5.6", "wintak5.7", "takx5.8",
+ATAK_APPS = tuple(f"atak{target}" for target in ATAK_TARGET_ORDINAL)
+APPS = (*ATAK_APPS, "wintak5.6", "wintak5.7", "takx5.8",
         "cloudtak", "configsite", "takportal", "infratak", "webtak")
 
 
@@ -180,8 +181,8 @@ def release_version(versions: dict[str, str]) -> str:
 def check_declarations(versions: dict[str, str]) -> None:
     """VERSIONING.md section 1: every declaration equals its app's file in versions/."""
 
-    for tree in ("ATAK5.6", "ATAK5.7"):
-        suite = versions[tree.lower()]
+    for app in ATAK_APPS:
+        tree, suite = app.upper(), versions[app]
         path = f"{tree}/app/build.gradle"
         text = read(path)
         if text is None:
@@ -295,7 +296,7 @@ def check_declarations(versions: dict[str, str]) -> None:
 def check_atak_identity(versions: dict[str, str]) -> None:
     namespaces: dict[str, str] = {}
 
-    for tree, target in (("ATAK5.6", "5.6"), ("ATAK5.7", "5.7")):
+    for tree, target in ((f"ATAK{t}", t) for t in ATAK_TARGET_ORDINAL):
         path = f"{tree}/app/build.gradle"
         text = read(path)
         if text is None:
@@ -327,7 +328,7 @@ def check_atak_identity(versions: dict[str, str]) -> None:
                 fail(tree,
                      f"{path}: versionCode expression {derived.strip()!r} does not include the "
                      f"ATAK target ordinal {ATAK_TARGET_ORDINAL[target]}",
-                     "the two ATAK targets must produce different versionCodes")
+                     "the ATAK targets must produce different versionCodes")
             else:
                 note(f"{tree}: versionCode is derived; expected value for {suite} is {expected}")
 
@@ -337,23 +338,22 @@ def check_atak_identity(versions: dict[str, str]) -> None:
         if ns:
             namespaces[tree] = ns
 
-    if len(namespaces) == 2 and len(set(namespaces.values())) == 1:
-        shared = next(iter(namespaces.values()))
+    if len(set(namespaces.values())) < len(namespaces):
         exempt("atak-shared-applicationid",
-               f"ATAK5.6/ATAK5.7 both declare package identity {shared!r}")
-        older, newer = (number(versions[f"atak{t}"]) for t in ("5.6", "5.7"))
-        if newer < older:
-            fail("ATAK5.7", f"version {versions['atak5.7']} is lower than ATAK 5.6's {versions['atak5.6']}. "
-                            "Both are one app to Android, so someone who updates ATAK 5.6 to 5.7 could "
-                            "not install it over the old one.", "raise versions/atak5.7 as well")
+               f"{'/'.join(namespaces)} share package identity {', '.join(sorted(set(namespaces.values())))!r}")
+        for older, newer in zip(ATAK_APPS, ATAK_APPS[1:]):
+            if number(versions[newer]) < number(versions[older]):
+                fail(newer.upper(), f"version {versions[newer]} is lower than {older}'s {versions[older]}. "
+                                    "They are one app to Android, so someone who updates ATAK could not "
+                                    "install it over the old one.", f"raise versions/{newer} as well")
 
-    for tree, target in (("ATAK5.6", "5.6"), ("ATAK5.7", "5.7")):
+    for tree, target in ((f"ATAK{t}", t) for t in ATAK_TARGET_ORDINAL):
         text = read(f"{tree}/app/build.gradle")
         vn = first_group(r"^\s*versionName\s+(.+)$", text, re.M) if text else None
         if vn is not None and f"atak{target}" not in vn:
             fail(tree,
                  f"versionName {vn.strip()!r} does not embed the ATAK target. Inside the APK, "
-                 f"versionName/packageName/plugin-api were identical between the two builds; "
+                 f"versionName/packageName/plugin-api were identical between the builds; "
                  f"disambiguation relied entirely on the archivesBaseName FILENAME, which is "
                  f"not carried into the installed package.",
                  f'set versionName "${{PLUGIN_VERSION}}+atak{target}"')

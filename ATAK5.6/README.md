@@ -45,8 +45,8 @@ sdk.path=/path/to/ATAK-CIV-5.6.0-SDK
 If you have access to the TAK Maven repository, set `takrepo.url`, `takrepo.user` and
 `takrepo.password` instead of `sdk.path`.
 
-The code is in [`../ATAK-shared`](../ATAK-shared), which both ATAK versions build. Only
-`ShareImportResolver.java` differs between them.
+The code is in [`../ATAK-shared`](../ATAK-shared), which every ATAK version builds. Only
+`ShareImportResolver.java` differs: ATAK 5.6 has its own.
 
 ### Build commands
 

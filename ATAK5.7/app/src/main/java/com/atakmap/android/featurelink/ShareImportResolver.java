@@ -10,7 +10,7 @@ import java.io.IOException;
 
 /**
  * Hands an accepted .featurelinkshare file to FeatureLink from where it already is. This is the
- * one class that differs between the ATAK 5.6 and 5.7 plugins; the rest is in ATAK-shared.
+ * one class that is not in ATAK-shared: ATAK 5.6 needs its own, 5.7 to 5.9 use this one.
  *
  * <p>ATAK 5.7 removed ImportInPlaceResolver, and its {@code ImportResolver.fromMarshal()} copies
  * every accepted share into the root of the atak folder and leaves it there. Returning the file

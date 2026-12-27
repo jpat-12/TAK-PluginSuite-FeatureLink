@@ -9,7 +9,7 @@
 buildscript {
     // MUST equal the repository's versions/atak5.6 file (VERSIONING.md §1). Was
     // "2.7.24": a MINOR bump that carried the old PATCH across, which §1.1 prohibits outright.
-    ext.PLUGIN_VERSION = "2.12.14"
+    ext.PLUGIN_VERSION = "2.12.16"
     ext.ATAK_VERSION = '5.6.0'
 
     def takdevVersion = '3.+'
@@ -82,19 +82,28 @@ buildscript {
 plugins {
     id("com.android.application")
 }
-apply {
-    plugin("atak-takdev-plugin")
-}
-
+// Before the takdev plugin, on purpose. It adds the TAK repository, or https://localhost/ when
+// takrepo.url is not set, and its first question there fails. Gradle then refuses every library
+// it would have to look up past that repository, so ours have to come first.
+// com.atakmap stays with the TAK repository: nobody else may answer for it.
 allprojects {
     repositories {
-        mavenCentral()
-        google()
+        mavenCentral {
+            content { excludeGroupByRegex 'com\\.atakmap.*' }
+        }
+        google {
+            content { excludeGroupByRegex 'com\\.atakmap.*' }
+        }
         mavenLocal()
         maven {
             url = "https://jitpack.io"
+            content { excludeGroupByRegex 'com\\.atakmap.*' }
         }
     }
+}
+
+apply {
+    plugin("atak-takdev-plugin")
 }
 
 def supportedFlavors =
@@ -244,9 +253,9 @@ android {
 
     applicationVariants.all { variant ->
         variant.outputs.all {
-            // e.g. ATAK-Plugin-FeatureLink-2.6.18-ATAK-5.6-release — to match the naming
+            // e.g. ATAK-Plugin-FeatureLink-2.6.18-ATAK-5.6-civ-release — to match the naming
             // TAK Product Center's submission pipeline expects for release artifacts.
-            outputFileName = "ATAK-Plugin-FeatureLink-${PLUGIN_VERSION}-ATAK-${atakMajorMinor()}-${variant.buildType.name}.apk"
+            outputFileName = "ATAK-Plugin-FeatureLink-${PLUGIN_VERSION}-ATAK-${atakMajorMinor()}-${variant.flavorName}-${variant.buildType.name}.apk"
         }
     }
 

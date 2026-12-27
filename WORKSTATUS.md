@@ -8,6 +8,8 @@
 |---|---|---|---|
 | ATAK 5.6 | Unit tests only (the SDK is licensed) | Not since 2.6.22 | Load the APK and show a layer, then get it signed by TAK.gov |
 | ATAK 5.7 | Unit tests only | No | Same as ATAK 5.6 |
+| ATAK 5.8 | Unit tests only | No | Same as ATAK 5.6 |
+| ATAK 5.9 | Unit tests only | No | Same as ATAK 5.6 |
 | TAKX 5.8 | Yes, with the Windows installer | Yes | Nothing known |
 | WinTAK 5.6 (long-term support) | Unit tests only | No record | Build a new `.wpk` and load it once. The published 2.6.9 one lacks `Newtonsoft.Json.dll`. It is unsigned |
 | WinTAK 5.7 (long-term support) | Unit tests only (same code as 5.6) | No | Build its `.wpk` with the WinTAK 5.7 DLLs and load it once. Use TAKX 5.8 for new desktop set-ups |

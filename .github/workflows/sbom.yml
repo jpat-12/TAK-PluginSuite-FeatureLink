@@ -129,6 +129,10 @@ jobs:
             dir: ATAK5.6
           - component: atak5.7
             dir: ATAK5.7
+          - component: atak5.8
+            dir: ATAK5.8
+          - component: atak5.9
+            dir: ATAK5.9
           - component: wintak5.6
             dir: WinTAK5.6
           - component: wintak5.7
