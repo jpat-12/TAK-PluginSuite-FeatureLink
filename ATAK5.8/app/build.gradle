@@ -82,19 +82,28 @@ buildscript {
 plugins {
     id("com.android.application")
 }
-apply {
-    plugin("atak-takdev-plugin")
-}
-
+// Before the takdev plugin, on purpose. It adds the TAK repository, or https://localhost/ when
+// takrepo.url is not set, and its first question there fails. Gradle then refuses every library
+// it would have to look up past that repository, so ours have to come first.
+// com.atakmap stays with the TAK repository: nobody else may answer for it.
 allprojects {
     repositories {
-        mavenCentral()
-        google()
+        mavenCentral {
+            content { excludeGroupByRegex 'com\\.atakmap.*' }
+        }
+        google {
+            content { excludeGroupByRegex 'com\\.atakmap.*' }
+        }
         mavenLocal()
         maven {
             url = "https://jitpack.io"
+            content { excludeGroupByRegex 'com\\.atakmap.*' }
         }
     }
+}
+
+apply {
+    plugin("atak-takdev-plugin")
 }
 
 def supportedFlavors =
