@@ -1,0 +1,3 @@
+# The root .gitignore covers everything else; do not repeat its rules here.
+# gradle.properties is ignored at the root. This one only sets the heap size R8 needs.
+!gradle.properties

@@ -36,7 +36,7 @@ The version in the file name must match your app's version, or the plugin won't 
 
 | Your app | What to do |
 |---|---|
-| ATAK 5.6 or 5.7 | Download the APK with `ATAK-5.6` or `ATAK-5.7` in its name, then follow [ATAK Plugin](#atak-plugin) |
+| ATAK 5.6 to 5.9 | Download the APK with your ATAK version in its name (such as `ATAK-5.7`), then follow [ATAK Plugin](#atak-plugin) |
 | WinTAK 5.6 | **Don't use the 2.6.9 `.wpk`:** a file is missing from it, so it probably won't load. Use a newer one if the Releases page has it, or [build it](WinTAK5.6/README.md#releasing-a-new-version). Import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is in long-term support: FeatureLink still gets updates there, but use TAKX 5.8 for new desktop set-ups |
 | TAKX 5.8 | No download on the Releases page yet. Build the installer from [`TAKX5.8/`](TAKX5.8/README.md) |
 | CloudTAK | Your server's administrator installs it: see [CloudTAK Plugin](#cloudtak-plugin) |
@@ -109,6 +109,8 @@ or when each user needs a different set of layers without an admin in the loop.
 |---|---|---|
 | [`ATAK5.6/`](ATAK5.6/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.6.0 | Available - see [`ATAK5.6/README.md`](ATAK5.6/README.md) |
 | [`ATAK5.7/`](ATAK5.7/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.7.0 | Available - see [`ATAK5.7/README.md`](ATAK5.7/README.md) |
+| [`ATAK5.8/`](ATAK5.8/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.8.0 | New, not yet run in ATAK - see [`ATAK5.8/README.md`](ATAK5.8/README.md) |
+| [`ATAK5.9/`](ATAK5.9/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.9.0 | New, not yet run in ATAK - see [`ATAK5.9/README.md`](ATAK5.9/README.md) |
 | [`CloudTAK/`](CloudTAK/) | FeatureLink CloudTAK plugin | In development - see [`CloudTAK/README.md`](CloudTAK/README.md) |
 | [`ConfigSite/`](ConfigSite/) | FeatureLink's own website at `featurelink.<your domain>`: sign in with Authentik, make your own layer configs, and share them if you're an admin | New, not yet run on a live server - see [`ConfigSite/README.md`](ConfigSite/README.md) |
 | [`TAKPortal/`](TAKPortal/) | The TAK Portal page where people add configs to their device | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |

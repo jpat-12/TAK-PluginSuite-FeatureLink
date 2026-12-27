@@ -140,7 +140,7 @@ or a password is missing, the build stops. It never falls back to the public key
 
 ### Making a release
 
-1. Run `scripts/tpc-source-zip.sh 5.6` and `scripts/tpc-source-zip.sh 5.7`, and submit each zip at
+1. Run `scripts/tpc-source-zip.sh` for 5.6, 5.7, 5.8 and 5.9, and submit each zip at
    TAK.gov.
 2. Create a **draft** GitHub release for each: tag `atak5.6-v<version>` or `atak5.7-v<version>`, with the
    signed APK attached. For WinTAK, use `wintak5.6-v<version>` or `wintak5.7-v<version>` and the `.wpk`.

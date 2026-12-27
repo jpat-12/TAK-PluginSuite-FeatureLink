@@ -34,6 +34,8 @@ must be written down, because a silent partial rollout is the failure mode this 
 
 - [ ] ATAK 5.6
 - [ ] ATAK 5.7
+- [ ] ATAK 5.8
+- [ ] ATAK 5.9
 - [ ] WinTAK 5.6
 - [ ] WinTAK 5.7
 - [ ] CloudTAK

@@ -14,7 +14,7 @@ Nine components, four languages, one fork pair:
 
 | Directory | Component | Toolchain |
 |---|---|---|
-| `ATAK-shared/`, `ATAK5.6/`, `ATAK5.7/` | ATAK-CIV plugin | Java 17 / Gradle / Android |
+| `ATAK-shared/`, `ATAK5.6/` to `ATAK5.9/` | ATAK-CIV plugin | Java 17 / Gradle / Android |
 | `WinTAK5.6/`, `WinTAK5.7/` | WinTAK plugin | C# / .NET Framework 4.8 / WPF |
 | `CloudTAK/` | CloudTAK plugin | TypeScript / Vue 3 / Vite |
 | `TAKX5.8/` | TAKX plugin | Java 17 / Gradle / Swing, NSIS for the Windows installer |

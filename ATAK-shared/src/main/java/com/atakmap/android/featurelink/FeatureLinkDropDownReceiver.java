@@ -53,7 +53,6 @@ import com.atakmap.android.maps.Marker;
 import com.atakmap.android.maps.PointMapItem;
 import com.atakmap.android.maps.Polyline;
 import com.atakmap.android.missionpackage.api.MissionPackageApi;
-import com.atakmap.android.missionpackage.api.ToastSaveCallback;
 import com.atakmap.android.missionpackage.file.MissionPackageManifest;
 import android.util.Log;
 import com.atakmap.coremap.maps.coords.GeoPoint;
@@ -1484,7 +1483,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
                 boolean started = MissionPackageApi.Send(
                         getMapView().getContext(), manifest,
-                        ToastSaveCallback.class,
+                        ShareSentCallback.class,
                         new Contact[]{recipient});
 
                 String iconsetNote = iconsetZips.isEmpty() ? ""

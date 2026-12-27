@@ -2,7 +2,7 @@
 # Makes the source zip that TAK.gov builds and signs (tak.gov, "Third Party Pipeline").
 #
 #   scripts/tpc-source-zip.sh 5.6 [output folder]
-#   scripts/tpc-source-zip.sh 5.7 [output folder]
+#   (the same for 5.7, 5.8 and 5.9)
 #
 # The pipeline wants one Gradle project in one top-level folder, so this puts ATAK-shared and
 # the ATAK tree together. It reads the last commit, never the working folder, so local.properties,
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 target="${1:-}"
-case "$target" in 5.6|5.7) ;; *) echo "Usage: $0 <5.6|5.7> [output folder]" >&2; exit 2 ;; esac
+case "$target" in 5.6|5.7|5.8|5.9) ;; *) echo "Usage: $0 <5.6|5.7|5.8|5.9> [output folder]" >&2; exit 2 ;; esac
 root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 mkdir -p "${2:-$root}"
 out="$(cd "${2:-$root}" && pwd)"
