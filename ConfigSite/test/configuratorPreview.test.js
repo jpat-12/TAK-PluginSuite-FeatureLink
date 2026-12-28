@@ -11,7 +11,7 @@ const vm = require("node:vm");
 const { mainScript, extractFunction, extractConst } = require("./helpers/scriptExtract");
 
 const SRC = mainScript(path.join(__dirname, "..", "assets", "configurator", "index.html"));
-const FUNCTIONS = ["iconUrl", "markerName", "rowPosition", "matchesRule", "symbolResolver", "wkidOf"];
+const FUNCTIONS = ["iconUrl", "markerName", "popupFor", "rowPosition", "matchesRule", "symbolResolver", "wkidOf"];
 const CONSTS = ["state", "ICONS_BASE", "CUSTOM_ICONS_BASE", "VALUES_SENT", "NO_MATCH_COLOR", "isBlank"];
 
 function load() {
@@ -57,6 +57,22 @@ test("name: the first chosen column with a value, then tak_callsign, else nothin
   assert.strictEqual(api.markerName({ a: "", b: 0, tak_callsign: "T" }), "0");
   assert.strictEqual(api.markerName({ a: null, tak_callsign: "T" }), "T");
   assert.strictEqual(api.markerName({}), "");
+});
+
+test("popup: the marker's name and the shown columns, a picked title, and nothing when popups are off", () => {
+  const api = load();
+  api.state.fields = [{ name: "id" }, { name: "n" }, { name: "crew" }];
+  api.state.cfg.cotMapping.callsignFields = ["n"];
+  Object.assign(api.state.cfg.popup, { title: "id", fields: [
+    { name: "id", alias: "id", visible: false }, { name: "n", alias: "", visible: true }, { name: "crew", alias: "Team", visible: true },
+  ] });
+  const row = { id: 7, n: "<b>One</b>", crew: null };
+  assert.deepStrictEqual(plain(api.popupFor(row)), { title: "<b>One</b>", ownHtml: false, lines: [{ name: "n", value: "<b>One</b>" }, { name: "Team", value: "" }] });
+  api.state.cfg.popup.title = "crew";
+  assert.strictEqual(api.popupFor(row).title, "<b>One</b>", "an empty title column falls back to the name");
+  assert.strictEqual(api.popupFor({ ...row, crew: "Crew 2" }).title, "Crew 2");
+  api.state.cfg.popup.enabled = false;
+  assert.strictEqual(api.popupFor(row), null);
 });
 
 test("symbol per value: values win over rules, and values TAK isn't sent use the rest", () => {

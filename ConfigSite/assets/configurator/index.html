@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Layer setup · FeatureLink</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/configurator/vendor/leaflet-1.9.4.css">
   <link rel="stylesheet" href="/static/look.css">
   <link rel="stylesheet" href="/static/setup.css">
 </head>
@@ -19,6 +20,10 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
   <symbol id="i-rows" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M9 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.1 5.6a2 2 0 0 0 1.8 0l3.7-1.9A1 1 0 0 1 21 4.6v12.8a1 1 0 0 1-.6.9l-4.5 2.2a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.7 1.9A1 1 0 0 1 3 19.4V6.6a1 1 0 0 1 .6-.9l4.5-2.2a2 2 0 0 1 1.8 0z"/><path d="M15 5.8v15"/><path d="M9 3.2v15"/></symbol>
+  <symbol id="i-bigger" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
   <symbol id="i-sort" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></symbol>
@@ -256,8 +261,29 @@
 
   <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Width of the settings" aria-controls="side" tabindex="0"></div>
 
-  <!-- What the layer holds. One child per way of looking at it; window.FeatureLinkPreview feeds them. -->
+  <!-- What the layer holds. One child per way of looking at it; window.FeatureLinkPreview feeds them.
+       The map and the switch are run by /static/setup-map.js and stay hidden without it. -->
   <section class="preview" id="preview" aria-label="Layer preview">
+    <div class="view-switch" id="view-switch" role="group" aria-label="Show the layer as" hidden>
+      <button type="button" id="view-map" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-map"/></svg>Map</button>
+      <button type="button" id="view-rows" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-rows"/></svg><span id="view-rows-count"></span></button>
+    </div>
+    <div class="preview-view" id="map-view">
+      <div id="map" role="application" aria-label="Map of the markers" aria-describedby="map-keys"></div>
+      <p class="map-line" id="map-keys">Arrow keys move the map. Enter opens the marker nearest the middle, then left and right go to the others.</p>
+      <p class="empty" id="map-empty" hidden></p>
+      <div class="map-foot">
+        <p class="map-line" id="map-note" role="status" hidden>The background map didn't load. <button class="btn link" type="button" id="map-retry">Try again</button></p>
+        <p class="map-credit" id="map-credit" hidden><span class="full">Map services and data available from U.S. Geological Survey, National Geospatial Program.</span><span class="short">Map: U.S. Geological Survey</span></p>
+      </div>
+      <div class="map-tools" id="map-tools">
+        <button class="btn square" type="button" id="map-in" aria-label="Zoom in"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <button class="btn square" type="button" id="map-out" aria-label="Zoom out"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button>
+        <button class="btn square" type="button" id="map-all" aria-label="Show all markers"><svg class="i" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      </div>
+      <button class="btn square map-size" type="button" id="map-bigger" aria-label="Bigger map"><svg class="i" aria-hidden="true"><use href="#i-bigger"/></svg></button>
+      <button class="btn square map-size" type="button" id="map-close" aria-label="Close the bigger map"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
     <div class="preview-view" id="rows-view">
       <div class="table-toolbar" id="table-toolbar" hidden>
         <input class="field" type="search" id="table-search" placeholder="Filter rows" aria-label="Filter rows">
@@ -1845,7 +1871,7 @@ async function pickerBulkImport(together) {
 // The server is the real guard (save/delete/icon changes return 403 for non-editors); this only
 // keeps the page from offering actions that will be refused. Until the answer arrives, or if it
 // never does, the page offers everything and the server has the last word.
-let flCaps = { canEditDisplay: true, cloudtakUrl: null };
+let flCaps = { canEditDisplay: true, cloudtakUrl: null, mapTiles: '' };
 
 function flCanEditDisplay() { return flCaps.canEditDisplay !== false; }
 
@@ -1858,11 +1884,13 @@ async function loadCapabilities() {
         flCaps = {
           canEditDisplay: d.canEditDisplay !== false,
           cloudtakUrl: typeof d.cloudtakUrl === 'string' && d.cloudtakUrl ? d.cloudtakUrl : null,
+          mapTiles: typeof d.mapTiles === 'string' ? d.mapTiles : '',
         };
       }
     }
   } catch (_) { /* keep defaults */ }
   applyCapabilities();
+  notifyPreview();
 }
 
 /** Shows what this site and this layer allow on the last step. */
@@ -1936,11 +1964,14 @@ function goTo(view) {
   ownInterval = false;
   closeMenus();
   showRows(false);
+  document.body.classList.remove('show-map');
   if (view === 'iconsets') loadIconsetManager();
   if (view === 'linkqr') { byId('linkqr-url').value = state.featureLayerUrl || ''; generateLinkQR(); }
   renderAll();
+  notifyPreview();
+  // On a phone the workspace scrolls, with the map strip on top of the step.
   byId('side').scrollTop = 0;
-  if (!isWide()) window.scrollTo(0, 0);
+  byId('workspace').scrollTop = 0;
   document.querySelector(`#view-${view} h1`).focus({ preventScroll: true });
 }
 
@@ -2005,6 +2036,7 @@ function toggleMenu(button) {
 function showRows(on) {
   const wasOn = document.body.classList.contains('show-rows');
   document.body.classList.toggle('show-rows', on);
+  if (on) document.body.classList.remove('show-map');
   byId('rows-btn').setAttribute('aria-expanded', String(on));
   if (wasOn !== on && !isWide()) (on ? byId('table-search') : byId('rows-btn')).focus();
 }
@@ -2068,7 +2100,7 @@ function renderSaveState() {
 //  Preview: what the right side can draw
 // ══════════════════════════════════════════
 /**
- * For anything drawn next to the settings (the rows today, a map later):
+ * For anything drawn next to the settings (the map in /static/setup-map.js):
  *
  *   FeatureLinkPreview.container     the element to add a view to, as a child beside #rows-view
  *   FeatureLinkPreview.getMarkers()  one entry per row, in file order:
@@ -2079,8 +2111,15 @@ function renderSaveState() {
  *                 coordinate system this page can't convert
  *       symbol    { mode: 'shape', shape, color, outlineColor, size, opacity } or
  *                 { mode: 'icon', src, size, opacity }
- *   FeatureLinkPreview.onChange(fn)  calls fn after a layer was loaded or removed and after any
- *                 setting changed, at most once per frame. Returns a function that stops it.
+ *   FeatureLinkPreview.popupFor(row)  what tapping the marker shows, null when popups are off:
+ *       { title, ownHtml, lines: [{ name, value }] }
+ *   FeatureLinkPreview.labels()      the label settings, null while "Show labels" is off
+ *   FeatureLinkPreview.opacity()     the layer's opacity, 0 to 1
+ *   FeatureLinkPreview.shapePath(shape)  the shape as an SVG path in a 28 x 28 box
+ *   FeatureLinkPreview.step()        the step the person is on, one of STEPS
+ *   FeatureLinkPreview.tiles()       address of the background map, '' for none
+ *   FeatureLinkPreview.onChange(fn)  calls fn after a layer was loaded or removed, after any setting
+ *                 or the step changed, at most once per frame. Returns a function that stops it.
  *
  * Names and values come from the layer: write them with textContent, never as HTML.
  */
@@ -2101,6 +2140,12 @@ window.FeatureLinkPreview = {
     const symbolFor = symbolResolver();
     return state.rows.map(row => ({ row, name: markerName(row), position: rowPosition(row), symbol: symbolFor(row) }));
   },
+  popupFor,
+  labels: () => (state.cfg.labels.enabled ? state.cfg.labels : null),
+  opacity: () => state.cfg.layer.opacity,
+  shapePath: (shape) => SHAPE_PATHS[shape] || SHAPE_PATHS.circle,
+  step: () => stepOf(currentView),
+  tiles: () => flCaps.mapTiles,
   onChange(fn) {
     previewListeners.add(fn);
     return () => previewListeners.delete(fn);
@@ -2113,6 +2158,18 @@ const isBlank = (v) => v === null || v === undefined || v === '';
 function markerName(row) {
   const column = [...state.cfg.cotMapping.callsignFields, 'tak_callsign'].find(c => !isBlank(row[c]));
   return column ? String(row[column]) : '';
+}
+
+/** The marker's name is the heading, unless someone picked another popup title than the first column it starts with. */
+function popupFor(row) {
+  const { enabled, title, fields, customHtml } = state.cfg.popup;
+  if (!enabled) return null;
+  const picked = title !== state.fields[0].name && !isBlank(row[title]) ? String(row[title]) : '';
+  return {
+    title: picked || markerName(row),
+    ownHtml: customHtml,
+    lines: fields.filter(f => f.visible).map(f => ({ name: f.alias || f.name, value: isBlank(row[f.name]) ? '' : String(row[f.name]) })),
+  };
 }
 
 /** Web Mercator and WGS 84 are what ArcGIS layers nearly always use; other systems give null. */
@@ -3024,7 +3081,7 @@ function renderTable() {
   byId('rows-btn').hidden = !state.rows.length;
   byId('rows-btn').innerHTML = `${icon('rows')}${state.rows.length.toLocaleString()} row${state.rows.length === 1 ? '' : 's'}`;
   if (state.rows.length) sortAndFilter();
-  else byId('table-wrap').innerHTML = '<p class="empty">The rows of your layer show here.</p>';
+  else byId('table-wrap').innerHTML = '<p class="empty">Your layer shows here once you load one.</p>';
 }
 
 function sortAndFilter() {
@@ -3041,9 +3098,10 @@ function sortAndFilter() {
       return state.sortAsc ? cmp : -cmp;
     });
   }
-  const total = state.rows.length.toLocaleString();
-  const shown = data.length > ROWS_SHOWN ? `, first ${ROWS_SHOWN} shown` : '';
-  byId('row-count').textContent = (state.searchTerm ? `${data.length.toLocaleString()} of ${total} rows` : `${total} row${state.rows.length === 1 ? '' : 's'}`) + shown;
+  // The plain number of rows is on the button that opens this view.
+  const found = state.searchTerm ? `${data.length.toLocaleString()} of ${state.rows.length.toLocaleString()} rows` : '';
+  const shown = data.length > ROWS_SHOWN ? `first ${ROWS_SHOWN} shown` : '';
+  byId('row-count').textContent = [found, shown].filter(Boolean).join(', ');
   paintTable(data);
 }
 
@@ -3228,5 +3286,9 @@ startIconsetWatch();
 const savedId = new URLSearchParams(window.location.search).get('load');
 if (savedId) loadSavedDataset(savedId);
 </script>
+
+<!-- After the page's own script, so setup works before, and without, the map. -->
+<script src="/configurator/vendor/leaflet-1.9.4.min.js"></script>
+<script type="module" src="/static/setup-map.js"></script>
 </body>
 </html>

@@ -99,13 +99,26 @@ their FeatureLink page opens (on the config site only for admins), and WebTAK wh
 device ID, but GitHub does see the internet address it came from. Without a connection nothing happens.
 There is no setting to turn it off; blocking `api.github.com` on your network stops it.
 
-### 2.4 What is *not* transmitted
+### 2.4 Background map on the config site
+
+The layer setup page of the config site draws the layer's markers over a background map. The person's
+browser asks for that map's pictures directly from the U.S. Geological Survey (`basemap.nationalmap.gov`),
+a United States government server. Each request names one square of the map, so the server learns
+**which area is being looked at**, which is the area the layer covers, and the internet address it came from.
+It gets no marker, name, value, layer address, account or cookie, and not the address of your site.
+An uploaded file works the same: the file stays on your site, but the area it covers can be told from the map squares.
+
+Nothing is requested before a layer is loaded and its map is on screen. In `ConfigSite/.env`,
+`FEATURELINK_MAP_TILES=off` turns the background map off, and an address there uses your own map server
+instead. Do one of these if the area itself is sensitive.
+
+### 2.5 What is *not* transmitted
 
 - No contacts list, no message history, no chat.
 - No device telemetry, analytics, crash reporting or usage metrics — the suite contains no
   analytics SDK of any kind.
 - Nothing is sent to the FeatureLink authors or to any FeatureLink-operated server. There is
-  no FeatureLink backend. Apart from the update check above, traffic goes to the ArcGIS endpoint
+  no FeatureLink backend. Apart from the update check and the background map above, traffic goes to the ArcGIS endpoint
   **the operator configured** and to the TAK server the client is already connected to.
 
 ---
@@ -198,7 +211,8 @@ picks it with Open file….
 **The FeatureLink config site stores what people save there:** configs, uploaded files and icon sets,
 with the username of whoever made them, in the `featurelink_data` Docker volume on your server. Its
 log records who saved, shared or deleted a config, with their IP address. Sign-ins are kept in memory
-and end after 8 hours. The site passes nothing on, except the icon requests it makes to ArcGIS.
+and end after 8 hours. The site passes nothing on, except the icon requests it makes to ArcGIS. The background map
+on its setup page is requested by the browser (§2.4).
 
 ## 5. Retention — what actually happens
 
