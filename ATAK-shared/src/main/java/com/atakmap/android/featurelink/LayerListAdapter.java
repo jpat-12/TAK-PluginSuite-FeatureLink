@@ -101,7 +101,8 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
                     : "not on the map, update failed");
         } else {
             if (!layer.visible) text.append("hidden");
-            else text.append(String.format(java.util.Locale.ROOT, "%,d on map", layer.onMapCount));
+            else text.append(String.format(java.util.Locale.ROOT, "%,d on map",
+                    layer.onMapCount - layer.hiddenCount));
             if (LayerFilter.isActive(layer.where)) {
                 text.append(", filtered");
                 brief = true;
