@@ -287,6 +287,13 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
         });
     }
 
+    @Override
+    public void onProblemSolved(String text) {
+        SwingUtilities.invokeLater(() -> {
+            if (text.equals(problem)) clearProblem();
+        });
+    }
+
     /**
      * Says how old the problem is, because it stays until it is closed or the person does something
      * else. Not a clock time: TAKX runs Java in UTC, so that would not match the computer's clock.

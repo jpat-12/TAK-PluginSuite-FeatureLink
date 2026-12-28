@@ -68,7 +68,7 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
         show.setOnCheckedChangeListener((v, on) -> onToggleVisibility.accept(layer));
 
         View get = row.findViewById(R.id.layer_get_btn);
-        PanelViews.show(get, !onDevice);
+        PanelViews.show(get, !onDevice && layer.cantShow.isEmpty());
         get.setContentDescription("Get " + layer.name);
         get.setOnClickListener(v -> onGet.accept(layer));
         return row;
@@ -87,6 +87,7 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
     /** What is known about a layer, such as "Private, 9 on map, 2 min ago". */
     static String line(ArcGISLayer layer, boolean onDevice, long now) {
         if (!onDevice) {
+            if (!layer.cantShow.isEmpty()) return "Can't be shown";
             // 0 is also what a layer has before it was counted.
             return layer.featureCount > 0
                     ? ArcGISLayer.countText(layer.featureCount, "feature") + ", not on this device"
@@ -96,7 +97,8 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
         if ("private".equals(layer.type)) text.append("private, ");
         boolean brief = text.length() > 0;    // no room for "updated" too
         if (layer.onMapCount < 0) {
-            text.append("not on the map yet");
+            text.append(layer.problem.isEmpty() ? "not on the map yet"
+                    : "not on the map, update failed");
         } else {
             if (!layer.visible) text.append("hidden");
             else text.append(String.format(java.util.Locale.ROOT, "%,d on map", layer.onMapCount));
@@ -104,7 +106,8 @@ public class LayerListAdapter extends ArrayAdapter<ArcGISLayer> {
                 text.append(", filtered");
                 brief = true;
             }
-            text.append(brief ? ", " : ", updated ").append(ArcGISLayer.agoText(layer.lastSync, now));
+            if (!layer.problem.isEmpty()) text.append(", update failed");
+            else text.append(brief ? ", " : ", updated ").append(ArcGISLayer.agoText(layer.lastSync, now));
         }
         text.setCharAt(0, Character.toUpperCase(text.charAt(0)));
         return text.toString();

@@ -263,10 +263,12 @@ class FeatureLinkControllerTest {
     @Test
     void failedUpdateKeepsTheMarkersAndSaysSo() throws Exception {
         List<String> problems = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> solved = new java.util.concurrent.CopyOnWriteArrayList<>();
         controller.addListener(new FeatureLinkController.Listener() {
             @Override public void onStateChanged() { }
             @Override public void onStatus(String message) { }
             @Override public void onProblem(String message) { problems.add(message); }
+            @Override public void onProblemSolved(String message) { solved.add(message); }
         });
         controller.addLayerByUrl(server.layerUrl());
         controller.awaitIdle();
@@ -287,6 +289,7 @@ class FeatureLinkControllerTest {
         controller.downloadLayer(layer);
         controller.awaitIdle();
         assertEquals(0, map.markers.size(), "a real empty answer still clears the layer");
+        assertEquals(problems, solved, "the problem is over once the layer updates again");
     }
 
     @Test

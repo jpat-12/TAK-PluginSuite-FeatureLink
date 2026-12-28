@@ -709,14 +709,15 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             for (ArcGISLayer l : sharedPrivateSnap) { all.add(l); scopes.add("private"); }
             for (ArcGISLayer l : publicSnap)        { all.add(l); scopes.add("public");  }
 
+            final long[] counts = new long[all.size()];
+            final String[] cantShow = new String[all.size()];
             final List<java.util.concurrent.Callable<Long>> tasks = new ArrayList<>(all.size());
             for (int i = 0; i < all.size(); i++) {
+                final int index = i;
                 final ArcGISLayer layer = all.get(i);
                 final String t = "public".equals(scopes.get(i)) ? null : token;
-                tasks.add(() -> cachedCount(layer.url, t));
+                tasks.add(() -> cachedCount(layer.url, t, reason -> cantShow[index] = reason));
             }
-
-            final long[] counts = new long[all.size()];
             try {
                 List<java.util.concurrent.Future<Long>> futures = bgExecutor.invokeAll(tasks);
                 for (int i = 0; i < futures.size(); i++) {
@@ -745,7 +746,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             postToUi(() -> {
                 // A newer sweep already finished — discard this stale result.
                 if (generation != statsGeneration.get()) return;
-                for (int i = 0; i < all.size(); i++) all.get(i).featureCount = counts[i];
+                for (int i = 0; i < all.size(); i++) {
+                    all.get(i).featureCount = counts[i];
+                    all.get(i).cantShow = cantShow[i] == null ? "" : cantShow[i];
+                }
                 totalCountText.setText(totalText(totalFinal, all.size(), failedFinal));
                 refreshLayersList();
             });
@@ -761,13 +765,18 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         + " could not be counted.");
     }
 
-    private long cachedCount(String url, String token) {
+    /** @param cantShow told why, when the layer can't be shown however often it is tried */
+    private long cachedCount(String url, String token,
+            java.util.function.Consumer<String> cantShow) {
         if (url == null || url.isEmpty()) return 0;
         try {
             return restClient.queryFeatureCount(url, token);
         } catch (Exception e) {
             Log.w(TAG, "Count query failed for " + ArcGISLayer.canonicalUrl(url) + ": "
                     + describeFailure(e));
+            if (e instanceof ArcGISRestClient.ArcGisException) {
+                cantShow.accept(((ArcGISRestClient.ArcGisException) e).cantShowReason());
+            }
             return -1;
         }
     }
@@ -1140,12 +1149,14 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         ((ImageView) page.findViewById(R.id.layer_page_symbols))
                 .setImageDrawable(symbolsOf(layer));
         PanelViews.show(page.findViewById(R.id.layer_get_view), !onDevice);
+        PanelViews.show(page.findViewById(R.id.layer_page_get_btn), layer.cantShow.isEmpty());
         PanelViews.show(page.findViewById(R.id.layer_device_view), onDevice);
 
         String showText = onDevice ? "Show on map" : "Show on map once it is here";
         ((TextView) page.findViewById(R.id.layer_page_show_label)).setText(showText);
         Switch show = page.findViewById(R.id.layer_page_show_switch);
         show.setContentDescription(showText);
+        PanelViews.show((View) show.getParent(), onDevice || layer.cantShow.isEmpty());
         show.setOnCheckedChangeListener(null);
         show.setChecked(layer.visible);
         show.setOnCheckedChangeListener((v, on) -> toggleLayerVisibility(layer));
@@ -1165,7 +1176,15 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         boolean onDevice = isOnDevice(openLayer);
         StringBuilder text = new StringBuilder(
                 LayerListAdapter.line(openLayer, onDevice, System.currentTimeMillis())).append('.');
+        if (!onDevice && !openLayer.cantShow.isEmpty()) {
+            text.setLength(0);
+            text.append(openLayer.cantShow);
+        }
         if (onDevice) {
+            if (!openLayer.problem.isEmpty()) {
+                text.append(' ').append(openLayer.problem);
+                if (!openLayer.problem.endsWith(".")) text.append('.');
+            }
             if (openLayer.featureCount > 0) {
                 text.append(' ').append(ArcGISLayer.countText(openLayer.featureCount, "feature"))
                         .append(" in ArcGIS.");
@@ -1255,7 +1274,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     /** Puts a layer that only the account listed onto this device. */
     private void getLayer(ArcGISLayer layer) {
-        if (isOnDevice(layer)) return;
+        if (isOnDevice(layer) || !layer.cantShow.isEmpty()) return;
         moveMyArcGisLayerOnDownload(layer);
         Toast.makeText(pluginContext, "Getting " + layer.name + "…", Toast.LENGTH_SHORT).show();
         downloadLayer(layer);
@@ -1468,6 +1487,25 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 .show();
     }
 
+    /** Takes a layer that came from the operator's account off the device's lists again. */
+    private void returnToAccountList(ArcGISLayer layer) {
+        String origin = layer.browseOrigin;
+        boolean wasPublic = publicLayers.remove(layer);
+        if (wasPublic) savePublicLayers();
+        else { sharedPrivateLayers.remove(layer); saveSharedPrivateLayers(); }
+        // Reset before re-listing so the row reads as "available to download"
+        // again: no sync time, no feature count, and no share/remove buttons.
+        layer.resetToBrowseState();
+        layer.type = "private";
+        if ("shared".equals(origin)) {
+            sharedWithMeLayers.add(layer);
+            saveSharedWithMeLayers();
+        } else {
+            privateLayers.add(layer);
+            savePrivateLayers();
+        }
+    }
+
     /** Remove on a private (signed-in ArcGIS) or shared-private layer. Unlike a
      * public layer, this layer still exists in someone's ArcGIS account — there's nothing here
      * to actually delete server-side, so this just hides it from this device's list. "My
@@ -1488,21 +1526,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                                 : isMyArcGis ? "It stays in ArcGIS." : ""))
                 .mainButton("Remove", () -> {
                     if (returnsToBrowse) {
-                        String origin = layer.browseOrigin;
-                        boolean wasPublic = publicLayers.remove(layer);
-                        if (wasPublic) savePublicLayers();
-                        else { sharedPrivateLayers.remove(layer); saveSharedPrivateLayers(); }
-                        // Reset before re-listing so the row reads as "available to download"
-                        // again: no sync time, no feature count, and no share/remove buttons.
-                        layer.resetToBrowseState();
-                        layer.type = "private";
-                        if ("shared".equals(origin)) {
-                            sharedWithMeLayers.add(layer);
-                            saveSharedWithMeLayers();
-                        } else {
-                            privateLayers.add(layer);
-                            savePrivateLayers();
-                        }
+                        returnToAccountList(layer);
                     } else if (sharedWithMeLayers.remove(layer)) {
                         saveSharedWithMeLayers();
                         addExcludedPrivateUrl(layer.url);
@@ -1593,7 +1617,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
      */
     private DisplayConfig resolveSymbology(String layerUrl, String token, String itemId) {
         JSONObject renderer = null;
-        String canonicalUrl = AutoIconset.canonicalize(restClient.layerUrl(layerUrl, token));
+        String canonicalUrl;
+        try {
+            canonicalUrl = AutoIconset.canonicalize(restClient.layerUrl(layerUrl, token));
+        } catch (ArcGISRestClient.ArcGisException e) {
+            Log.d(TAG, "resolveSymbology: " + e.getMessage());
+            return null;
+        }
         if (canonicalUrl == null) {
             Log.d(TAG, "resolveSymbology: not a FeatureServer/MapServer layer URL — " + layerUrl);
             return null;
@@ -1992,6 +2022,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         // Only the interactive pool carries operator-initiated single downloads; bgExecutor
         // with no outcome sink is the recurrence refresh.
         final boolean interactive = pool == executor;
+        layer.lastTry = System.currentTimeMillis();
 
         // A private layer on a host other than the signed-in portal (typically one that arrived in
         // a shared config) gets the token only after the operator approves that host by name.
@@ -2071,6 +2102,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     // UI's synced indicator flipped for a layer that never rendered and the
                     // recurrence check thought it was up to date (Appendix A §9).
                     layer.lastSync = System.currentTimeMillis();
+                    layer.problem = "";
+                    layer.cantShow = "";
                     saveLayerOfSection(layer);
 
                     MapGroup root = getMapView().getRootGroup();
@@ -2107,7 +2140,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                             .append(ArcGISLayer.countText(result.size(), "feature"));
                     if (result.skipped > 0) msg.append(", ").append(result.skipped).append(" skipped");
                     Toast.makeText(pluginContext, msg.toString(), Toast.LENGTH_SHORT).show();
-                    if (result.truncated) {
+                    // A scheduled refresh stays off the map; the layer's page says it too.
+                    if (result.truncated && interactive) {
                         // C-06 — never let a truncated download look like a complete one. This is
                         // a dialog, not a toast: a toast is ~2 s and is suppressed outright when
                         // the app is backgrounded, and "your map is missing data" is not a
@@ -2131,11 +2165,32 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         : "\n\nThis layer shows only:\n" + LayerFilter.summary(layerWhere, 120)
                           + "\nThat often fails when a field name in it is not in the layer. "
                           + "Change it under Show only on the layer's page.");
+                final String cantShow = e instanceof ArcGISRestClient.ArcGisException
+                        ? ((ArcGISRestClient.ArcGisException) e).cantShowReason() : null;
                 postToUi(() -> {
+                    boolean firstFailure = layer.problem.isEmpty();
+                    layer.problem = detail;
                     if (outcome != null) {
                         outcome.onFinished(layerName, false, false, detail);
                         return;
                     }
+                    if (!interactive) {
+                        // Nobody asked for this one, so it must not cover the map. The row and
+                        // the layer's page keep saying it until an update works.
+                        if (firstFailure) {
+                            Toast.makeText(pluginContext, layerName + " did not update",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                        refreshLayersList();
+                        return;
+                    }
+                    // A layer that never arrived goes back to the account's list, so it isn't
+                    // tried again and again. A pasted or received layer has no such list.
+                    if (layer.lastSync == 0 && layer.isFromBrowseList() && isOnDevice(layer)) {
+                        returnToAccountList(layer);
+                        if (cantShow != null) layer.cantShow = cantShow;
+                    }
+                    refreshLayersList();
                     dialog(layerName + " did not download")
                             .message(detail)
                             .mainButton("OK", null)
@@ -2281,10 +2336,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 return "Your ArcGIS session is no longer valid (error " + ae.code + "). "
                         + "Sign out and in again on the account page.";
             }
-            if (ae.isNoAccess()) {
-                return "Your ArcGIS account can't open this layer (error 403). Ask its owner to "
-                        + "share it with you.";
-            }
+            if (ae.cantShowReason() != null) return ae.cantShowReason();
             return "ArcGIS reported: " + ae.getMessage()
                     + (ae.code > 0 ? " (error " + ae.code + ")" : "");
         }
@@ -3317,15 +3369,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         final long now = System.currentTimeMillis();
         int dispatched = 0;
         for (ArcGISLayer layer : new ArrayList<>(sharedPrivateLayers)) {
-            long threshold = layer.recurrenceMillis();
-            if (threshold > 0 && (now - layer.lastSync) >= threshold) {
+            if (layer.isRefreshDue(now)) {
                 downloadLayer(layer, bgExecutor);
                 dispatched++;
             }
         }
         for (ArcGISLayer layer : new ArrayList<>(publicLayers)) {
-            long threshold = layer.recurrenceMillis();
-            if (threshold > 0 && (now - layer.lastSync) >= threshold) {
+            if (layer.isRefreshDue(now)) {
                 downloadLayer(layer, bgExecutor);
                 dispatched++;
             }

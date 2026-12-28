@@ -55,18 +55,24 @@ class FirstLayerTest {
     }
 
     @Test
-    void anAddressWithALayerNumberIsLeftAlone() {
+    void anAddressWithALayerNumberIsLeftAlone() throws Exception {
         assertEquals(root + "/3", new ArcGISRestClient().layerUrl(root + "/3", null));
         assertEquals(List.of(), paths);
     }
 
     @Test
-    void aFailedLookupIsTriedAgain() {
+    void aFailedLookupIsTriedAgain() throws Exception {
         ArcGISRestClient client = new ArcGISRestClient();
         down = true;
         assertEquals(root + "/0", client.layerUrl(root, null));
         down = false;
         assertEquals(root + "/3", client.layerUrl(root, null));
+    }
+
+    @Test
+    void aServiceWithoutLayersSaysSo() throws Exception {
+        assertEquals(-1, ArcGISRestClient.firstLayerId(new org.json.JSONObject("{\"layers\":[],\"tables\":[{\"id\":0}]}")));
+        assertEquals(0, ArcGISRestClient.firstLayerId(new org.json.JSONObject("{}")));
     }
 
     @Test

@@ -62,6 +62,9 @@ public final class FeatureLinkController {
         default void onProblem(String message) {
             onStatus(message);
         }
+
+        /** The layers this problem was about have updated since. */
+        default void onProblemSolved(String message) { }
     }
 
     /** Lets the UI ask which layer a display-only (Mode 1) config applies to. */
@@ -384,24 +387,38 @@ public final class FeatureLinkController {
     /** Reports what went wrong once, at the end: the panel shows one problem at a time. */
     private void downloadLayersNow(List<ArcGISLayer> layers) {
         List<String> names = new ArrayList<>();
+        Set<String> failed = new HashSet<>();
         String problem = null;
         for (ArcGISLayer layer : layers) {
             String p = download(layer);
-            if (p == null) continue;
+            if (p == null) {
+                if (failedLayers.remove(layer.url) && failedLayers.isEmpty()) {
+                    for (Listener l : listeners) l.onProblemSolved(layerProblem);
+                }
+                continue;
+            }
+            failed.add(layer.url);
             if (!names.isEmpty()) Log.w(TAG, p);
             else problem = p;
             names.add(layer.name);
         }
-        if (names.size() == 1) {
-            problem(problem);
-        } else if (!names.isEmpty()) {
+        if (names.isEmpty()) return;
+        if (names.size() > 1) {
             Log.w(TAG, problem);
             int more = names.size() - 3;
-            problem(names.size() + " layers had problems: " + String.join(", ", names.subList(0, Math.min(3, names.size())))
+            problem = names.size() + " layers had problems: " + String.join(", ", names.subList(0, Math.min(3, names.size())))
                     + (more > 0 ? " and " + more + " more" : "")
-                    + ". Update one of them to see why.");
+                    + ". Update one of them to see why.";
         }
+        layerProblem = problem;
+        failedLayers.clear();
+        failedLayers.addAll(failed);
+        problem(problem);
     }
+
+    /** The last problem told about layers, and the ones it was about that haven't updated since. */
+    private String layerProblem = "";
+    private final Set<String> failedLayers = new HashSet<>();
 
     /** Null when it worked, otherwise what went wrong. */
     private String download(ArcGISLayer layer) {
@@ -421,7 +438,8 @@ public final class FeatureLinkController {
                     dc.cotMapping.callsignFields, dc.cotMapping.remarksFields);
         }
         try {
-            List<ArcGISRestClient.DownloadedFeature> features = rest.downloadLayerAsCoT(layer.url, token, mapping);
+            ArcGISRestClient.DownloadResult result = rest.downloadLayer(layer.url, token, mapping);
+            List<ArcGISRestClient.DownloadedFeature> features = result.features;
             // Features the display config doesn't draw itself get the layer's ArcGIS symbology.
             RendererSymbols symbols = rendererSymbols(layer, token);
             Set<String> previous;
@@ -464,23 +482,36 @@ public final class FeatureLinkController {
                     .map(e -> MarkerIconFactory.enlarged(e.getKey(), icon.get(e.getKey())))
                     .toList());
 
-            layer.featureCount = features.size();
+            layer.featureCount = result.truncated ? countOr(layer, token, features.size())
+                    : features.size() + result.skipped;
             layer.onMapCount = current.size();
             layer.lastSync = System.currentTimeMillis();
             layer.downloadEnabled = true;
             store.save();
             // Name the first host error, so a screenshot of the status line is enough to debug.
-            String result = "Updated " + layer.name + " (" + current.size() + " of " + features.size() + " on map"
+            String text = "Updated " + layer.name + " (" + current.size() + " of " + layer.featureCount + " on map"
+                    + (result.truncated ? ", more than FeatureLink can load" : "")
+                    + (result.skipped > 0 ? ", " + result.skipped + " of a kind FeatureLink can't show" : "")
                     + (failed > 0 ? ", " + failed + " failed" : "")
                     + (partial > 0 ? ", " + partial + " incomplete" : "")
                     + (firstProblem != null ? "; first error: " + firstProblem : "") + ")";
             fireChanged();
-            if (failed > 0) return result;
-            status(result);
+            if (failed > 0) return text;
+            status(text);
             return null;
+        } catch (ArcGISRestClient.CantShowException e) {
+            return layer.name + " can't be shown. " + e.getMessage();
         } catch (Exception e) {
             return "Could not update " + layer.name + ". Check the connection and try again. ("
                     + message(e) + ")";
+        }
+    }
+
+    private long countOr(ArcGISLayer layer, String token, long fallback) {
+        try {
+            return Math.max(fallback, rest.queryFeatureCount(layer.url, token));
+        } catch (Exception e) {
+            return fallback;
         }
     }
 
@@ -949,7 +980,8 @@ public final class FeatureLinkController {
                 pliProblem("Your position was no longer on the layer. The next send adds it again.");
                 return;
             }
-            pliStatus(String.format("Position sent %tT (%.5f, %.5f)", now, self.lat, self.lon));
+            pliStatus(String.format("Position sent %s UTC (%.5f, %.5f)",
+                    java.time.Instant.ofEpochMilli(now).toString().substring(11, 19), self.lat, self.lon));
         } catch (Exception e) {
             pliProblem("Your position was not sent: " + message(e));
         }
