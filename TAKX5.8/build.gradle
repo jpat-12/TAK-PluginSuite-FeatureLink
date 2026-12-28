@@ -70,7 +70,10 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 17   // TAKX 5.x runs on Java 17; any JDK 17+ can build
+    // Must be JDK 17's own compiler, whatever JDK runs Gradle. JDK 21 and later write unnamed method
+    // parameters even with release 17, and TAKX 5.8 then refuses the jar ("Failed to process plugin jar").
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+    options.release = 17
     options.encoding = 'UTF-8'
     options.compilerArgs << '-Xlint:deprecation'
 }

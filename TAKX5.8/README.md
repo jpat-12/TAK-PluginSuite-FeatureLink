@@ -88,7 +88,7 @@ restart TAKX, select FeatureLink in the Plugins panel and click **Start**.
 
 ### Building
 
-Requirements: JDK 17 or newer. Gradle comes from the wrapper.
+Requirements: JDK 17. A newer JDK can run Gradle, but JDK 17 must be installed too: TAKX refuses jars that newer ones compile. Gradle comes from the wrapper.
 
 ```bash
 cd TAKX5.8
