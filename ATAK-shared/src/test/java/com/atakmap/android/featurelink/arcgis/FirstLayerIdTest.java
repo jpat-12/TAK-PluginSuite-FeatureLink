@@ -91,9 +91,27 @@ public class FirstLayerIdTest {
         assertTrue("sooner than its hour", layer.isRefreshDue(now + 180_000));
         layer.problem = "";
         layer.lastSync = now;
+        layer.onMapCount = 4;
         assertFalse(layer.isRefreshDue(now + 180_000));
         assertTrue(layer.isRefreshDue(now + 3_600_000));
         layer.recurrenceInterval = 0;
         assertFalse(layer.isRefreshDue(now + 9_000_000));
+    }
+
+    @Test
+    public void aLayerFromBeforeTheStartIsTriedUntilItIsBack() {
+        ArcGISLayer layer = new ArcGISLayer("Shelters", "https://example.org/FeatureServer/0", "public");
+        long now = 1_000_000_000L;
+        layer.recurrenceInterval = 0;
+        assertFalse("never on this device", layer.isRefreshDue(now));
+        layer.lastSync = now - 1000;
+        assertTrue(layer.isRefreshDue(now));
+        layer.lastTry = now;
+        layer.problem = "No network";
+        assertFalse(layer.isRefreshDue(now + 30_000));
+        assertTrue(layer.isRefreshDue(now + 180_000));
+        layer.problem = "";
+        layer.onMapCount = 0;
+        assertFalse("back, and it never refreshes", layer.isRefreshDue(now + 9_000_000));
     }
 }

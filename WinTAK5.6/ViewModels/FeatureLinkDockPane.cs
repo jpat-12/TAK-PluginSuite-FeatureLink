@@ -272,8 +272,10 @@ namespace FeatureLink.ViewModels
         /// tick landing on a layer whose previous download is still running, used to start two
         /// concurrent downloads that both wrote <c>_layerMarkerUids[url]</c>.</summary>
         private readonly HashSet<string> _downloadsInFlight = new HashSet<string>(StringComparer.Ordinal);
-        /// <summary>Layers downloaded, or tried, since WinTAK started. See <see cref="ArcGisLayer.IsDue"/>.</summary>
-        private readonly HashSet<string> _triedSinceStart = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>When each layer was last tried since WinTAK started, and which of them have
+        /// loaded since. See <see cref="ArcGisLayer.IsDue"/>.</summary>
+        private readonly Dictionary<string, DateTime> _lastTry = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        private readonly HashSet<string> _loadedSinceStart = new HashSet<string>(StringComparer.Ordinal);
         private readonly object _downloadLock = new object();
 
         /// <summary>Re-entrancy guards for the two timers (C-26/C-27).</summary>
@@ -2178,9 +2180,15 @@ namespace FeatureLink.ViewModels
             SaveSettings();
         }
 
-        private bool TriedSinceStart(string url)
+        private bool IsDue(ArcGisLayer layer, DateTime nowUtc)
         {
-            lock (_downloadLock) return url != null && _triedSinceStart.Contains(url);
+            if (string.IsNullOrEmpty(layer.Url)) return false;
+            lock (_downloadLock)
+            {
+                return layer.IsDue(nowUtc,
+                    _lastTry.TryGetValue(layer.Url, out var tried) ? tried : (DateTime?)null,
+                    _loadedSinceStart.Contains(layer.Url));
+            }
         }
 
         private async Task DownloadLayerAsync(ArcGisLayer layer, bool interactive = true)
@@ -2197,7 +2205,7 @@ namespace FeatureLink.ViewModels
                     Log.Info("Skipping a download for " + Log.Redact(layer.Url) + " — one is already running.");
                     return;
                 }
-                _triedSinceStart.Add(layer.Url);
+                _lastTry[layer.Url] = DateTime.UtcNow;
             }
 
             CancellationTokenSource cts = null;
@@ -2328,6 +2336,7 @@ namespace FeatureLink.ViewModels
                 // LastSync only advances on a completed download, so a partial failure no longer
                 // makes the recurrence scheduler treat it as a successful sync.
                 layer.LastSync = DateTime.UtcNow;
+                lock (_downloadLock) _loadedSinceStart.Add(layer.Url);
 
                 // The download is the authoritative count and it was never recorded: FeatureCount
                 // was written in exactly one place, the layer-count refresh, which only runs on
@@ -3526,7 +3535,7 @@ namespace FeatureLink.ViewModels
                 var now = DateTime.UtcNow;
                 // Snapshot on the dispatcher; ObservableCollection is not thread-safe.
                 var due = await RunOnUiAsync(() => SharedPrivateLayers.Concat(PublicLayers)
-                    .Where(l => l.IsDue(now, TriedSinceStart(l.Url)))
+                    .Where(l => IsDue(l, now))
                     .ToList()).ConfigureAwait(false);
 
                 foreach (var layer in due)

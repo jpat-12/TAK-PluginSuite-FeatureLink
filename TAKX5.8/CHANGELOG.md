@@ -22,6 +22,8 @@ Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md
 - A layer that can't be shown says why: no layers in the service, only takes new entries, deleted
   or moved, or a kind of feature FeatureLink can't show.
 - A problem with a layer goes away once that layer has updated again.
+- Layers come back by themselves when TAKX started without a connection, also those that never refresh.
+- A layer's page keeps saying when some of its features can't be drawn.
 
 ## 2.12.14
 

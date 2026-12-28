@@ -485,13 +485,14 @@ public final class FeatureLinkController {
             layer.featureCount = result.truncated ? countOr(layer, token, features.size())
                     : features.size() + result.skipped;
             layer.onMapCount = current.size();
+            layer.cantShowCount = result.skipped;
             layer.lastSync = System.currentTimeMillis();
             layer.downloadEnabled = true;
             store.save();
             // Name the first host error, so a screenshot of the status line is enough to debug.
             String text = "Updated " + layer.name + " (" + current.size() + " of " + layer.featureCount + " on map"
                     + (result.truncated ? ", more than FeatureLink can load" : "")
-                    + (result.skipped > 0 ? ", " + result.skipped + " of a kind FeatureLink can't show" : "")
+                    + (result.skipped > 0 ? ", " + result.skipped + " can't be drawn" : "")
                     + (failed > 0 ? ", " + failed + " failed" : "")
                     + (partial > 0 ? ", " + partial + " incomplete" : "")
                     + (firstProblem != null ? "; first error: " + firstProblem : "") + ")";
@@ -642,13 +643,10 @@ public final class FeatureLinkController {
         });
     }
 
-    private void checkLayerRecurrence() {
+    void checkLayerRecurrence() {
         long now = System.currentTimeMillis();
-        downloadLayersNow(layersSnapshot().stream().filter(layer -> {
-            long period = layer.recurrenceMillis();
-            return layer.downloadEnabled && period > 0
-                    && now - Math.max(layer.lastSync, layer.lastTry) >= period;
-        }).toList());
+        boolean signedIn = auth.isAuthenticated();
+        downloadLayersNow(layersSnapshot().stream().filter(l -> l.isRefreshDue(now, signedIn)).toList());
     }
 
     public void goTo(double lat, double lon) {

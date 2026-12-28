@@ -194,25 +194,30 @@ namespace FeatureLink.Tests
         }
 
         [Theory]
-        [InlineData(0, 1, false, true)]     // never refreshes, but its markers are gone after a restart
-        [InlineData(180, 1, false, true)]   // not due yet, same
-        [InlineData(0, 999, true, false)]
-        [InlineData(180, 1, true, false)]
-        [InlineData(180, 3, true, true)]
+        [InlineData(0, 1, null, false, true)]     // never refreshes, but its markers are gone after a restart
+        [InlineData(180, 1, null, false, true)]   // not due yet, same
+        [InlineData(0, 999, 1, false, false)]     // that download failed: wait,
+        [InlineData(0, 999, 3, false, true)]      // then try again
+        [InlineData(0, 999, 999, true, false)]
+        [InlineData(180, 1, 1, true, false)]
+        [InlineData(180, 3, 3, true, true)]
+        [InlineData(180, 999, 1, true, false)]    // a failed refresh is not tried on every tick
+        [InlineData(3600, 999, 3, true, true)]    // but sooner than its hour
         public void IsDue_DownloadsEveryLayerOnceAfterAStart_ThenOnItsInterval(
-            int interval, int minutesAgo, bool triedSinceStart, bool due)
+            int interval, int minutesAgo, int? triedMinutesAgo, bool loadedSinceStart, bool due)
         {
             var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
             var layer = new ArcGisLayer("n", "u", "public")
                 { RecurrenceUnit = "s", RecurrenceInterval = interval, LastSync = now.AddMinutes(-minutesAgo) };
-            Assert.Equal(due, layer.IsDue(now, triedSinceStart));
+            DateTime? tried = triedMinutesAgo == null ? (DateTime?)null : now.AddMinutes(-triedMinutesAgo.Value);
+            Assert.Equal(due, layer.IsDue(now, tried, loadedSinceStart));
         }
 
         [Fact]
         public void IsDue_LeavesLayersThatAreNotOnThisDeviceAlone()
         {
             var layer = new ArcGisLayer("n", "u", "public") { RecurrenceInterval = 180 };
-            Assert.False(layer.IsDue(DateTime.UtcNow, triedSinceStart: false));
+            Assert.False(layer.IsDue(DateTime.UtcNow, lastTryUtc: null, loadedSinceStart: false));
         }
 
         [Fact]
