@@ -120,7 +120,10 @@ public class ArcGISLayer {
 
     public static String canonicalUrl(String raw) {
         if (raw == null) return "";
-        String u = raw.trim().replaceAll("/+$", "");
+        String u = raw.trim();
+        int end = u.length();
+        while (end > 0 && u.charAt(end - 1) == '/') end--;
+        u = u.substring(0, end);
         int scheme = u.indexOf("://");
         if (scheme < 0) return u.toLowerCase(java.util.Locale.ROOT);
         int hostEnd = u.indexOf('/', scheme + 3);

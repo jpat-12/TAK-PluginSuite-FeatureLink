@@ -233,7 +233,7 @@ final class LayerSymbols extends Drawable {
     private static Path polygon(float... xy) {
         Path path = new Path();
         path.moveTo(xy[0], xy[1]);
-        for (int i = 2; i < xy.length; i += 2) path.lineTo(xy[i], xy[i + 1]);
+        for (int i = 2; i + 1 < xy.length; i += 2) path.lineTo(xy[i], xy[i + 1]);
         path.close();
         return path;
     }
