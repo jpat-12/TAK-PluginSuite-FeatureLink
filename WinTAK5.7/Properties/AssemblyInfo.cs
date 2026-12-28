@@ -21,9 +21,9 @@ using System.Windows;
 
 // Version: the suite version (VERSION), as in MANIFEST.xml. The fourth field is the WinTAK SDK minor:
 // 7 here, 0 in the 5.6 build, so file properties alone tell the two builds apart (C-17).
-[assembly: AssemblyVersion("2.12.14.7")]
-[assembly: AssemblyFileVersion("2.12.14.7")]
-[assembly: AssemblyInformationalVersion("2.12.14+wintak5.7.0.144")]
+[assembly: AssemblyVersion("2.12.17.7")]
+[assembly: AssemblyFileVersion("2.12.17.7")]
+[assembly: AssemblyInformationalVersion("2.12.17+wintak5.7.0.144")]
 
 // ── WinTAK plugin identity attributes ────────────────────────────────────────
 // These are what WinTAK reads to validate and display the plugin.

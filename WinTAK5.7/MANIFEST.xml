@@ -3,7 +3,7 @@
   <metadata>
     <!-- Not the 5.6 id: two builds with one id and version look the same to WinTAK (C-17). -->
     <id>FeatureLink.WinTAK57</id>
-    <version>2.12.14</version>
+    <version>2.12.17</version>
     <sdkVersion>5.7.0.144</sdkVersion>
     <takVariants>
     </takVariants>
