@@ -205,6 +205,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     // Pages over the tabs, with their own back button: account, add layer, one layer, team
     private FrameLayout overlayContainer;
+    /** The tabs and their page, behind {@link #overlayContainer}. */
+    private View tabsView;
     private View accountPageView, addLayerPageView, layerPageView, teamPageView;
     private ImageButton accountBtn;
 
@@ -287,6 +289,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
         pageContainer         = mainView.findViewById(R.id.page_container);
         overlayContainer      = mainView.findViewById(R.id.overlay_container);
+        tabsView              = mainView.findViewById(R.id.tabs_view);
         oauthWebViewContainer = mainView.findViewById(R.id.oauth_webview_container);
         tabLayers   = mainView.findViewById(R.id.tab_layers);
         tabPosition = mainView.findViewById(R.id.tab_position);
@@ -382,6 +385,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         overlayContainer.removeAllViews();
         overlayContainer.addView(page);
         overlayContainer.setVisibility(View.VISIBLE);
+        // The page covers the tabs, so a screen reader must not read what is behind it.
+        tabsView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 
     private void showAccountPage() {
@@ -409,6 +414,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         openLayer = null;
         overlayContainer.removeAllViews();
         overlayContainer.setVisibility(View.GONE);
+        tabsView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     /** A dialog in the panel's look. */
@@ -752,7 +758,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         return ArcGISLayer.countText(features, "feature") + " in "
                 + ArcGISLayer.countText(layers - failed, "layer")
                 + (failed == 0 ? "" : ". " + ArcGISLayer.countText(failed, "layer")
-                        + " did not answer.");
+                        + " could not be counted.");
     }
 
     private long cachedCount(String url, String token) {
@@ -1587,7 +1593,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
      */
     private DisplayConfig resolveSymbology(String layerUrl, String token, String itemId) {
         JSONObject renderer = null;
-        String canonicalUrl = AutoIconset.canonicalize(layerUrl);
+        String canonicalUrl = AutoIconset.canonicalize(restClient.layerUrl(layerUrl, token));
         if (canonicalUrl == null) {
             Log.d(TAG, "resolveSymbology: not a FeatureServer/MapServer layer URL — " + layerUrl);
             return null;
@@ -1626,7 +1632,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
         AutoIconset.Result iconset = null;
         try {
-            iconset = AutoIconset.generate(pluginContext, restClient, layerUrl, null, token,
+            iconset = AutoIconset.generate(pluginContext, restClient, canonicalUrl, null, token,
                     renderer, null, null);
         } catch (Exception e) {
             Log.w(TAG, "auto-iconset generation failed for " + layerUrl, e);
@@ -2025,7 +2031,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 // browse-list search result (a portal item, not layer metadata) never carried it.
                 String geometryType = layer.geometryType;
                 if (geometryType == null || geometryType.isEmpty()) {
-                    String canonicalUrl = AutoIconset.canonicalize(layerUrl);
+                    String canonicalUrl = AutoIconset.canonicalize(
+                            restClient.layerUrl(layerUrl, token));
                     if (canonicalUrl != null) {
                         try {
                             JSONObject meta = restClient.fetchJson(canonicalUrl, token);
@@ -2273,6 +2280,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 if (authManager != null) authManager.invalidateAccessToken();
                 return "Your ArcGIS session is no longer valid (error " + ae.code + "). "
                         + "Sign out and in again on the account page.";
+            }
+            if (ae.isNoAccess()) {
+                return "Your ArcGIS account can't open this layer (error 403). Ask its owner to "
+                        + "share it with you.";
             }
             return "ArcGIS reported: " + ae.getMessage()
                     + (ae.code > 0 ? " (error " + ae.code + ")" : "");

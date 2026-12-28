@@ -3,7 +3,7 @@
 #
 # The full Gradle build (`gradlew testCivDebugUnitTest`) needs the ATAK CIV SDK, which a
 # public runner can never have. The classes these tests cover (DisplayConfig, AutoSymbology,
-# LayerFilter, ArcGISLayer) only touch android.graphics.Color and android.util.Log from Android, so this
+# LayerFilter, ArcGISLayer, ArcGISRestClient) only touch android.graphics.Color and android.util.Log from Android, so this
 # compiles them with the small stubs in ATAK-shared/src/jvmStubs plus pinned JUnit and
 # org.json jars (the same versions as app/build.gradle's testImplementation lines), then runs
 # every test class under ATAK-shared/src/test.
@@ -40,6 +40,8 @@ SOURCES=(
   "$MAIN/arcgis/AutoSymbology.java"
   "$MAIN/arcgis/LayerFilter.java"
   "$MAIN/arcgis/ArcGISLayer.java"
+  "$MAIN/arcgis/ArcGISRestClient.java"
+  "$MAIN/arcgis/TokenHostPolicy.java"
 )
 mapfile -t STUBS < <(find "$APP/jvmStubs/java" -name '*.java' | sort)
 mapfile -t TESTS < <(find "$APP/test/java" -name '*Test.java' | sort)

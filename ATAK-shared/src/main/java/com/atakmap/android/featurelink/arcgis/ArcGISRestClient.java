@@ -84,9 +84,15 @@ public class ArcGISRestClient {
         }
 
         /** True for the two codes that mean "your session is no longer valid" — the UI must say
-         * "sign in again" rather than render an empty layer. */
+         * "sign in again" rather than render an empty layer. 403 is not one of them: the session
+         * is fine, but this account may not open that layer ({@link #isNoAccess}). */
         public boolean isAuthFailure() {
-            return code == 498 || code == 499 || code == 403;
+            return code == 498 || code == 499;
+        }
+
+        /** The signed-in account has no permission for this layer. */
+        public boolean isNoAccess() {
+            return code == 403;
         }
     }
 
@@ -255,6 +261,46 @@ public class ArcGISRestClient {
         return "\"" + v + "\"";
     }
 
+    /** First layer number of each service looked up since ATAK started, by service address. */
+    private final Map<String, Integer> firstLayerIds = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The address of the layer behind {@code serviceUrl}. A portal search returns the address of
+     * the whole service, and a service's layers don't have to start at 0: asking for a layer 0
+     * that isn't there fails with "Invalid URL". Background thread only.
+     */
+    public String layerUrl(String serviceUrl, String token) {
+        String layerZero = ensureLayerIndex(serviceUrl);
+        if (!isServiceRoot(serviceUrl)) return layerZero;
+        String root = layerZero.substring(0, layerZero.length() - "/0".length());
+        Integer id = firstLayerIds.get(root);
+        if (id == null) {
+            try {
+                id = firstLayerId(parseChecked(httpGet(root + "?f=json", token)));
+                firstLayerIds.put(root, id);
+            } catch (Exception e) {
+                // Not remembered, so the next request looks again.
+                Log.w(TAG, "Could not list the layers of " + redact(root), e);
+                id = 0;
+            }
+        }
+        return ensureLayerIndex(root, id);
+    }
+
+    /** Layer 0 when the service has one, otherwise its first layer that holds features. */
+    static int firstLayerId(JSONObject service) {
+        JSONArray layers = service.optJSONArray("layers");
+        int first = -1;
+        for (int i = 0; layers != null && i < layers.length(); i++) {
+            JSONObject layer = layers.optJSONObject(i);
+            if (layer == null || layer.has("subLayerIds") && !layer.isNull("subLayerIds")) continue;
+            int id = layer.optInt("id", -1);
+            if (id == 0) return 0;
+            if (first < 0) first = id;
+        }
+        return Math.max(0, first);
+    }
+
     // -------------------------------------------------------------------------
     // C-08 — sublayer enumeration
     // -------------------------------------------------------------------------
@@ -355,7 +401,7 @@ public class ArcGISRestClient {
      * @param where the layer's stored filter, or null/empty for every feature
      */
     public long queryFeatureCount(String serviceUrl, String token, String where) throws Exception {
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String params = "where=" + enc(LayerFilter.effectiveWhere(where))
                 + "&returnCountOnly=true&f=json";
         JSONObject json = parseChecked(httpGet(layerUrl + "/query?" + params, token));
@@ -440,7 +486,7 @@ public class ArcGISRestClient {
     /** As {@link #fetchLayerInfo}, but propagates the typed failure so the UI can distinguish
      * "bad URL" from "expired session" from "no network" (Appendix A §8). */
     public ArcGISLayer fetchLayerInfoChecked(String serviceUrl, String token) throws Exception {
-        String url = ensureLayerIndex(serviceUrl);
+        String url = layerUrl(serviceUrl, token);
         JSONObject json = parseChecked(httpGet(url + "?f=json", token));
         String name = json.optString("name", json.optString("serviceDescription", "Unknown Layer"));
         ArcGISLayer layer = new ArcGISLayer(name, serviceUrl, "public");
@@ -553,7 +599,7 @@ public class ArcGISRestClient {
             CotFieldMapping mapping, String where) throws Exception {
         final String whereParam = enc(LayerFilter.effectiveWhere(where));
         List<DownloadedFeature> results = new ArrayList<>();
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         int pageSize = fetchMaxRecordCount(layerUrl, token);
 
         int offset = 0;
@@ -832,7 +878,7 @@ public class ArcGISRestClient {
             long timeMs, long startMs, long staleMs,
             String rawCotXml) throws Exception {
 
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
 
         JSONObject feature = new JSONObject();
         feature.put("geometry", buildPliGeometry(lat, lon));
@@ -872,7 +918,7 @@ public class ArcGISRestClient {
             long timeMs, long startMs, long staleMs,
             String rawCotXml) throws Exception {
 
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String objectIdField = objectIdFieldFor(layerUrl, token);
 
         JSONObject attributes = buildPliAttributes(uid, cotType, callsign, iconPath, remarks,
@@ -902,7 +948,7 @@ public class ArcGISRestClient {
     public int deletePliFeatures(String serviceUrl, String token, String uid) throws Exception {
         if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("no device ID");
         String where = "uid = '" + uid.replace("'", "''") + "'";
-        JSONObject json = parseChecked(httpPost(ensureLayerIndex(serviceUrl) + "/deleteFeatures",
+        JSONObject json = parseChecked(httpPost(layerUrl(serviceUrl, token) + "/deleteFeatures",
                 "where=" + enc(where) + "&f=json", token));
         JSONArray results = json.optJSONArray("deleteResults");
         int deleted = 0;
