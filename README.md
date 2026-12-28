@@ -43,8 +43,8 @@ The version in the file name must match your app's version, or the plugin won't 
 
 The source code here is newer than the latest release, so some features described below aren't in the downloads yet.
 
-**Your first layer in ATAK:** open FeatureLink, tap the account button, tap **Sign in with ArcGIS**, then open the
-**Layers** tab. Your layers are listed there. For a public layer, tap **Add Layer** and paste its link instead.
+**Your first layer in ATAK:** open FeatureLink, tap the person icon, tap **Sign in to ArcGIS**, then go back to
+**Layers**. Your layers are listed there. For a public layer, tap **Add layer** and paste its link instead.
 
 ## How It All Fits Together
 
@@ -135,7 +135,7 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 | # | Method | How it works | Notes |
 |---|---|---|---|
 | 1 | **Sign into ArcGIS** | Sign into your ArcGIS Portal account in the plugin - every layer you own, public or private, shows up automatically on the **Layers** page. | Simplest option - no config building required. |
-| 2 | **QR Code Config** | Build a styled config on the FeatureLink site, then scan the QR from **Layers > + Add Layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
+| 2 | **QR Code Config** | Build a styled config on the FeatureLink site, then scan the code from **Layers > Add layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
 | 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Shows your own configs and the ones an admin shared with you. Make them on the FeatureLink site first. TAKX 5.8 is the recommended desktop client. **Open in WinTAK** is there for computers that still use it (WinTAK is in long-term support). |
 | 4 | **Map-Based Config** | Styling is read directly from a saved Web Map. | |
 | 5 | **Single FeatureLayer Import** | Styling is read directly from the feature layer, or the user is prompted for it. | Picture-marker (`esriPMS`) icons in the layer's renderer are auto-generated into a matching ATAK iconset **on-device, no server round-trip** — so custom marker icons render without any manual icon work, and match across platforms. *New; not yet field-tested. See [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md).* On **TAKX** the layer's symbols are drawn on the markers directly, no iconset needed. |
@@ -211,18 +211,17 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
    install. If Android asks, allow your browser or file manager to install apps.
 2. Open ATAK. If it asks whether to load the new plugin, accept. If not, open **Settings > Manage Plugins**
    and enable **FeatureLink**.
-3. **Sign into ArcGIS** - tap the account button in the FeatureLink header, then tap
-   **Sign in with ArcGIS** to sign in via ArcGIS's own hosted login page (OAuth).
-   Your hosted feature layers populate the Layers tab automatically.
-4. **Set up PLI** - on the PLI tab, use **Create New Layer** or **Join Existing
-   Layer** (via QR scan) to set up a shared position layer, then enable
-   **Auto-Send PLI** to start streaming your position to it.
-5. **Import a config** - on the Layers tab, tap **Add Layer**, then either
-   **Scan Config QR** or paste a Feature Service URL directly. Pasting a URL now also
+3. **Sign into ArcGIS** - tap the person icon in the FeatureLink header, then tap
+   **Sign in to ArcGIS** to sign in on ArcGIS's own login page (OAuth).
+   Your hosted feature layers then show up in **Layers**.
+4. **Share your position (PLI)** - on **My position**, tap **Scan the team's code**,
+   **Paste a link** or **Start a new team**, then turn the switch on to start
+   sending your position to the team's layer.
+5. **Add a layer** - in **Layers**, tap **Add layer**, then either
+   **Scan code** or paste a Feature Service URL directly. Pasting a URL now also
    auto-generates the layer's custom marker icons on-device (no manual icon work).
-6. **Scan a QR code** - any scan entry point (Add Layer page, PLI layer URL
-   field, PLI's Scan Config QR button) accepts all FeatureLink QR types and
-   routes automatically to the right tab.
+6. **Scan a QR code** - both scan buttons (on Add layer and on My position) accept
+   all FeatureLink QR types and open the right page for them.
 
 See [`ATAK5.6/README.md`](ATAK5.6/README.md) for the full QR code schema
 reference and building from source.
