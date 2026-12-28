@@ -6,8 +6,7 @@ syncs ArcGIS Feature Layers to the map as CoT markers, and sends this device's P
 Information (PLI) to a designated ArcGIS Feature Layer on a timer.
 
 This is a **scaffold + core sync** port — see "What's deferred" below for the ATAK features
-intentionally left out of this pass, and "Where the WinTAK UI diverges from ATAK" for the visual
-differences from the Android layout.
+intentionally left out of this pass, and "The panel" for how it looks and where it differs from ATAK.
 
 ---
 
@@ -29,31 +28,26 @@ differences from the Android layout.
 - **Persistence** (`Services/SettingsStore.cs`) — layer list, PLI config, and excluded-private-URL
   list as XML at `%AppData%\WinTAK\FeatureLink\settings.xml`; ArcGIS refresh-token state as a
   separate DPAPI-encrypted blob at `%AppData%\WinTAK\FeatureLink\tokens.bin` (never plaintext).
-- **3-tab UI** (`Views/FeatureLinkView.xaml`) — Home / Layers / PLI, laid out to match the ATAK
-  plugin's own `main_layout.xml` / `page_home.xml` / `page_layers.xml` / `page_pli.xml` /
-  `page_account.xml` / `page_add_layer.xml` / `item_layer.xml`, including the same color palette,
-  card/collapsible-section structure, and "pushed full-panel overlay" pattern for the Account and
-  Add Layer pages. See the divergence list below for what couldn't be reproduced exactly.
+- **The panel** (`Views/FeatureLinkView.xaml`) — tabs Layers, Packages and My position, and pages for
+  one layer, adding a layer, and account and settings. See "The panel" below.
 
 ## What's deferred
 
-Each of these is visible in the UI (where the ATAK layout would show it) but disabled, so the
-layout stays recognizable without pretending the feature works:
-
-- **QR code sharing/scanning** (`QrHelper`/`QrScanDialog` on the ATAK side) — the "Share Config
-  QR" / "Scan Config QR" buttons on the PLI tab, and "Scan Config QR" on the Add Layer page, are
-  present but disabled. To implement: add a QR encode/decode library (ZXing.Net is the .NET
-  equivalent of the ATAK plugin's `com.google.zxing:core` dependency), reuse
-  `ArcGisFeatureService`'s URL/JSON shapes, and reuse `SettingsStore.FeatureLinkSettings` for the
-  round-trip payload — most of the plumbing (`applyScannedConfig`, `buildPliPayload` in
-  `QrHelper.java`) is a fairly direct port once QR encode/decode exists on the .NET side.
+- **QR code sharing/scanning** (`QrHelper`/`QrScanDialog` on the ATAK side) — not in the panel. A team
+  is joined with its link instead: **Copy link** on the My position tab, **Paste a link** on the other
+  side. To implement: add a QR encode/decode library (ZXing.Net is the .NET equivalent of the ATAK
+  plugin's `com.google.zxing:core` dependency), reuse `ArcGisFeatureService`'s URL/JSON shapes, and
+  reuse `SettingsStore.FeatureLinkSettings` for the round-trip payload — most of the plumbing
+  (`applyScannedConfig`, `buildPliPayload` in `QrHelper.java`) is a fairly direct port once QR
+  encode/decode exists on the .NET side.
+- **"Show only" filter** — ATAK's one-layer page can filter a layer; WinTAK has no filter.
 - **Radial-menu "send to layer" — built via a different entry point.** No native context-menu
   extension point or scene-wide "item selected" service exists anywhere in the reviewed WinTAK
   SDK assemblies (checked `WinTak.Framework.dll`/`WinTak.Common.dll`/`WinTak.Graphics.dll`/
   `WinTak.CursorOnTarget.dll` — the `[Button]`/`[MenuButton]` attributes only cover the ribbon,
   not per-item map actions, and `MapMarker.IsSelected`/`IsSelectedChanged` only fire for items
-  this plugin itself creates). Rather than right-clicking a map item, the PLI tab's new "Send
-  Item to PLI Layer" card lists everything recently observed going out over the network — via
+  this plugin itself creates). Rather than right-clicking a map item, the My position tab's
+  "Send a map item to your team" lists everything recently observed going out over the network — via
   `ICommunicationService.PreviewCotBroadcast`, which fires for every outgoing CoT message
   regardless of origin (`Models/RecentCotItem.cs`) — and sends the picked one to the configured
   PLI layer via the same `AddPliFeatureAsync()` call `handleSendToLayer()` uses on the ATAK side
@@ -61,15 +55,15 @@ layout stays recognizable without pretending the feature works:
   way this device's own PLI position is).
 - **TAK Portal handoff ("Open in WinTAK") — receiving end built (T-617).** Two routes, both
   through the same parse/URL-check/consent path as a received share: paste a TAK Portal
-  `featurelink://import?config=…` link into Add Layer's URL box, or let the browser on the
+  `featurelink://import?config=…` link into the box on the Add a layer page, or let the browser on the
   WinTAK machine download a `.featurelinkshare` file into the Downloads folder, which the plugin
   watches (`ViewModels/FeatureLinkDockPane.Handoff.cs`, `Services/ImportLink.cs`) and always
   asks about before adding. TAK Portal's **Open in WinTAK** button (T-53) downloads the
-  config under that name; its plain **Download** still gives a `.json` that Upload Display Prefs
+  config under that name; its plain **Download** still gives a `.json` that **Open a file**
   imports. WinTAK is in long-term support, so TAK Portal recommends TAKX first. The protocol-handler
   route stays blocked for the reason below.
-- **Send an edited feature back to its layer — built (T-618).** Each row of a layer's feature
-  list has an arrow, and the Layers tab has **Pick an edited marker on the map** (the same
+- **Send an edited feature back to its layer — built (T-618).** Each row of the feature
+  list on a layer's page has a send button, and the Layers tab has **Pick the marker on the map** (the same
   click-to-pick mode as the data-package selection, since there is still no per-item context
   menu). The plugin reads the marker's current position, name and remarks, compares them with
   what it plotted, and after a confirmation sends an `applyEdits` update keyed by object id:
@@ -102,51 +96,28 @@ layout stays recognizable without pretending the feature works:
   `Views/ContactPickerWindow.xaml` (WinTAK has no built-in list-selection dialog equivalent to
   `AlertDialog.setItems()`). Receiving was already built earlier (the Mission Package folder
   watcher in `FeatureLinkDockPane`).
-- **"Upload Display Prefs (JSON)"** on the Add Layer page — built. Opens a
+- **"Open a file"** on the Add a layer page — built. Opens a
   `System.Windows.Forms.OpenFileDialog` and runs the picked file through the same
   `ImportFeatureLinkShareAsync()` the receive-side folder watcher uses — the manual counterpart
   to that automatic path.
 
-## Where the WinTAK UI diverges from ATAK
+## The panel
 
-`Views/FeatureLinkView.xaml` mirrors the ATAK plugin's actual layout XML (under
-`ATAK-shared/src/main/res/layout/` and `res/values/colors.xml` / `dimens.xml` / `styles.xml`) as
-closely as WPF allows — same tab order (Home/Layers/PLI), same header (icon + title + account
-button), same card groupings per page, same collapsible-section chevrons, the same "pushed
-full-panel overlay" navigation for Account and Add Layer (rather than popup dialogs), and the same
-`fl_*` color values (background `#0A0A0A`/`#161616`, accent `#0099CC`, success `#4CAF50`, error
-`#FF5722`, badge colors, etc.) reproduced as WPF `SolidColorBrush` resources. Specific places it
-still diverges:
-
-1. **Bundled icon set — mostly done.** `Assets\` now has real PNGs (rasterized from ATAK's vector
-   drawables via `System.Drawing`) for `ic_eye_open`/`ic_eye_closed`, `ic_chevron_up`/`down`,
-   `ic_share`, `ic_back`, `ic_delete`, `ic_account`, and the header logo. Still glyph-only:
-   `ic_qr_scan`, `ic_add`, and the sync action's ⬇/↻ glyph — those are a pure XAML change once/if
-   they're needed, same pattern as the ones already done.
-2. **No in-panel OAuth WebView.** ATAK hosts the ArcGIS sign-in page in an in-app WebView overlay
-   (`oauth_webview_container` in `main_layout.xml`). WinTAK has no first-party embedded browser
-   control available under this project's constraints (.NET Framework 4.8, no extra NuGet
-   dependencies beyond what OpenAtlas already uses), so sign-in opens the system default browser
-   instead (see `Services/ArcGisAuthService.cs`). There is consequently no WPF equivalent of that
-   overlay — the Account page just shows a "Sign in with ArcGIS" button and status text.
-3. **`TabControl`-free tab bar.** Rather than WPF's built-in `TabControl`, the tab bar is three
-   plain `Button`s bound to `NavigateHomeCommand`/`NavigateLayersCommand`/`NavigatePliCommand`
-   with a `CurrentTabIndex`-driven `DataTrigger` per button for the underline/highlight — this
-   was necessary to reproduce the exact `main_layout.xml` visual (flat text buttons with a
-   2px accent underline on the selected tab) rather than a themed `TabItem` chrome.
-4. **Layer row action icons are simplified relative to `item_layer.xml`.** ATAK's row swaps the
-   action icon's meaning per layer type (download/refresh for private, delete for public) and
-   only shows a separate delete icon for private layers. This port instead always shows both a
-   "sync" and a "remove" icon per row (for both private and public layers) since the underlying
-   `DownloadLayerCommand`/`RemoveLayerCommand` behavior is identical either way and showing both
-   consistently is less surprising in a first WinTAK pass — functionally a superset of the ATAK
-   behavior, not a smaller one.
-5. **No collapsible-section auto-collapse-on-first-connect animation.** ATAK's PLI Feature Layer
-   card auto-collapses the first time a PLI destination becomes connected
-   (`maybeAutoCollapsePliLayerSection()`); this port reproduces the same *logic*
-   (`FeatureLinkDockPane.MaybeAutoCollapsePliLayerSection()`) but WPF's `Visibility` toggle is an
-   instant collapse rather than ATAK's (also instant, no ATAK-side animation either) — so this one
-   is actually not a divergence, just called out for completeness since it's easy to miss.
+- `Views/Look.xaml` holds the colors, fonts and control styles, `Views/Icons.xaml` the line icons and
+  marker shapes as vector paths. Each view merges them into its own resources. They must never go into
+  `Application.Resources`, which would restyle WinTAK and the other plugins in it.
+- The font is Overpass (SIL Open Font License, `Assets\Fonts\OFL.txt`), built into the DLL. Names in
+  scripts it doesn't cover fall back to Segoe UI. The icons are from Lucide (ISC and MIT, both in
+  `Icons.xaml`).
+- The symbols beside a layer's name come from its display config, or else from the renderer ArcGIS
+  publishes (`Services/LayerSymbols.cs`). They are not saved, so after a restart they appear once the
+  layer has been updated. "On map" is likewise only said for markers plotted since WinTAK started
+  (`Services/PanelText.cs`).
+- Questions are asked in FeatureLink's own window (`Views/MessageWindow.xaml`, opened only by
+  `DialogService`). Enter never presses a button that removes something or accepts a received layer.
+- Names of layers, contacts, files and teams come from other people and are only bound as text.
+- Sign-in opens the system browser. ATAK shows ArcGIS's page inside the plugin; WinTAK has no embedded
+  browser control this project can use without another dependency (`Services/ArcGisAuthService.cs`).
 
 ## Known limitations
 
@@ -174,8 +145,8 @@ as the Mission Package APIs above — but the type shapes are unambiguous.
 
 - WinTAK 5.6.0.151 or later
 - An ArcGIS Online or ArcGIS Enterprise Portal account with permission to create hosted feature
-  layers (only needed for "Create New Layer" on the PLI tab — "Join Existing Layer" only needs an
-  existing layer URL with edit access)
+  layers (only needed for **Start a new team** on the My position tab — **Paste a link** only
+  needs an existing layer URL with edit access)
 
 ---
 
@@ -209,10 +180,11 @@ Prism.Wpf.dll
 
 ### Assets
 
-The icons are in `Assets\`:
+In `Assets\`:
 
 - `Assets\Large.png` — 256×256, used for the ribbon button's large icon and the `.wpk` package icon
 - `Assets\Small.png` — 32×32, used for the ribbon button's small icon
+- `Assets\Fonts\` — the panel's font and its license
 
 ### ArcGIS OAuth application
 
