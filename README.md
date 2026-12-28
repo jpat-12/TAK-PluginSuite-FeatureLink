@@ -46,6 +46,26 @@ The source code here is newer than the latest release, so some features describe
 **Your first layer in ATAK:** open FeatureLink, tap the person icon, tap **Sign in to ArcGIS**, then go back to
 **Layers**. Your layers are listed there. For a public layer, tap **Add layer** and paste its link instead.
 
+## What It Looks Like
+
+**The setup page:** give each kind of point its own symbol, and see it on the map before you send it to TAK.
+
+![The FeatureLink setup page on step 3, Symbols: a list of point types with their symbols beside a map of 48 points](docs/images/setup-page.png)
+
+*The real page with a made-up layer on a made-up map.*
+
+**In ATAK:** your layers, one layer's page, and sharing your position with a team.
+
+![Four FeatureLink pages in ATAK: Layers, one layer, joining a team, and sending a position to a team](docs/images/atak-pages.png)
+
+*The real ATAK pages, drawn on a computer with made-up layers. The first is shown with large text.*
+
+**In TAKX:** the same layers, adding one, and sharing one.
+
+![Three FeatureLink pages in TAKX: Layers, Add layer and Share](docs/images/takx-pages.png)
+
+*The real TAKX pages, drawn outside TAKX with made-up layers. WinTAK has the same look. CloudTAK and WebTAK still look different.*
+
 ## How It All Fits Together
 
 ```mermaid
