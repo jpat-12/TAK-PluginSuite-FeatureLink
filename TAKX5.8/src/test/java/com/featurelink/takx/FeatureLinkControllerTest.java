@@ -203,7 +203,7 @@ class FeatureLinkControllerTest {
         controller.sendPliNow();
         controller.awaitIdle();
         assertTrue(server.postBodies.get(server.postBodies.size() - 1).startsWith("updates="));
-        assertTrue(controller.getLastPliStatus().startsWith("PLI sent"), controller.getLastPliStatus());
+        assertTrue(controller.getLastPliStatus().startsWith("Position sent"), controller.getLastPliStatus());
     }
 
     @Test
@@ -237,7 +237,7 @@ class FeatureLinkControllerTest {
         controller.setPliLayerUrl(server.layerUrl());
         controller.sendPliNow();
         controller.awaitIdle();
-        assertTrue(controller.getLastPliStatus().startsWith("No self position"));
+        assertTrue(controller.getLastPliStatus().startsWith("No position yet"));
     }
 
     @Test
@@ -258,5 +258,88 @@ class FeatureLinkControllerTest {
         assertFalse(FeatureLinkController.looksLikeServiceUrl("https://portal.example.com/featurelink-configs/configurator?load=7"));
         assertEquals(FeatureLinkController.normalizeUrl("https://X/FeatureServer/"),
                 FeatureLinkController.normalizeUrl("https://x/FeatureServer/0"));
+    }
+
+    @Test
+    void failedUpdateKeepsTheMarkersAndSaysSo() throws Exception {
+        List<String> problems = new java.util.concurrent.CopyOnWriteArrayList<>();
+        controller.addListener(new FeatureLinkController.Listener() {
+            @Override public void onStateChanged() { }
+            @Override public void onStatus(String message) { }
+            @Override public void onProblem(String message) { problems.add(message); }
+        });
+        controller.addLayerByUrl(server.layerUrl());
+        controller.awaitIdle();
+        ArcGISLayer layer = controller.layersSnapshot().get(0);
+        long synced = layer.lastSync;
+        assertEquals(List.of(), problems);
+
+        server.featuresJson = "{\"error\":{\"code\":498,\"message\":\"Invalid token.\"}}";
+        controller.downloadLayer(layer);
+        controller.awaitIdle();
+        assertEquals(2, map.markers.size());
+        assertEquals(2, layer.onMapCount);
+        assertEquals(synced, layer.lastSync);
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).contains("Invalid token."), problems.get(0));
+
+        server.featuresJson = "{\"features\":[]}";
+        controller.downloadLayer(layer);
+        controller.awaitIdle();
+        assertEquals(0, map.markers.size(), "a real empty answer still clears the layer");
+    }
+
+    @Test
+    void updateAllNamesEveryLayerThatFailed() throws Exception {
+        controller.addLayerByUrl(server.layerUrl());
+        controller.addLayerByUrl(server.layerUrl().replaceAll("/0$", "/1"));
+        controller.awaitIdle();
+        List<ArcGISLayer> layers = controller.layersSnapshot();
+        assertEquals(2, layers.size());
+        layers.get(0).name = "Test Shelters";
+        layers.get(1).name = "Test Hydrants";
+        List<String> problems = new java.util.concurrent.CopyOnWriteArrayList<>();
+        controller.addListener(new FeatureLinkController.Listener() {
+            @Override public void onStateChanged() { }
+            @Override public void onStatus(String message) { }
+            @Override public void onProblem(String message) { problems.add(message); }
+        });
+
+        server.featuresJson = "{\"error\":{\"code\":498,\"message\":\"Invalid token.\"}}";
+        controller.updateAllLayers();
+        controller.awaitIdle();
+        assertEquals(List.of("2 layers had problems: Test Shelters, Test Hydrants. Update one of them to see why."),
+                problems);
+    }
+
+    @Test
+    void updateAllDownloadsOnlyLayersOnThisDevice() throws Exception {
+        controller.addLayerByUrl(server.layerUrl());
+        controller.awaitIdle();
+        controller.clearLayerFromMap(controller.layersSnapshot().get(0));
+        controller.updateAllLayers();
+        controller.awaitIdle();
+        assertEquals(0, map.markers.size());
+        controller.downloadLayer(controller.layersSnapshot().get(0));
+        controller.awaitIdle();
+        map.markers.clear();
+        controller.updateAllLayers();
+        controller.awaitIdle();
+        assertEquals(2, map.markers.size());
+    }
+
+    @Test
+    void layerSymbolsAreTheIconsOnTheMap() throws Exception {
+        server.layerInfoJson = "{\"name\":\"Hydrants\",\"drawingInfo\":{\"renderer\":{\"type\":\"uniqueValue\","
+                + "\"field1\":\"status\",\"uniqueValueInfos\":["
+                + "{\"value\":\"ok\",\"symbol\":{\"type\":\"esriSMS\",\"style\":\"esriSMSCircle\",\"color\":[0,0,255,255]}},"
+                + "{\"value\":\"unused\",\"symbol\":{\"type\":\"esriSMS\",\"style\":\"esriSMSSquare\",\"color\":[0,255,0,255]}}"
+                + "]}}}";
+        controller.addLayerByUrl(server.layerUrl());
+        controller.awaitIdle();
+        List<java.awt.image.BufferedImage> symbols = controller.layerSymbols(controller.layersSnapshot().get(0));
+        assertEquals(1, symbols.size(), "only symbols a marker really has");
+        java.awt.image.BufferedImage s = symbols.get(0);
+        assertEquals(0xFF0000FF, s.getRGB(s.getWidth() / 2, s.getHeight() / 2));
     }
 }

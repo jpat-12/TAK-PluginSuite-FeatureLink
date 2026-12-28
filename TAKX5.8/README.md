@@ -34,11 +34,11 @@ No installer? Copy `plugin.featurelink-<version>.jar` into `<TAKX>\plugins` your
 | Features on the globe | One TAKX CoT marker per feature, keyed by the feature's CoT UID. Each feature is imported as a CoT event through TAKX's own CoT importer (`CotImportHelper`), the way network CoT arrives; `MapObjectSpec` + `getOrCreateMapObject` is only a fallback. Unchanged features are not re-imported on refresh. Polylines/polygons use their first vertex, like ATAK | `downloadLayerAsCoT` (ATAK) |
 | ArcGIS symbology | The layer's renderer (styling saved on the portal item first, else the service's `drawingInfo`) becomes the marker icons: picture markers (esriPMS, CIM picture markers with embedded images) as-is, simple markers (esriSMS) drawn. Simple, unique-value (classic and grouped, up to three fields) and class-breaks renderers, with the default symbol as fallback | `resolveSymbology` / `AutoSymbology` (ATAK) |
 | Display configs | `sym`/`lbl`/`popup`/`cm` from TAK Portal / the configurator: label field, popup → remarks, CoT field mapping, and the configured **shape + color rendered as the marker icon** | `DisplayConfig` (ATAK, copied; shape/size/outline resolvers added) |
-| Auto-refresh | Per-layer interval in seconds, checked every 15 s; features deleted on the server are removed from the map | `checkLayerRecurrence` (ATAK/WinTAK) |
-| Hide / show / remove layers | Eye button, "Take off map", "Remove layer" (removed "My ArcGIS" layers stay hidden on refresh) | ATAK/WinTAK layer rows |
+| Auto-refresh | Per-layer interval, checked every 15 s; features deleted on the server are removed from the map | `checkLayerRecurrence` (ATAK/WinTAK) |
+| Hide / show / remove layers | Switch in the list, "Take off map" and "Remove" on the layer's page (removed ArcGIS layers stay hidden on refresh) | ATAK/WinTAK layer rows |
 | PLI auto-send | Reads the TAKX self marker on a timer, adds one row then updates it (`applyEdits`) | `sendPliUpdate` (ATAK) |
 | Create PLI layer | CSV upload → publish → enable editing, same schema | `createPliFeatureService` (ATAK, copied) |
-| Send item to layer | "Send Selected Item" sends whatever is selected on the globe as a one-time snapshot | ATAK radial-menu "Send to Feature Layer" |
+| Send item to layer | "Send point" on the My position tab sends whatever is selected on the globe as a one-time snapshot | ATAK radial-menu "Send to Feature Layer" |
 | Import configs | Paste or open: FeatureServer URL, TAK Portal saved-dataset link, `{"v":1,"type":…}` QR payloads, Mode 1/2/3 display configs, `.featurelinkshare` files | `applyScannedPayload` (ATAK), `QrHelper` (copied) |
 | Share | Save a `.featurelinkshare` file, copy the config JSON, or show a QR code that the ATAK plugin can scan (layer and PLI QR) | `LayerShareHelper`, `QrHelper` (ATAK) |
 
@@ -47,7 +47,7 @@ No installer? Copy `plugin.featurelink-<version>.jar` into `<TAKX>\plugins` your
 - **No camera.** QR codes can be *shown* (for ATAK users to scan) but not scanned; paste the
   JSON or open the file instead.
 - **No radial-menu hook.** The TAKX API's map-object popup menu belongs to device plugins, so
-  "send to layer" works on the current globe selection from the PLI tab instead.
+  "send to layer" works on the current globe selection from the My position tab instead.
 - **No ATAK iconsets.** TAKX can't load ATAK iconsets, so a display config's iconset icons
   (`up` / `is`+`ic`) aren't used and auto-iconset zips aren't generated. Instead TAKX draws the
   layer's ArcGIS symbols directly, which is what an auto-iconset would have shown. Vector-only
@@ -64,7 +64,7 @@ Sign-in uses the FeatureLink ArcGIS app (client ID `RXtGmClVuYd1Sp7d`, shared wi
 WinTAK builds). For desktop sign-in that app must list the loopback redirect URIs
 `http://localhost:51000/callback/` … `http://localhost:51050/callback/` (the WinTAK port needs
 the same ones). You can enter a different client ID, for example for an ArcGIS Enterprise
-portal, in the Account dialog.
+portal, on the account page.
 
 ## Building
 
@@ -119,16 +119,17 @@ PLI add-then-update, send selected item, settings persistence, and the OAuth loo
 
 1. Start TAKX, open **Plugins**, and start **FeatureLink** (it docks on the right).
    The line at the bottom of the panel shows what happened last, including how many features
-   are on the map and the first error TAKX reported, if any.
-2. Click the account button (top right) → **Sign in with ArcGIS**. Your hosted layers appear
-   under **Layers → My ArcGIS Layers**. Click ⬇ to put one on the map.
-3. **+ Add Layer** takes a FeatureServer URL, or pasted config JSON / a TAK Portal link, or
-   **Open file…** for a `.featurelinkshare` / exported config. TAK Portal's **Open in TAKX**
+   are on the map and the first error TAKX reported, if any. A problem stays there until you
+   close it or do something else.
+2. Click the account button (top right), then **Sign in with ArcGIS**. Your hosted layers appear
+   in the **Layers** tab. Click a layer's download button to put it on the map.
+3. **Add layer** takes a FeatureServer URL, pasted config JSON or a TAK Portal link, or
+   **Open file** for a `.featurelinkshare` / exported config. TAK Portal's **Open in TAKX**
    button downloads that file; TAKX doesn't pick it up on its own, so open it here.
-4. The number next to each layer is its auto-refresh interval in seconds (0 = off). The ⋯ menu
-   has share, QR, take-off-map and remove.
-5. **PLI** tab: paste a PLI layer URL and click **Use** (or **Create New PLI Layer…**), then tick
-   **Auto-send**. TAKX needs a self position (GPS or a manually set location).
+4. The switch shows or hides a layer. Click a layer for its page: refresh interval, update, share
+   (file, code, config, link), take off map and remove.
+5. **My position** tab: **Paste the team's link** (a PLI layer URL or an invite) or **Start a new
+   team**, then turn the switch on. TAKX needs a self position (GPS or a manually set location).
 
 ## Code map
 
@@ -140,7 +141,9 @@ src/main/java/com/featurelink/takx/
   config/                       DisplayConfig, QrHelper, LayerShareHelper (copied from ATAK), SettingsStore
   map/                          MapBridge interface, TakxMapBridge (TAKX API), CotXml (CoT import event),
                                 RendererSymbols (ArcGIS renderer -> icons), MarkerIconFactory
-  ui/FeatureLinkPanel.java      Swing panel: Home / Layers / PLI
+  ui/                           Swing panel. FeatureLinkPanel holds the tabs and pages (*Page), Theme the
+                                colors and font, Ask the dialogs, LayerText the wording. Components paint
+                                themselves, so TAKX's own look and feel is never changed
   util/                         android.graphics.Color / android.util.Log stand-ins
 takx-api-stubs/                 compile-only TAKX 5.8.0 API stubs (never shipped)
 ```

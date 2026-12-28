@@ -20,6 +20,7 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,11 @@ public final class FeatureLinkController {
 
         /** A one-line, user-facing status message. */
         void onStatus(String message);
+
+        /** Something did not work: what happened and what the user can do about it. */
+        default void onProblem(String message) {
+            onStatus(message);
+        }
     }
 
     /** Lets the UI ask which layer a display-only (Mode 1) config applies to. */
@@ -100,10 +106,14 @@ public final class FeatureLinkController {
     /** layer URL → uids of the markers that layer currently has on the map. */
     private final Map<String, Set<String>> markersByLayer = new HashMap<>();
 
+    /** Layer URL → the different icons its markers got in the last download, most used first. */
+    private final Map<String, List<BufferedImage>> iconsOnMap = new java.util.concurrent.ConcurrentHashMap<>();
+
     private ScheduledExecutorService executor;
     private ScheduledFuture<?> recurrenceTask;
     private ScheduledFuture<?> pliTask;
-    private volatile String lastPliStatus = "PLI not sent yet";
+    private volatile String lastPliStatus = "Your position has not been sent yet";
+    private volatile boolean lastPliFailed;
     private volatile HostApprover hostApprover;
     /** Hosts the operator declined this session, so a refresh timer does not re-ask every tick. */
     private final Set<String> declinedTokenHosts = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -173,13 +183,8 @@ public final class FeatureLinkController {
         recurrenceTask = executor.scheduleWithFixedDelay(this::checkLayerRecurrence,
                 RECURRENCE_CHECK_SECONDS, RECURRENCE_CHECK_SECONDS, TimeUnit.SECONDS);
         reschedulePli();
-        submit(() -> {
-            // Put back whatever was on the map last session, then refresh the portal list.
-            for (ArcGISLayer layer : layersSnapshot()) {
-                if (layer.downloadEnabled) downloadLayerNow(layer);
-            }
-            if (auth.isAuthenticated()) refreshMyLayersNow();
-        });
+        // Puts back whatever was on the map last session.
+        updateAllLayers();
         fireChanged();
     }
 
@@ -233,6 +238,15 @@ public final class FeatureLinkController {
     public boolean isPliAutoSend() { synchronized (store) { return store.pli().autoSend; } }
     public int getPliIntervalSeconds() { synchronized (store) { return store.pli().intervalSeconds; } }
     public String getLastPliStatus() { return lastPliStatus; }
+    public boolean isLastPliFailed() { return lastPliFailed; }
+
+    /**
+     * The icons this layer's markers have, most used first. Empty before the first download in this
+     * session, and for markers that keep TAKX's own CoT icon.
+     */
+    public List<BufferedImage> layerSymbols(ArcGISLayer layer) {
+        return iconsOnMap.getOrDefault(layer.url, List.of());
+    }
 
     // -------------------------------------------------------------------------
     // Account
@@ -248,7 +262,7 @@ public final class FeatureLinkController {
                 fireChanged();
                 refreshMyLayersNow();
             } catch (Exception e) {
-                status("Sign-in failed: " + message(e));
+                problem("Sign-in did not work. Try again from your account page. (" + message(e) + ")");
             }
         });
     }
@@ -274,6 +288,14 @@ public final class FeatureLinkController {
     // Layers
     // -------------------------------------------------------------------------
 
+    /** Downloads every layer on this device again, then refreshes the portal list if signed in. */
+    public void updateAllLayers() {
+        submit(() -> {
+            downloadLayersNow(layersSnapshot().stream().filter(l -> l.downloadEnabled).toList());
+            if (auth.isAuthenticated()) refreshMyLayersNow();
+        });
+    }
+
     /** Re-runs the portal search for the signed-in user's hosted feature layers. */
     public void refreshMyLayers() {
         submit(this::refreshMyLayersNow);
@@ -282,7 +304,7 @@ public final class FeatureLinkController {
     private void refreshMyLayersNow() {
         String token = auth.getToken();
         if (token == null) {
-            status("Sign in to ArcGIS to list your layers");
+            problem("Sign in to ArcGIS to list your layers");
             return;
         }
         status("Loading your ArcGIS layers…");
@@ -309,7 +331,7 @@ public final class FeatureLinkController {
         refreshFeatureCountsNow(token);
     }
 
-    /** Count-only queries (no geometry download), so the Home tab can show totals. */
+    /** Count-only queries (no geometry download), so layers not on this device show a total too. */
     private void refreshFeatureCountsNow(String token) {
         for (ArcGISLayer layer : layersSnapshot()) {
             try {
@@ -329,7 +351,7 @@ public final class FeatureLinkController {
 
     private void addLayerByUrlNow(String url, boolean isPrivate) {
         if (url.isEmpty()) {
-            status("Paste a Feature Service URL first");
+            problem("Paste a link to the layer first");
             return;
         }
         ArcGISLayer existing = find(url);
@@ -341,7 +363,7 @@ public final class FeatureLinkController {
         status("Adding layer…");
         ArcGISLayer layer = fetchLayerInfoWithToken(url);
         if (layer == null) {
-            status("Could not read that layer. Check the URL" + (auth.isAuthenticated() ? "." : ", or sign in if it is private."));
+            problem("Could not read that layer. Check the link" + (auth.isAuthenticated() ? "." : ", or sign in if it is private."));
             return;
         }
         layer.type = isPrivate ? "private" : "public";
@@ -356,13 +378,40 @@ public final class FeatureLinkController {
     }
 
     private void downloadLayerNow(ArcGISLayer layer) {
+        downloadLayersNow(List.of(layer));
+    }
+
+    /** Reports what went wrong once, at the end: the panel shows one problem at a time. */
+    private void downloadLayersNow(List<ArcGISLayer> layers) {
+        List<String> names = new ArrayList<>();
+        String problem = null;
+        for (ArcGISLayer layer : layers) {
+            String p = download(layer);
+            if (p == null) continue;
+            if (!names.isEmpty()) Log.w(TAG, p);
+            else problem = p;
+            names.add(layer.name);
+        }
+        if (names.size() == 1) {
+            problem(problem);
+        } else if (!names.isEmpty()) {
+            Log.w(TAG, problem);
+            int more = names.size() - 3;
+            problem(names.size() + " layers had problems: " + String.join(", ", names.subList(0, Math.min(3, names.size())))
+                    + (more > 0 ? " and " + more + " more" : "")
+                    + ". Update one of them to see why.");
+        }
+    }
+
+    /** Null when it worked, otherwise what went wrong. */
+    private String download(ArcGISLayer layer) {
+        layer.lastTry = System.currentTimeMillis();
         String token = null;
         if ("private".equals(layer.type)) {
             askForTokenHostIfNeeded(layer.url, layer.name);
             token = auth.getToken();
             if (token == null) {
-                status("Sign in to ArcGIS to download " + layer.name);
-                return;
+                return "Sign in to ArcGIS to get " + layer.name;
             }
         }
         DisplayConfig dc = displayConfigFor(layer);
@@ -380,13 +429,20 @@ public final class FeatureLinkController {
                 previous = new HashSet<>(markersByLayer.getOrDefault(layer.url, Set.of()));
             }
             Set<String> current = new LinkedHashSet<>();
+            Map<String, BufferedImage> icon = new HashMap<>();
+            Map<String, Integer> uses = new LinkedHashMap<>();
             int failed = 0;
             int partial = 0;
             String firstProblem = null;
             for (ArcGISRestClient.DownloadedFeature f : features) {
                 try {
-                    String warning = map.upsertMarker(toMarker(f, dc, layer.visible, symbols));
+                    MapBridge.Marker marker = toMarker(f, dc, layer.visible, symbols);
+                    String warning = map.upsertMarker(marker);
                     current.add(f.uid);
+                    if (marker.icon != null) {
+                        icon.putIfAbsent(marker.iconKey, marker.icon);
+                        uses.merge(marker.iconKey, 1, Integer::sum);
+                    }
                     if (warning != null) {
                         partial++;
                         if (firstProblem == null) firstProblem = warning;
@@ -403,6 +459,10 @@ public final class FeatureLinkController {
             synchronized (markersByLayer) {
                 markersByLayer.put(layer.url, current);
             }
+            iconsOnMap.put(layer.url, uses.entrySet().stream()
+                    .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                    .map(e -> MarkerIconFactory.enlarged(e.getKey(), icon.get(e.getKey())))
+                    .toList());
 
             layer.featureCount = features.size();
             layer.onMapCount = current.size();
@@ -410,13 +470,17 @@ public final class FeatureLinkController {
             layer.downloadEnabled = true;
             store.save();
             // Name the first host error, so a screenshot of the status line is enough to debug.
-            status("Downloaded " + layer.name + " (" + current.size() + " of " + features.size() + " on map"
+            String result = "Updated " + layer.name + " (" + current.size() + " of " + features.size() + " on map"
                     + (failed > 0 ? ", " + failed + " failed" : "")
                     + (partial > 0 ? ", " + partial + " incomplete" : "")
-                    + (firstProblem != null ? "; first error: " + firstProblem : "") + ")");
+                    + (firstProblem != null ? "; first error: " + firstProblem : "") + ")";
             fireChanged();
+            if (failed > 0) return result;
+            status(result);
+            return null;
         } catch (Exception e) {
-            status("Download failed for " + layer.name + ": " + message(e));
+            return "Could not update " + layer.name + ". Check the connection and try again. ("
+                    + message(e) + ")";
         }
     }
 
@@ -521,6 +585,7 @@ public final class FeatureLinkController {
         removeMarkers(layer);
         synchronized (store) {
             store.layers().remove(layer);
+            iconsOnMap.remove(layer.url);
             // Without this a removed "My ArcGIS" layer would come straight back on the next
             // portal refresh (same behavior as ATAK/WinTAK).
             if (rememberExclusion && "private".equals(layer.type)) store.excludedPrivateUrls().add(layer.url);
@@ -548,12 +613,11 @@ public final class FeatureLinkController {
 
     private void checkLayerRecurrence() {
         long now = System.currentTimeMillis();
-        for (ArcGISLayer layer : layersSnapshot()) {
+        downloadLayersNow(layersSnapshot().stream().filter(layer -> {
             long period = layer.recurrenceMillis();
-            if (layer.downloadEnabled && period > 0 && now - layer.lastSync >= period) {
-                downloadLayerNow(layer);
-            }
-        }
+            return layer.downloadEnabled && period > 0
+                    && now - Math.max(layer.lastSync, layer.lastTry) >= period;
+        }).toList());
     }
 
     public void goTo(double lat, double lon) {
@@ -576,7 +640,7 @@ public final class FeatureLinkController {
 
     private void importConfigNow(String text, LayerChooser chooser, int depth) {
         if (text.isEmpty()) {
-            status("Nothing to import");
+            problem("Paste a link or config first");
             return;
         }
         try {
@@ -586,13 +650,13 @@ public final class FeatureLinkController {
                     return;
                 }
                 if (depth > 0) {
-                    status("That link did not return a FeatureLink config");
+                    problem("That link did not return a FeatureLink config");
                     return;
                 }
                 status("Fetching config…");
                 String body = QrHelper.fetchSavedDatasetLink(text);
                 if (body == null || !body.trim().startsWith("{")) {
-                    status("That link did not return a FeatureLink config (it may need a TAK Portal login)");
+                    problem("That link did not return a FeatureLink config (it may need a TAK Portal login)");
                     return;
                 }
                 importConfigNow(body.trim(), chooser, depth + 1);
@@ -610,9 +674,9 @@ public final class FeatureLinkController {
                 applyDisplayConfig(dc, chooser);
                 return;
             }
-            status("Not a FeatureLink config");
+            problem("That is not a FeatureLink link or config. Copy it again and paste all of it.");
         } catch (Exception e) {
-            status("Import failed: " + message(e));
+            problem("Could not read that. Copy it again and paste all of it. (" + message(e) + ")");
         }
     }
 
@@ -634,17 +698,17 @@ public final class FeatureLinkController {
                 }
                 if (QrHelper.TYPE_PLI_CONFIG.equals(type) && !url.isEmpty()) setPliLayerUrlNow(url);
                 if (portalRefused) {
-                    status("This config is for a different ArcGIS portal. Sign out first to switch portals.");
+                    problem("This config is for a different ArcGIS portal. Sign out first to switch portals.");
                 } else {
-                    status(auth.isAuthenticated() ? "Portal and PLI settings applied"
-                            : "Portal set to " + portal + ". Open Account to sign in.");
+                    status(auth.isAuthenticated() ? "Portal and team settings applied"
+                            : "Portal set to " + portal + ". Open your account to sign in.");
                 }
                 fireChanged();
                 break;
             }
             case QrHelper.TYPE_PLI_ENDPOINT:
                 setPliLayerUrlNow(url);
-                status("PLI layer set");
+                status("Team set");
                 fireChanged();
                 break;
             case QrHelper.TYPE_LAYER_CONFIG: {
@@ -660,7 +724,7 @@ public final class FeatureLinkController {
                 break;
             }
             default:
-                status("Unsupported FeatureLink QR type: " + type);
+                problem("This version cannot read that kind of FeatureLink code: " + type);
         }
     }
 
@@ -670,10 +734,10 @@ public final class FeatureLinkController {
             // Mode 1: styling only; ask which layer it belongs to.
             List<ArcGISLayer> layers = layersSnapshot();
             if (layers.isEmpty()) {
-                status("Add a layer first, then import the display config again");
+                problem("Add a layer first, then import the display config again");
                 return;
             }
-            ArcGISLayer target = chooser == null ? null : chooser.choose("Apply display config to:", layers);
+            ArcGISLayer target = chooser == null ? null : chooser.choose("Which layer should get these symbols and labels?", layers);
             if (target == null) return;
             target.displayConfigJson = compact;
             store.save();
@@ -688,7 +752,7 @@ public final class FeatureLinkController {
         if (layer == null) {
             layer = fetchLayerInfoWithToken(dc.url);
             if (layer == null) {
-                status("Could not read the layer in that config"
+                problem("Could not read the layer in that config"
                         + (dc.isPrivate && !signedIn ? " (sign in first: it is private)" : ""));
                 return;
             }
@@ -721,7 +785,7 @@ public final class FeatureLinkController {
     /** {"v":1,"type":"pli_config"} QR payload so teammates stream PLI to the same layer. */
     public String buildPliQrPayload() throws Exception {
         String url = getPliLayerUrl();
-        if (url == null || url.isEmpty()) throw new IllegalStateException("Set a PLI layer first");
+        if (url == null || url.isEmpty()) throw new IllegalStateException("Choose a team first");
         return QrHelper.buildPliPayload(auth.getPortalUrl(), url, "");
     }
 
@@ -746,7 +810,7 @@ public final class FeatureLinkController {
         store.save();
         // askForTokenHostIfNeeded() does nothing when signed out (needsHostApproval is false).
         if (url != null && !url.trim().isEmpty()) {
-            askForTokenHostIfNeeded(url.trim(), "PLI (your position reports)");
+            askForTokenHostIfNeeded(url.trim(), "Your position reports");
         }
     }
 
@@ -795,7 +859,7 @@ public final class FeatureLinkController {
         submit(() -> {
             String url = getPliLayerUrl();
             if (url == null) {
-                pliStatus("Set a PLI layer first");
+                pliProblem("Choose a team first");
                 return;
             }
             try {
@@ -810,7 +874,7 @@ public final class FeatureLinkController {
                         : "Your position was deleted from the layer.");
             } catch (Exception e) {
                 Log.w(TAG, "Deleting the PLI rows failed", e);
-                pliStatus("Your position was NOT deleted: " + message(e));
+                pliProblem("Your position was NOT deleted: " + message(e));
             }
         });
     }
@@ -820,17 +884,17 @@ public final class FeatureLinkController {
         submit(() -> {
             String token = auth.getToken();
             if (token == null) {
-                status("Sign in to ArcGIS to create a layer");
+                problem("Sign in to ArcGIS to start a team");
                 return;
             }
-            status("Creating PLI layer (this can take a minute)…");
+            status("Creating the team layer. This can take a minute…");
             String url = rest.createPliFeatureService(auth.getPortalUrl(), auth.getUsername(), token, name);
             if (url == null) {
-                status("Could not create the PLI layer; see the TAKX log for details");
+                problem("Could not create the team layer. The TAKX log says why.");
                 return;
             }
             setPliLayerUrlNow(url);
-            status("PLI layer created");
+            status("Team layer created");
             fireChanged();
         });
     }
@@ -839,7 +903,7 @@ public final class FeatureLinkController {
     private void sendPliUpdate() {
         String url = getPliLayerUrl();
         if (url == null) {
-            pliStatus("Set a PLI layer first");
+            pliProblem("Choose a team first");
             return;
         }
         MapBridge.MapPoint self;
@@ -850,7 +914,7 @@ public final class FeatureLinkController {
             self = null;
         }
         if (self == null) {
-            pliStatus("No self position yet (set one in TAKX or connect a GPS)");
+            pliProblem("No position yet. Set one in TAKX or connect a GPS.");
             return;
         }
         String token = auth.getToken();
@@ -866,7 +930,8 @@ public final class FeatureLinkController {
                         self.remarks, self.how, auth.getUsername(), self.team, self.role,
                         self.lat, self.lon, self.hae, self.ce, self.le, now, now, stale, "");
                 if (created < 0) {
-                    pliStatus("PLI send failed (check the layer allows edits" + (token == null ? " or sign in" : "") + ")");
+                    pliProblem("Your position was not sent. Check that the team's layer allows edits"
+                            + (token == null ? ", or sign in." : "."));
                     return;
                 }
                 synchronized (store) {
@@ -881,12 +946,12 @@ public final class FeatureLinkController {
                     store.pli().objectId = -1;
                 }
                 store.save();
-                pliStatus("PLI row missing on the server; will re-add on the next send");
+                pliProblem("Your position was no longer on the layer. The next send adds it again.");
                 return;
             }
-            pliStatus(String.format("PLI sent %tT (%.5f, %.5f)", now, self.lat, self.lon));
+            pliStatus(String.format("Position sent %tT (%.5f, %.5f)", now, self.lat, self.lon));
         } catch (Exception e) {
-            pliStatus("PLI send failed: " + message(e));
+            pliProblem("Your position was not sent: " + message(e));
         }
     }
 
@@ -898,12 +963,12 @@ public final class FeatureLinkController {
         submit(() -> {
             String url = getPliLayerUrl();
             if (url == null) {
-                status("Set a PLI layer on the PLI tab first");
+                problem("Choose a team on the My position tab first");
                 return;
             }
             MapBridge.MapPoint item = map.getSelectedItem();
             if (item == null) {
-                status("Select a point on the map first");
+                problem("Select a point on the map first");
                 return;
             }
             long now = System.currentTimeMillis();
@@ -912,9 +977,10 @@ public final class FeatureLinkController {
                         item.remarks, item.how, auth.getUsername(), item.team, item.role,
                         item.lat, item.lon, item.hae, item.ce, item.le,
                         now, now, now + 7L * 24 * 60 * 60 * 1000, "");
-                status(id >= 0 ? "Sent to feature layer: " + item.callsign : "Send failed for " + item.callsign);
+                if (id >= 0) status("Sent to the team: " + item.callsign);
+                else problem("Could not send " + item.callsign + ". Check that the team's layer allows edits.");
             } catch (Exception e) {
-                status("Send failed: " + message(e));
+                problem("Could not send that item: " + message(e));
             }
         });
     }
@@ -983,7 +1049,7 @@ public final class FeatureLinkController {
         return UrlUtil.ensureLayerIndex(url);
     }
 
-    static boolean looksLikeServiceUrl(String url) {
+    public static boolean looksLikeServiceUrl(String url) {
         return UrlUtil.isServiceUrl(url);
     }
 
@@ -998,12 +1064,19 @@ public final class FeatureLinkController {
                 r.run();
             } catch (Throwable t) {
                 Log.e(TAG, "FeatureLink task failed", t);
-                status("Error: " + message(t));
+                problem("Something went wrong: " + message(t));
             }
         });
     }
 
     private void pliStatus(String s) {
+        lastPliFailed = false;
+        lastPliStatus = s;
+        fireChanged();
+    }
+
+    private void pliProblem(String s) {
+        lastPliFailed = true;
         lastPliStatus = s;
         fireChanged();
     }
@@ -1011,6 +1084,11 @@ public final class FeatureLinkController {
     private void status(String s) {
         Log.i(TAG, s);
         for (Listener l : listeners) l.onStatus(s);
+    }
+
+    private void problem(String s) {
+        Log.w(TAG, s);
+        for (Listener l : listeners) l.onProblem(s);
     }
 
     private void fireChanged() {

@@ -2,6 +2,15 @@
 
 Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md)).
 
+## 2.12.17
+
+- New look: tabs Layers and My position (was PLI), one page for each layer, and one page for the
+  account and settings. The Home tab is gone; its counts are in the layer rows and on the account page.
+- Each layer shows the symbols its markers have on the map, and when it was last updated.
+- One button updates all layers.
+- When an update fails, the markers already on the map now stay. Before, FeatureLink took them all off.
+- A problem stays on screen until you close it or do something else.
+
 ## 2.12.14
 
 - The ArcGIS token is only sent to the signed-in portal (or arcgis.com hosts for an ArcGIS
