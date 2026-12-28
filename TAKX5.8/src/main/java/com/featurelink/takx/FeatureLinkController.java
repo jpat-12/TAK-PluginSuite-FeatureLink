@@ -998,7 +998,7 @@ public final class FeatureLinkController {
             String token = auth.holdsCredentialsFor(url) ? auth.getToken() : null;
             if (token != null) {
                 try {
-                    JSONObject json = rest.fetchJson(ensureLayerUrl(url), token);
+                    JSONObject json = rest.fetchJson(rest.layerUrl(url, token), token);
                     if (json != null && !json.has("error")) {
                         layer = new ArcGISLayer(json.optString("name", "Private Layer"), url, "private");
                     }
@@ -1043,10 +1043,6 @@ public final class FeatureLinkController {
     static String normalizeUrl(String url) {
         if (url == null) return "";
         return UrlUtil.ensureLayerIndex(url).toLowerCase();
-    }
-
-    private static String ensureLayerUrl(String url) {
-        return UrlUtil.ensureLayerIndex(url);
     }
 
     public static boolean looksLikeServiceUrl(String url) {

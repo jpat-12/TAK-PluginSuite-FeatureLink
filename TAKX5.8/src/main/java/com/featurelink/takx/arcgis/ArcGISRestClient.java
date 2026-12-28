@@ -121,16 +121,18 @@ public class ArcGISRestClient {
     // -------------------------------------------------------------------------
 
     /**
-     * Returns the total feature count of a layer (layer index 0).
+     * Returns the total feature count of a layer.
      */
     public long queryFeatureCount(String serviceUrl, String token) throws Exception {
         token = gate(serviceUrl, token);
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String params = "where=1%3D1&returnCountOnly=true&f=json"
                 + (token != null ? "&token=" + enc(token) : "");
         String response = httpGet(layerUrl + "/query?" + params, null);
-        if (response == null) return 0;
+        if (response == null) throw new IOException("the server did not answer");
         JSONObject json = new JSONObject(response);
+        JSONObject error = json.optJSONObject("error");
+        if (error != null) throw new IOException(error.optString("message", "the server refused"));
         return json.optLong("count", 0);
     }
 
@@ -159,7 +161,7 @@ public class ArcGISRestClient {
      * {@code drawingInfo.renderer}. Returns null when neither exists or neither can be read.
      */
     public JSONObject fetchRenderer(String layerUrl, String token, String portalUrl, String itemId) {
-        String canonical = UrlUtil.ensureLayerIndex(layerUrl);
+        String canonical = layerUrl(layerUrl, token);
         if (itemId != null && !itemId.isEmpty() && itemId.matches("[0-9a-fA-F]{32}")) {
             int layerId = -1;
             int slash = canonical.lastIndexOf('/');
@@ -199,7 +201,7 @@ public class ArcGISRestClient {
      */
     public ArcGISLayer fetchLayerInfo(String serviceUrl) {
         try {
-            String url = ensureLayerIndex(serviceUrl);
+            String url = layerUrl(serviceUrl, null);
             String response = httpGet(url + "?f=json", null);
             if (response == null) return null;
             JSONObject json = new JSONObject(response);
@@ -271,7 +273,7 @@ public class ArcGISRestClient {
             CotFieldMapping mapping) throws Exception {
         token = gate(serviceUrl, token);
         List<DownloadedFeature> results = new ArrayList<>();
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String params = "where=1%3D1&outFields=*&outSR=4326&f=json"
                 + (token != null ? "&token=" + enc(token) : "");
         String response = httpGet(layerUrl + "/query?" + params, null);
@@ -478,7 +480,7 @@ public class ArcGISRestClient {
             String rawCotXml) throws Exception {
         token = gate(serviceUrl, token);
 
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
 
         JSONObject feature = new JSONObject();
         feature.put("geometry", buildPliGeometry(lat, lon));
@@ -513,7 +515,7 @@ public class ArcGISRestClient {
         if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("no device ID");
         token = gate(serviceUrl, token);
         String where = "uid = '" + uid.replace("'", "''") + "'";
-        String response = httpPost(ensureLayerIndex(serviceUrl) + "/deleteFeatures", "where=" + enc(where) + "&f=json"
+        String response = httpPost(layerUrl(serviceUrl, token) + "/deleteFeatures", "where=" + enc(where) + "&f=json"
                 + (token != null ? "&token=" + enc(token) : ""), null);
         if (response == null) throw new java.io.IOException("no answer from ArcGIS");
         JSONObject json = new JSONObject(response);
@@ -548,7 +550,7 @@ public class ArcGISRestClient {
             String rawCotXml) throws Exception {
         token = gate(serviceUrl, token);
 
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String objectIdField = fetchObjectIdField(layerUrl);
 
         JSONObject attributes = buildPliAttributes(uid, cotType, callsign, iconPath, remarks,
@@ -946,9 +948,46 @@ public class ArcGISRestClient {
         return UrlUtil.stripTrailingSlashes(portalUrl.trim());
     }
 
-    /** Ensures URL points to layer index 0 of a FeatureServer. */
-    private static String ensureLayerIndex(String url) {
-        return UrlUtil.ensureLayerIndex(url);
+    /** First layer number of each service looked up since TAKX started, by service address. */
+    private final Map<String, Integer> firstLayerIds = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The address of the layer behind {@code serviceUrl}. A portal search returns the address of
+     * the whole service, and a service's layers don't have to start at 0: asking for a layer 0
+     * that isn't there fails with "Invalid URL".
+     */
+    public String layerUrl(String serviceUrl, String token) {
+        String fallback = UrlUtil.ensureLayerIndex(serviceUrl);
+        String root = UrlUtil.stripTrailingSlashes(serviceUrl == null ? "" : serviceUrl.trim());
+        if (fallback.equals(root)) return fallback;    // already names a layer
+        Integer id = firstLayerIds.get(root);
+        if (id == null) {
+            try {
+                JSONObject service = fetchJson(root, token);
+                // Not remembered after an error, so the next request looks again.
+                if (service == null || service.has("error")) return fallback;
+                id = firstLayerId(service);
+                firstLayerIds.put(root, id);
+            } catch (Exception e) {
+                Log.w(TAG, "Could not list the layers of " + redact(root), e);
+                return fallback;
+            }
+        }
+        return root + "/" + id;
+    }
+
+    /** Layer 0 when the service has one, otherwise its first layer that holds features. */
+    static int firstLayerId(JSONObject service) {
+        JSONArray layers = service.optJSONArray("layers");
+        int first = -1;
+        for (int i = 0; layers != null && i < layers.length(); i++) {
+            JSONObject layer = layers.optJSONObject(i);
+            if (layer == null || layer.has("subLayerIds") && !layer.isNull("subLayerIds")) continue;
+            int id = layer.optInt("id", -1);
+            if (id == 0) return 0;
+            if (first < 0) first = id;
+        }
+        return Math.max(0, first);
     }
 
 }

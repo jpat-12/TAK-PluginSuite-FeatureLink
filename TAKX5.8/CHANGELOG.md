@@ -10,6 +10,8 @@ Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md
 - One button updates all layers.
 - When an update fails, the markers already on the map now stay. Before, FeatureLink took them all off.
 - A problem stays on screen until you close it or do something else.
+- Layers of an ArcGIS service that doesn't start at layer 0 can be counted and downloaded.
+- When ArcGIS refuses to count a layer, the last known number stays instead of 0.
 
 ## 2.12.14
 
