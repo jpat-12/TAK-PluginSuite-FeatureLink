@@ -4,8 +4,8 @@
           Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
 
   <!--
-    FeatureLink for WinTAK 5.7. There is no plugin source in this folder: every .cs, .xaml and
-    .png comes from ..\WinTAK5.6, so the two builds cannot drift apart again (C-17). Only what
+    FeatureLink for WinTAK 5.7. There is no plugin source in this folder: every .cs, .xaml, .png
+    and font comes from ..\WinTAK5.6, so the two builds cannot drift apart again (C-17). Only what
     really differs lives here: this project, AssemblyInfo.cs, MANIFEST.xml and libs\.
   -->
   <PropertyGroup>
@@ -168,6 +168,7 @@
 
   <ItemGroup>
     <Resource Include="..\WinTAK5.6\Assets\*.png" Link="Assets\%(Filename)%(Extension)" />
+    <Resource Include="..\WinTAK5.6\Assets\Fonts\*.*" Link="Assets\Fonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!--

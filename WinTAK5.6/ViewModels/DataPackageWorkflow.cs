@@ -189,11 +189,11 @@ namespace FeatureLink.ViewModels
             {
                 switch (CurrentStep)
                 {
-                    case Step.Name: return "Step 1 of 4 — Name the package";
-                    case Step.Select: return "Step 2 of 4 — Select data";
-                    case Step.Review: return "Step 3 of 4 — Review data";
-                    case Step.Send: return "Step 4 of 4 — Send or save";
-                    default: return "Data package";
+                    case Step.Name: return "Step 1 of 4: name the package";
+                    case Step.Select: return "Step 2 of 4: pick features";
+                    case Step.Review: return "Step 3 of 4: review";
+                    case Step.Send: return "Step 4 of 4: send or save";
+                    default: return "Make a data package";
                 }
             }
         }

@@ -130,7 +130,7 @@ namespace FeatureLink.Services
                     // The single most important message in this file — see the class remarks.
                     return signedIn
                         ? "That layer is not shared publicly, and your ArcGIS sign-in does not open it. "
-                        + "Check that the layer is shared with you, or add it from My ArcGIS Layers."
+                        + "Check that the layer is shared with you, or download it from the Layers tab, which lists what your account holds."
                         : "That layer is not public. Sign in to ArcGIS first, then add it.";
 
                 case 403:

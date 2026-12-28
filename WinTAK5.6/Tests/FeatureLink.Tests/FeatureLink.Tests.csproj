@@ -84,6 +84,8 @@
     <Compile Include="..\..\Services\PackageLibrary.cs" Link="Production\Services\PackageLibrary.cs" />
     <Compile Include="..\..\Services\DisplayStyleResolver.cs" Link="Production\Services\DisplayStyleResolver.cs" />
     <Compile Include="..\..\Services\ErrorText.cs"          Link="Production\Services\ErrorText.cs" />
+    <Compile Include="..\..\Services\LayerSymbols.cs" Link="Production\Services\LayerSymbols.cs" />
+    <Compile Include="..\..\Services\PanelText.cs" Link="Production\Services\PanelText.cs" />
     <Compile Include="..\..\Services\Log.cs"                Link="Production\Services\Log.cs" />
     <Compile Include="..\..\Services\SafeJson.cs"           Link="Production\Services\SafeJson.cs" />
     <Compile Include="..\..\Services\ShareConfig.cs"        Link="Production\Services\ShareConfig.cs" />
