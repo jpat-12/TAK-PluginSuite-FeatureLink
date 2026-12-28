@@ -193,6 +193,28 @@ namespace FeatureLink.Tests
             Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), layer.RecurrenceTimeSpan());
         }
 
+        [Theory]
+        [InlineData(0, 1, false, true)]     // never refreshes, but its markers are gone after a restart
+        [InlineData(180, 1, false, true)]   // not due yet, same
+        [InlineData(0, 999, true, false)]
+        [InlineData(180, 1, true, false)]
+        [InlineData(180, 3, true, true)]
+        public void IsDue_DownloadsEveryLayerOnceAfterAStart_ThenOnItsInterval(
+            int interval, int minutesAgo, bool triedSinceStart, bool due)
+        {
+            var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+            var layer = new ArcGisLayer("n", "u", "public")
+                { RecurrenceUnit = "s", RecurrenceInterval = interval, LastSync = now.AddMinutes(-minutesAgo) };
+            Assert.Equal(due, layer.IsDue(now, triedSinceStart));
+        }
+
+        [Fact]
+        public void IsDue_LeavesLayersThatAreNotOnThisDeviceAlone()
+        {
+            var layer = new ArcGisLayer("n", "u", "public") { RecurrenceInterval = 180 };
+            Assert.False(layer.IsDue(DateTime.UtcNow, triedSinceStart: false));
+        }
+
         [Fact]
         public void UnknownRecurrenceUnit_FallsBackToTheDefault()
         {
