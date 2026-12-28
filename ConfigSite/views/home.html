@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FeatureLink configs</title>
+<title>FeatureLink layers</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/look.css">
 <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="28" height="28">FeatureLink</a>
+  <a class="brand" href="/"><img class="brand-mark" src="/static/icon.svg" alt="" width="40" height="40"><span>FeatureLink</span></a>
   <div class="who">
     <span id="who-name"></span>
     <span id="who-admin" class="tag" hidden>Admin</span>
@@ -20,17 +21,17 @@
 <main>
   <div class="intro">
     <div>
-      <h1>Layer configs</h1>
-      <p>A config sets how one ArcGIS layer looks in TAK: symbols, labels, popups and refresh rate.</p>
+      <h1>Layers</h1>
+      <p>Set how an ArcGIS layer looks in TAK, then send it to your device.</p>
     </div>
-    <a class="btn primary" id="new-config" href="/configurator" hidden>New config</a>
+    <a class="btn primary" id="new-config" href="/configurator" hidden>Add layer</a>
   </div>
 
   <p id="update" hidden><a class="btn wide" id="update-link" target="_blank" rel="noopener noreferrer"></a></p>
   <p id="status" class="status" role="status"></p>
 
   <section>
-    <h2>My configs</h2>
+    <h2>My layers</h2>
     <ul class="list" id="mine"></ul>
   </section>
   <section id="shared-section" hidden>
@@ -38,7 +39,7 @@
     <ul class="list" id="shared"></ul>
   </section>
   <section id="others-section" hidden>
-    <h2>Other people's configs</h2>
+    <h2>Other people's layers</h2>
     <p class="hint">Only admins see this list.</p>
     <ul class="list" id="others"></ul>
   </section>
@@ -63,7 +64,7 @@
   <form id="share-form">
     <h2 id="share-title"></h2>
     <fieldset>
-      <legend>Who can use this config?</legend>
+      <legend>Who can use this layer?</legend>
       <label class="choice"><input type="radio" name="who" value="private"><span>Only its owner<small>Admins can always see it.</small></span></label>
       <label class="choice"><input type="radio" name="who" value="everyone"><span>Everyone who can sign in</span></label>
       <label class="choice"><input type="radio" name="who" value="groups"><span>Certain Authentik groups</span></label>
@@ -72,7 +73,7 @@
       <ul class="chips" id="group-chips"></ul>
       <label for="group-input">Group name</label>
       <div class="inline">
-        <input id="group-input" list="group-options" autocomplete="off" maxlength="200">
+        <input class="field" id="group-input" list="group-options" autocomplete="off" maxlength="200">
         <button class="btn" type="button" id="group-add">Add group</button>
       </div>
       <datalist id="group-options"></datalist>
@@ -92,7 +93,7 @@
   <p class="error" id="delete-error" role="alert"></p>
   <div class="dialog-end">
     <button class="btn" type="button" data-close>Cancel</button>
-    <button class="btn danger" type="button" id="delete-confirm">Delete config</button>
+    <button class="btn danger" type="button" id="delete-confirm">Delete layer</button>
   </div>
 </dialog>
 

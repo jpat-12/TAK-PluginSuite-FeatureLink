@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.12.14';   // must equal versions/configsite
+  const VERSION = '2.12.17';   // must equal versions/configsite
 
   const $ = (id) => document.getElementById(id);
   const links = window.FeatureLinkLinks;
@@ -115,7 +115,7 @@
     const others = full.filter((c) => !mineIds.has(c.id) && !sharedIds.has(c.id));
 
     fill('mine', full.filter((c) => mineIds.has(c.id)).map((c) => row(c, { mine: true })),
-      me.canEditDisplay ? 'Nothing here yet. Choose New config to set up your first layer.' : 'Only admins can make configs on this server.');
+      me.canEditDisplay ? 'Nothing here yet. Choose Add layer to set up your first one.' : 'Only admins can set up layers on this server.');
     $('shared-section').hidden = !shared.length;
     fill('shared', shared.map((c) => row(c, { owner: c.owner })), '');
     $('others-section').hidden = !others.length;
@@ -164,10 +164,10 @@
     const qr = links.configQrPayload(config);
     $('qr').replaceChildren();
     if (!qr.fits) {
-      $('qr-note').textContent = 'This config is too big for a QR code. Use Download file and import it in the plugin.';
+      $('qr-note').textContent = 'This layer has too many settings for a QR code. Use Download file and import it in the plugin.';
       return;
     }
-    $('qr-note').textContent = 'Anyone who scans or photographs this code gets the config, including the layer address.';
+    $('qr-note').textContent = 'Anyone who scans or photographs this code gets this setup, including the layer address.';
     const canvas = el('canvas', {});
     $('qr').append(canvas);
     window.QRCode.toCanvas(canvas, qr.text, { width: 260, margin: 2, errorCorrectionLevel: 'L' }, (err) => {
