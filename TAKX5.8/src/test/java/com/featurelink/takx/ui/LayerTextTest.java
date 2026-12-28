@@ -33,6 +33,12 @@ class LayerTextTest {
     }
 
     @Test
+    void aProblemSaysItsAgeOnceItIsNotNew() {
+        assertEquals("Could not update A.", LayerText.problem("Could not update A.", 59_999));
+        assertEquals("3 min ago: Could not update A.", LayerText.problem("Could not update A.", 180_000));
+    }
+
+    @Test
     void doesNotClaimMarkersFromTheLastSessionAreOnTheMap() {
         ArcGISLayer l = layer("public", 48, true, -1);
         assertEquals("48 features, updated 1 min ago", full(l));

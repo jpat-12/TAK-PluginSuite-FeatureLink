@@ -290,6 +290,29 @@ class FeatureLinkControllerTest {
     }
 
     @Test
+    void updateAllNamesEveryLayerThatFailed() throws Exception {
+        controller.addLayerByUrl(server.layerUrl());
+        controller.addLayerByUrl(server.layerUrl().replaceAll("/0$", "/1"));
+        controller.awaitIdle();
+        List<ArcGISLayer> layers = controller.layersSnapshot();
+        assertEquals(2, layers.size());
+        layers.get(0).name = "Test Shelters";
+        layers.get(1).name = "Test Hydrants";
+        List<String> problems = new java.util.concurrent.CopyOnWriteArrayList<>();
+        controller.addListener(new FeatureLinkController.Listener() {
+            @Override public void onStateChanged() { }
+            @Override public void onStatus(String message) { }
+            @Override public void onProblem(String message) { problems.add(message); }
+        });
+
+        server.featuresJson = "{\"error\":{\"code\":498,\"message\":\"Invalid token.\"}}";
+        controller.updateAllLayers();
+        controller.awaitIdle();
+        assertEquals(List.of("2 layers had problems: Test Shelters, Test Hydrants. Update one of them to see why."),
+                problems);
+    }
+
+    @Test
     void updateAllDownloadsOnlyLayersOnThisDevice() throws Exception {
         controller.addLayerByUrl(server.layerUrl());
         controller.awaitIdle();

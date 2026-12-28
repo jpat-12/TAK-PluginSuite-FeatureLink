@@ -291,9 +291,7 @@ public final class FeatureLinkController {
     /** Downloads every layer on this device again, then refreshes the portal list if signed in. */
     public void updateAllLayers() {
         submit(() -> {
-            for (ArcGISLayer layer : layersSnapshot()) {
-                if (layer.downloadEnabled) downloadLayerNow(layer);
-            }
+            downloadLayersNow(layersSnapshot().stream().filter(l -> l.downloadEnabled).toList());
             if (auth.isAuthenticated()) refreshMyLayersNow();
         });
     }
@@ -380,14 +378,40 @@ public final class FeatureLinkController {
     }
 
     private void downloadLayerNow(ArcGISLayer layer) {
+        downloadLayersNow(List.of(layer));
+    }
+
+    /** Reports what went wrong once, at the end: the panel shows one problem at a time. */
+    private void downloadLayersNow(List<ArcGISLayer> layers) {
+        List<String> names = new ArrayList<>();
+        String problem = null;
+        for (ArcGISLayer layer : layers) {
+            String p = download(layer);
+            if (p == null) continue;
+            if (!names.isEmpty()) Log.w(TAG, p);
+            else problem = p;
+            names.add(layer.name);
+        }
+        if (names.size() == 1) {
+            problem(problem);
+        } else if (!names.isEmpty()) {
+            Log.w(TAG, problem);
+            int more = names.size() - 3;
+            problem(names.size() + " layers had problems: " + String.join(", ", names.subList(0, Math.min(3, names.size())))
+                    + (more > 0 ? " and " + more + " more" : "")
+                    + ". Update one of them to see why.");
+        }
+    }
+
+    /** Null when it worked, otherwise what went wrong. */
+    private String download(ArcGISLayer layer) {
         layer.lastTry = System.currentTimeMillis();
         String token = null;
         if ("private".equals(layer.type)) {
             askForTokenHostIfNeeded(layer.url, layer.name);
             token = auth.getToken();
             if (token == null) {
-                problem("Sign in to ArcGIS to get " + layer.name);
-                return;
+                return "Sign in to ArcGIS to get " + layer.name;
             }
         }
         DisplayConfig dc = displayConfigFor(layer);
@@ -450,12 +474,13 @@ public final class FeatureLinkController {
                     + (failed > 0 ? ", " + failed + " failed" : "")
                     + (partial > 0 ? ", " + partial + " incomplete" : "")
                     + (firstProblem != null ? "; first error: " + firstProblem : "") + ")";
-            if (failed > 0) problem(result);
-            else status(result);
             fireChanged();
+            if (failed > 0) return result;
+            status(result);
+            return null;
         } catch (Exception e) {
-            problem("Could not update " + layer.name + ". Check the connection and try again. ("
-                    + message(e) + ")");
+            return "Could not update " + layer.name + ". Check the connection and try again. ("
+                    + message(e) + ")";
         }
     }
 
@@ -588,12 +613,11 @@ public final class FeatureLinkController {
 
     private void checkLayerRecurrence() {
         long now = System.currentTimeMillis();
-        for (ArcGISLayer layer : layersSnapshot()) {
+        downloadLayersNow(layersSnapshot().stream().filter(layer -> {
             long period = layer.recurrenceMillis();
-            if (layer.downloadEnabled && period > 0 && now - Math.max(layer.lastSync, layer.lastTry) >= period) {
-                downloadLayerNow(layer);
-            }
-        }
+            return layer.downloadEnabled && period > 0
+                    && now - Math.max(layer.lastSync, layer.lastTry) >= period;
+        }).toList());
     }
 
     public void goTo(double lat, double lon) {

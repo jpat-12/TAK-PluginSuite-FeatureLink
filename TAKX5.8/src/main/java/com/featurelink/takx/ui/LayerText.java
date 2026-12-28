@@ -62,6 +62,11 @@ final class LayerText {
         return plural(hours / 24, "day") + " ago";
     }
 
+    /** A problem, with its age once it is no longer new. */
+    static String problem(String text, long ageMs) {
+        return ageMs < 60_000 ? text : capital(ago(ageMs)) + ": " + text;
+    }
+
     static String interval(long seconds) {
         if (seconds <= 0) return "Off";
         if (seconds < 60) return plural(seconds, "second");

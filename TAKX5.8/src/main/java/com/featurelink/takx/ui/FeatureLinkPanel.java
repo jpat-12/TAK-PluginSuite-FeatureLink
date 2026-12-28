@@ -22,8 +22,6 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.net.URI;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -43,7 +41,6 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
 
     /** Keeps "1 min ago" true while nothing else changes. */
     private static final int CLOCK_MS = 20_000;
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private final FeatureLinkController controller;
     private final TabBar tabs = new TabBar(this::openLayers, this::openPosition, this::openAccount);
@@ -60,7 +57,12 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
     private final Strip message = new Strip(ActionButton.icon(LineIcon.CLOSE, 20, "Close this message",
             this::clearProblem));
     private boolean problemShown;
-    private final Timer clock = new Timer(CLOCK_MS, e -> current.refresh());
+    private String problem = "";
+    private long problemAt;
+    private final Timer clock = new Timer(CLOCK_MS, e -> {
+        current.refresh();
+        if (problemShown) showProblem(System.currentTimeMillis());
+    });
 
     /** What was pasted in Add layer, until it is known to have worked. */
     private String adding = "";
@@ -278,10 +280,19 @@ public final class FeatureLinkPanel extends JPanel implements FeatureLinkControl
     public void onProblem(String text) {
         SwingUtilities.invokeLater(() -> {
             problemShown = true;
+            problem = text;
+            problemAt = System.currentTimeMillis();
             if (!adding.isEmpty()) failedToAdd = adding;
-            // The time, because a problem stays until it is closed or the person does something else.
-            showMessage(LocalTime.now().format(CLOCK) + "  " + text, true);
+            showProblem(problemAt);
         });
+    }
+
+    /**
+     * Says how old the problem is, because it stays until it is closed or the person does something
+     * else. Not a clock time: TAKX runs Java in UTC, so that would not match the computer's clock.
+     */
+    void showProblem(long now) {
+        showMessage(LayerText.problem(problem, now - problemAt), true);
     }
 
     /** A problem stays on screen: an automatic refresh of another layer must not hide it. */
