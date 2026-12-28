@@ -24,7 +24,8 @@ intentionally left out of this pass, and "The panel" for how it looks and where 
   (`AddPliFeatureAsync`/`UpdatePliFeatureAsync`), and `CreatePliFeatureServiceAsync` ports the
   ATAK plugin's "Create New Layer" CSV-upload-then-publish flow.
 - **Layer auto-refresh** — each layer's `RecurrenceInterval`/`RecurrenceUnit` is honored by a
-  15-second polling timer, mirroring `checkLayerRecurrence()`.
+  15-second polling timer, mirroring `checkLayerRecurrence()`. After WinTAK starts, every downloaded
+  layer is updated once, whatever its interval, because WinTAK does not keep the markers.
 - **Persistence** (`Services/SettingsStore.cs`) — layer list, PLI config, and excluded-private-URL
   list as XML at `%AppData%\WinTAK\FeatureLink\settings.xml`; ArcGIS refresh-token state as a
   separate DPAPI-encrypted blob at `%AppData%\WinTAK\FeatureLink\tokens.bin` (never plaintext).
