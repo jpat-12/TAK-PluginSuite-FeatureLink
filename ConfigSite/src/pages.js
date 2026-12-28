@@ -12,6 +12,7 @@ function message(res, status, title, text, action = "Try again") {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · FeatureLink</title>
+<link rel="stylesheet" href="/static/look.css">
 <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
