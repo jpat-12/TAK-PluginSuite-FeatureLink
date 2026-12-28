@@ -760,8 +760,8 @@ namespace FeatureLink.ViewModels
                         .GroupBy(l => l.Url, StringComparer.Ordinal)
                         .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-                    var onDevice = new HashSet<string>(
-                        SharedPrivateLayers.Select(l => l.Url).Concat(PublicLayers.Select(l => l.Url)),
+                    var listed = new HashSet<string>(
+                        SharedPrivateLayers.Concat(PublicLayers).Select(l => AutoIconset.LayerKey(l.Url)),
                         StringComparer.Ordinal);
 
                     string openUrl = PrivateLayers.Contains(SelectedLayer) ? SelectedLayer.Url : null;
@@ -769,7 +769,8 @@ namespace FeatureLink.ViewModels
                     PrivateLayers.Clear();
                     foreach (var layer in search.Layers)
                     {
-                        if (_excludedPrivateLayerUrls.Contains(layer.Url) || onDevice.Contains(layer.Url)) continue;
+                        // Several items in an account can have one address; it is listed once.
+                        if (_excludedPrivateLayerUrls.Contains(layer.Url) || !listed.Add(AutoIconset.LayerKey(layer.Url))) continue;
                         layer.Type = "private";
                         ArcGisLayer old;
                         if (preserved.TryGetValue(layer.Url, out old))
@@ -884,8 +885,26 @@ namespace FeatureLink.ViewModels
             /// <summary>Signed in, but the session no longer yields a token.</summary>
             SessionExpired,
 
+            /// <summary>It is in the list; already reported.</summary>
+            AlreadyAdded,
+
             /// <summary>Anything else; already logged and reported.</summary>
             Failed,
+        }
+
+        /// <summary>The layer on this device that a link leads to, however the link is written, or null.
+        /// Two entries for one layer share its markers, so removing one would clear the other. UI thread.</summary>
+        private ArcGisLayer FindOnDevice(string url)
+        {
+            string key = AutoIconset.LayerKey(url);
+            return SharedPrivateLayers.Concat(PublicLayers).FirstOrDefault(l => AutoIconset.LayerKey(l.Url) == key);
+        }
+
+        /// <summary>Whether the list of the operator's account shows this address. UI thread.</summary>
+        private bool IsInAccountList(string url)
+        {
+            string key = AutoIconset.LayerKey(url);
+            return PrivateLayers.Any(l => AutoIconset.LayerKey(l.Url) == key);
         }
 
         /// <summary>
@@ -897,6 +916,13 @@ namespace FeatureLink.ViewModels
         /// </summary>
         private async Task<AddLayerOutcome> AddOneLayerAsync(string url, CancellationToken ct)
         {
+            var existing = await RunOnUiAsync(() => FindOnDevice(url)).ConfigureAwait(false);
+            if (existing != null)
+            {
+                SetStatus($"\"{existing.Name}\" is already in your list.");
+                return AddLayerOutcome.AlreadyAdded;
+            }
+
             // Try anonymously FIRST, because that is what actually determines whether the layer is
             // public — not what the operator believes about it.
             //
@@ -943,6 +969,8 @@ namespace FeatureLink.ViewModels
             // permanently marker-less layer in the operator's list.
             RunOnUi(() =>
             {
+                // Pressing Add twice starts two of these.
+                if (FindOnDevice(layer.Url) != null) return;
                 // A layer that needed a token belongs with the other on-device non-public layers,
                 // not in the Public list where it would be fetched anonymously.
                 if (neededAuth) SharedPrivateLayers.Add(layer);
@@ -1003,18 +1031,19 @@ namespace FeatureLink.ViewModels
         private async Task AddSubLayersAsync(
             List<ArcGisFeatureService.SubLayerRef> layers, CancellationToken ct)
         {
-            int added = 0;
+            int added = 0, already = 0;
             var failed = new List<string>();
 
             foreach (var sub in layers)
             {
                 ct.ThrowIfCancellationRequested();
-                SetStatus($"Adding \"{sub.Display}\" ({added + failed.Count + 1} of {layers.Count})…");
+                SetStatus($"Adding \"{sub.Display}\" ({added + already + failed.Count + 1} of {layers.Count})…");
 
                 try
                 {
-                    if (await AddOneLayerAsync(sub.Url, ct).ConfigureAwait(false)
-                            == AddLayerOutcome.Added) added++;
+                    var outcome = await AddOneLayerAsync(sub.Url, ct).ConfigureAwait(false);
+                    if (outcome == AddLayerOutcome.Added) added++;
+                    else if (outcome == AddLayerOutcome.AlreadyAdded) already++;
                     else failed.Add(sub.Display);
                 }
                 catch (OperationCanceledException) { throw; }
@@ -1028,13 +1057,10 @@ namespace FeatureLink.ViewModels
             RunOnUi(() =>
             {
                 NewPublicLayerUrl = string.Empty;
-                if (added > 0) NavigatePage(0);
+                if (added > 0) { NavigatePage(0); SaveSettings(); }
             });
 
-            SetStatus(failed.Count == 0
-                ? $"Added {added} layer(s) from the service."
-                : $"Added {added} of {layers.Count} layers; {failed.Count} could not be added "
-                  + $"({string.Join(", ", failed.Take(3))}{(failed.Count > 3 ? ", …" : "")}).");
+            SetStatus(PanelText.AddedLayers(added, already, failed));
         }
 
         private async Task OnAddPublicLayerAsync()
@@ -1082,6 +1108,7 @@ namespace FeatureLink.ViewModels
                     case AddLayerOutcome.SessionExpired:
                         SetStatus("That layer requires sign-in, and the ArcGIS session has expired — sign in again.");
                         return;
+                    case AddLayerOutcome.AlreadyAdded:
                     case AddLayerOutcome.Failed:
                         return;             // AddOneLayerAsync already reported it
                 }
@@ -1214,18 +1241,21 @@ namespace FeatureLink.ViewModels
                     return;
                 }
 
+                if (share.IsTeamInvite)
+                {
+                    await RunOnUiAsync(() => { AskToJoinTeam(share.Url); return true; }).ConfigureAwait(false);
+                    return;
+                }
+
                 string url = share.Url;
                 bool isPrivate = share.IsPrivate;
                 string name = share.Name;
                 bool hasDisplayConfig = share.HasDisplayConfig;
 
-                bool duplicate = await RunOnUiAsync(() =>
-                    SharedPrivateLayers.Any(l => string.Equals(l.Url, url, StringComparison.Ordinal))
-                    || PublicLayers.Any(l => string.Equals(l.Url, url, StringComparison.Ordinal)))
-                    .ConfigureAwait(false);
-                if (duplicate)
+                var existing = await RunOnUiAsync(() => FindOnDevice(url)).ConfigureAwait(false);
+                if (existing != null)
                 {
-                    SetStatus($"Layer already in your list: {name ?? url}");
+                    SetStatus($"\"{existing.Name}\" is already in your list.");
                     return;
                 }
 
@@ -1263,6 +1293,7 @@ namespace FeatureLink.ViewModels
 
                 RunOnUi(() =>
                 {
+                    if (FindOnDevice(layer.Url) != null) return;
                     if (isPrivate) SharedPrivateLayers.Add(layer); else PublicLayers.Add(layer);
                     StatusText = $"Received shared layer: {layer.Name}";
                     NavigatePage(0);
@@ -1275,7 +1306,7 @@ namespace FeatureLink.ViewModels
             catch (Exception ex)
             {
                 Log.Error("Failed to import a shared layer from " + path, ex);
-                SetStatus($"Failed to import shared layer: {Describe(ex)}");
+                SetStatus($"The shared layer was not added. {Describe(ex)}");
             }
             finally { cts?.Dispose(); }
         }
@@ -1953,7 +1984,7 @@ namespace FeatureLink.ViewModels
                 // layer OUT of the browse list on the next sign-in, which is the opposite of what
                 // is wanted here.
                 _excludedPrivateLayerUrls.Remove(layer.Url);
-                PrivateLayers.Add(layer);
+                if (!IsInAccountList(layer.Url)) PrivateLayers.Add(layer);
 
                 SetStatus($"\"{layer.Name}\" is off this device. You can download it again from the list.");
             }
@@ -2058,10 +2089,19 @@ namespace FeatureLink.ViewModels
 
             // Must marshal: after the ConfigureAwait(false) above this is a pool thread whenever the
             // row was a service root, and the move mutates ObservableCollections bound to the view.
-            RunOnUi(() =>
+            layer = await RunOnUiAsync(() =>
             {
-                if (PrivateLayers.Contains(layer)) MoveMyArcGisLayerOnDownload(layer);
-            });
+                if (!PrivateLayers.Contains(layer)) return layer;
+                // Added by link while the account listed it too: refresh that one, don't add a second.
+                var held = FindOnDevice(layer.Url);
+                if (held == null) MoveMyArcGisLayerOnDownload(layer);
+                else
+                {
+                    PrivateLayers.Remove(layer);
+                    SaveSettings();
+                }
+                return held ?? layer;
+            }).ConfigureAwait(false);
             await DownloadLayerAsync(layer).ConfigureAwait(false);
         }
 
@@ -2130,6 +2170,7 @@ namespace FeatureLink.ViewModels
 
             foreach (var extra in picked.Skip(1))
             {
+                if (await RunOnUiAsync(() => FindOnDevice(extra.Url) != null).ConfigureAwait(false)) continue;
                 var sibling = new ArcGisLayer(
                     string.IsNullOrWhiteSpace(extra.Name) ? layer.Name + " " + extra.Id : extra.Name,
                     extra.Url,
@@ -2254,7 +2295,7 @@ namespace FeatureLink.ViewModels
                 // reaches the map until WinTAK restarts. Observed directly — a re-styled layer
                 // kept its previous icons for the whole session. Disposing them first forces the
                 // host to build each marker fresh against the newly installed iconset.
-                if (IconsetWasReplaced)
+                if (meta != null && meta.IconsReplaced)
                 {
                     Log.Info($"Icons changed for \"{layer.Name}\"; recreating its markers so the new "
                              + "symbols are drawn.");
@@ -2289,11 +2330,11 @@ namespace FeatureLink.ViewModels
                             // WinTAK's plugin SDK exposes no verified polyline/polygon map-item
                             // API, so a line/area feature is still plotted as a marker at its
                             // first vertex (the same simplification ATAK's downloader makes) and
-                            // the resolved stroke colour is applied to that marker. This is a
+                            // its fill or line colour is applied to that marker. This is a
                             // deliberate, documented partial: what it is NOT is the previous
                             // behaviour, where the styling was discarded with no warning and no
                             // log line anywhere (Appendix F §5).
-                            if (!color.HasValue) color = shape.StrokeColor;
+                            if (!color.HasValue) color = shape.MarkerColor;
                         }
                     }
 
@@ -2482,7 +2523,8 @@ namespace FeatureLink.ViewModels
                 {
                     var own = LayerSymbols.FromRenderer(meta.Renderer,
                         AutoIconset.ExtractPictureSymbols(meta.Renderer));
-                    RunOnUi(() => layer.OwnSymbols = own);
+                    bool calculated = AutoSymbology.RangesNeedCalculation(meta.Renderer);
+                    RunOnUi(() => { layer.OwnSymbols = own; layer.ColorsNeedCalculation = calculated; });
                 }
 
                 if (configured || meta.Renderer == null)
@@ -2505,7 +2547,7 @@ namespace FeatureLink.ViewModels
                 // while the source map showed twelve distinct symbols. Both are resolved, then
                 // merged per value.
                 IconsetResult icons = TryResolveIconset(layer, meta);
-                IconsetWasReplaced = icons != null && icons.ReplacedExisting;
+                meta.IconsReplaced = icons != null && icons.ReplacedExisting;
 
                 // Remember which iconsets exist on disk for this layer, so a data package built in
                 // a later session can still bundle them (AutoSymJson is deliberately not persisted).
@@ -2585,10 +2627,6 @@ namespace FeatureLink.ViewModels
             /// they have to be recreated rather than updated in place.</summary>
             public bool ReplacedExisting;
         }
-
-        /// <summary>Set by the most recent symbology resolve: the layer's icons changed, so its
-        /// existing markers are showing stale renderings and must be recreated.</summary>
-        private bool IconsetWasReplaced { get; set; }
 
         private IconsetResult TryResolveIconset(ArcGisLayer layer, LayerInfo meta)
         {
@@ -3160,6 +3198,26 @@ namespace FeatureLink.ViewModels
             PliStatusText = "You joined the team. Switch on to send your position.";
         }
 
+        /// <summary>A team invite arrived in a file. It always asks, because it decides who sees this
+        /// person's position.</summary>
+        private void AskToJoinTeam(string url)
+        {
+            string team = PanelText.TeamName(url);
+            if (string.Equals(PliLayerUrl, url, StringComparison.Ordinal))
+            {
+                SetStatus("You are already in " + team + ".");
+                NavigatePage(2);
+                return;
+            }
+            if (!DialogService.Confirm(PanelText.TeamInviteQuestion(url, PliLayerUrl, PliAutoSendEnabled,
+                        TokenHostPolicy.IsTrustedHost(TokenHostPolicy.TokenHostOf(url), _authService.PortalUrl)),
+                    "Join " + team + "?", "Join")) return;
+            SetPliLayerUrl(url);
+            NavigatePage(2);
+            SetStatus("You joined " + team + "."
+                + (PliAutoSendEnabled ? string.Empty : " Switch on to send your position."));
+        }
+
         private void SetPliLayerUrl(string url)
         {
             bool changed = !string.Equals(_pliLayerUrl, url, StringComparison.Ordinal);
@@ -3564,11 +3622,14 @@ namespace FeatureLink.ViewModels
         {
             var settings = SettingsStore.Load();
             PrivateLayers.Clear();
-            foreach (var l in settings.PrivateLayers) PrivateLayers.Add(l);
             PublicLayers.Clear();
-            foreach (var l in settings.PublicLayers) PublicLayers.Add(l);
             SharedPrivateLayers.Clear();
-            foreach (var l in settings.SharedPrivateLayers) SharedPrivateLayers.Add(l);
+            // Earlier versions let one layer be added twice; the first one is kept.
+            foreach (var l in settings.PublicLayers) if (FindOnDevice(l.Url) == null) PublicLayers.Add(l);
+            foreach (var l in settings.SharedPrivateLayers) if (FindOnDevice(l.Url) == null) SharedPrivateLayers.Add(l);
+            // They also listed an address once for each ArcGIS item that uses it.
+            foreach (var l in settings.PrivateLayers)
+                if (FindOnDevice(l.Url) == null && !IsInAccountList(l.Url)) PrivateLayers.Add(l);
 
             _excludedPrivateLayerUrls.Clear();
             foreach (var u in settings.ExcludedPrivateLayerUrls) _excludedPrivateLayerUrls.Add(u);

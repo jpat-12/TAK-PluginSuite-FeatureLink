@@ -30,6 +30,10 @@ namespace FeatureLink.Services
         /// away, which is the whole of C-07 on this platform.</summary>
         public JObject Renderer { get; set; }
         public JObject Raw { get; set; }
+
+        /// <summary>The layer's icons were replaced while its symbols were read, so the markers on the
+        /// map show the old ones and have to be made again.</summary>
+        public bool IconsReplaced { get; set; }
     }
 
     /// <summary>Result of a paged feature download (C-06). <see cref="Truncated"/> is true when the

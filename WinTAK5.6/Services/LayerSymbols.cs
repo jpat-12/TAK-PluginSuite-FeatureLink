@@ -69,8 +69,12 @@ namespace FeatureLink.Services
                 AddSymbol(found, entry.Symbol, picture);
             }
 
+            foreach (var range in AutoSymbology.EnumerateRanges(renderer))
+                AddSymbol(found, range.Symbol, pngs.FirstOrDefault(p => p.Range != null
+                    && ReferenceEquals(p.Range.Symbol, range.Symbol)));
+
             AddSymbol(found, renderer["defaultSymbol"] as JObject ?? renderer["symbol"] as JObject,
-                pngs.FirstOrDefault(p => p.IsDefault || p.Value == null));
+                pngs.FirstOrDefault(p => p.IsDefault || (p.Value == null && !p.IsForRange)));
             return Shown(found);
         }
 
@@ -90,10 +94,10 @@ namespace FeatureLink.Services
                 return;
             }
 
-            // WinTAK draws a line or an area as one marker in its line color, so that is what is shown.
-            var fill = AutoSymbology.FillFrom(symbol);
-            var stroke = fill != null ? fill.Outline : AutoSymbology.StrokeFrom(symbol);
-            if (stroke != null) AddShape(found, null, DisplayStyleResolver.ToHex6(stroke.Color));
+            // A line or an area is one marker on the map, so its color is what is shown.
+            var style = DisplayStyleResolver.CombineShapeStyle(
+                AutoSymbology.StrokeFrom(symbol), AutoSymbology.FillFrom(symbol));
+            if (style != null) AddShape(found, null, DisplayStyleResolver.ToHex6(style.MarkerColor));
         }
 
         private static void AddShape(List<LayerSymbol> found, string shape, string color)

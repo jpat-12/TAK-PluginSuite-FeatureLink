@@ -958,15 +958,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             }
             postToUi(() -> {
                 Set<String> excluded = getExcludedPrivateUrls();
-                Set<String> onDevice = new HashSet<>();
-                for (ArcGISLayer l : sharedPrivateLayers) onDevice.add(l.url);
-                for (ArcGISLayer l : publicLayers)        onDevice.add(l.url);
+                List<ArcGISLayer> onDevice = deviceLayers();
 
                 privateLayers.clear();
-                for (ArcGISLayer l : owned) {
+                for (ArcGISLayer l : ArcGISLayer.notListedYet(owned, onDevice)) {
                     // Already downloaded onto this device (see moveMyArcGisLayerOnDownload) —
                     // it is now an on-device layer, not one to browse.
-                    if (excluded.contains(l.url) || onDevice.contains(l.url)) continue;
+                    if (excluded.contains(l.url)) continue;
                     l.type = "private";
                     privateLayers.add(l);
                 }
@@ -978,12 +976,12 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 // a username differently between the group-search "owner" field and the OAuth
                 // username, so an owned item shared into the user's own group could otherwise
                 // slip past that check and land here too.
-                Set<String> ownedUrls = new HashSet<>();
-                for (ArcGISLayer l : owned) ownedUrls.add(l.url);
+                List<ArcGISLayer> held = new ArrayList<>(onDevice);
+                held.addAll(owned);
 
                 sharedWithMeLayers.clear();
-                for (ArcGISLayer l : shared) {
-                    if (excluded.contains(l.url) || onDevice.contains(l.url) || ownedUrls.contains(l.url)) continue;
+                for (ArcGISLayer l : ArcGISLayer.notListedYet(shared, held)) {
+                    if (excluded.contains(l.url)) continue;
                     l.type = "private";
                     sharedWithMeLayers.add(l);
                 }
@@ -1497,6 +1495,9 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         boolean wasPublic = publicLayers.remove(layer);
         if (wasPublic) savePublicLayers();
         else { sharedPrivateLayers.remove(layer); saveSharedPrivateLayers(); }
+        // Removing it once from the account's list must not keep it hidden now that it goes back.
+        removeExcludedPrivateUrl(layer.url);
+        if (privateLayers.contains(layer) || sharedWithMeLayers.contains(layer)) return;
         // Reset before re-listing so the row reads as "available to download"
         // again: no sync time, no feature count, and no share/remove buttons.
         layer.resetToBrowseState();
@@ -1517,7 +1518,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
      * silently bring it back — a shared-private layer only ever gets (re)added by another share,
      * so it doesn't need that same tracking. */
     private void onLayerDelete(ArcGISLayer layer) {
-        boolean isMyArcGis = privateLayers.contains(layer) || sharedWithMeLayers.contains(layer);
+        // The copy on this device comes first: the account can list the same address as well, and
+        // taking that row out instead left the layer here, to come back at the next refresh.
+        boolean isMyArcGis = !isOnDevice(layer)
+                && (privateLayers.contains(layer) || sharedWithMeLayers.contains(layer));
         // A downloaded layer that came from the operator's ArcGIS account is not deleted, it is
         // "un-downloaded": the on-device copy and its markers go, and the row returns to the browse
         // list ready to download again. Only a layer with nowhere to return to is excluded.
@@ -1531,7 +1535,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 .mainButton("Remove", () -> {
                     if (returnsToBrowse) {
                         returnToAccountList(layer);
-                    } else if (sharedWithMeLayers.remove(layer)) {
+                    } else if (isMyArcGis && sharedWithMeLayers.remove(layer)) {
                         saveSharedWithMeLayers();
                         addExcludedPrivateUrl(layer.url);
                     } else if (isMyArcGis) {
@@ -1565,6 +1569,12 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         Set<String> excluded = getExcludedPrivateUrls();
         excluded.add(url);
         prefs.edit().putString(PREF_EXCLUDED_PRIVATE_URLS, new JSONArray(excluded).toString()).apply();
+    }
+
+    private void removeExcludedPrivateUrl(String url) {
+        Set<String> excluded = getExcludedPrivateUrls();
+        if (excluded.remove(url))
+            prefs.edit().putString(PREF_EXCLUDED_PRIVATE_URLS, new JSONArray(excluded).toString()).apply();
     }
 
     // =========================================================================
@@ -1865,6 +1875,18 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         String canon = ArcGISLayer.canonicalUrl(url);
         for (List<ArcGISLayer> list : java.util.Arrays.asList(
                 publicLayers, sharedPrivateLayers, privateLayers, sharedWithMeLayers)) {
+            for (ArcGISLayer l : list) {
+                if (l.canonicalUrl().equals(canon)) return l;
+            }
+        }
+        return null;
+    }
+
+    /** As {@link #findLayerByUrl}, but only among the layers on this device, not those the account
+     * lists for browsing. */
+    private ArcGISLayer findOnDevice(String url) {
+        String canon = ArcGISLayer.canonicalUrl(url);
+        for (List<ArcGISLayer> list : java.util.Arrays.asList(publicLayers, sharedPrivateLayers)) {
             for (ArcGISLayer l : list) {
                 if (l.canonicalUrl().equals(canon)) return l;
             }
@@ -2777,16 +2799,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     // actually download, so it lands in "Private Layers" rather than "Public
                     // Layers". Sharing it doesn't grant that access, just the layer reference.
                     layer.type = config.isPrivate ? "private" : "public";
-                    // Avoid duplicate entries by URL
-                    boolean alreadyAdded = false;
-                    for (ArcGISLayer l : publicLayers) {
-                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
-                    }
-                    for (ArcGISLayer l : privateLayers) {
-                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
-                    }
-                    for (ArcGISLayer l : sharedPrivateLayers) {
-                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
+                    // A layer already on the device keeps its one entry and gets the new symbols.
+                    ArcGISLayer onDevice = findOnDevice(config.url);
+                    boolean alreadyAdded = onDevice != null;
+                    if (alreadyAdded && !onDevice.url.equals(config.url)) {
+                        layerDisplayConfigs.remove(config.url);
+                        layerDisplayConfigs.put(onDevice.url, config);
+                        saveDisplayConfigs();
                     }
                     Log.d(TAG, "applyScannedDisplayConfig: alreadyAdded=" + alreadyAdded
                             + " publicLayers.size=" + publicLayers.size() + " lookup(displayConfig present)=" + (layerDisplayConfigs.get(layer.url) != null));
@@ -2805,9 +2824,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         }
                     }
                     navigatePage(PAGE_LAYERS);
-                    downloadLayer(layer);
-                    Toast.makeText(pluginContext,
-                            "Layer added: " + layer.name, Toast.LENGTH_SHORT).show();
+                    downloadLayer(alreadyAdded ? onDevice : layer);
+                    Toast.makeText(pluginContext, alreadyAdded
+                            ? onDevice.name + " was already added. It has the new symbols now."
+                            : "Layer added: " + layer.name, Toast.LENGTH_SHORT).show();
                 });
             });
         } else {
@@ -2908,7 +2928,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             ArcGISLayer layer = restClient.fetchLayerInfo(url, metaToken);
             postToUi(() -> {
                 addPublicLayerBtn.setEnabled(true);
-                if (layer != null) {
+                if (layer != null && findOnDevice(layer.url) != null) {
+                    navigatePage(PAGE_LAYERS);
+                    Toast.makeText(pluginContext, "That layer is already added",
+                            Toast.LENGTH_SHORT).show();
+                } else if (layer != null) {
                     if (!name.isEmpty()) layer.name = name;
                     layer.type = isPrivate ? "private" : "public";
                     if (isPrivate) {
@@ -3251,6 +3275,15 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 for (int i = 0; i < arr.length(); i++)
                     sharedWithMeLayers.add(ArcGISLayer.fromJson(arr.getJSONObject(i)));
             }
+            // Earlier versions listed an address once for each ArcGIS item that uses it.
+            List<ArcGISLayer> mine = ArcGISLayer.notListedYet(privateLayers, deviceLayers());
+            privateLayers.clear();
+            privateLayers.addAll(mine);
+            List<ArcGISLayer> held = deviceLayers();
+            held.addAll(mine);
+            List<ArcGISLayer> withMe = ArcGISLayer.notListedYet(sharedWithMeLayers, held);
+            sharedWithMeLayers.clear();
+            sharedWithMeLayers.addAll(withMe);
             pliLayerUrl = prefs.getString(PREF_PLI_LAYER_URL, null);
             if (prefs.getBoolean(PREF_PLI_AUTO_SEND, false)) startPliScheduler();
         } catch (Exception e) {

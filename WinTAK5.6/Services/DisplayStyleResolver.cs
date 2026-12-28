@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 
@@ -19,6 +20,11 @@ namespace FeatureLink.Services
         public Color FillColor { get; }
         /// <summary>"solid" | "none"</summary>
         public string FillStyle { get; }
+
+        /// <summary>The color of the one marker WinTAK draws for a line or an area: an area's fill,
+        /// because that is what tells its classes apart, otherwise the line. Never see-through.</summary>
+        public Color MarkerColor =>
+            Color.FromArgb(255, FillStyle == "solid" && FillColor.A > 0 ? FillColor : StrokeColor);
 
         public ShapeStyle(Color strokeColor, float strokeWidthPx, string strokeDash,
             Color fillColor, string fillStyle)
@@ -70,6 +76,13 @@ namespace FeatureLink.Services
 
             if (type == "ic")
                 return ResolvedOrLegacy(Str(sym, "up", null), Str(sym, "is", null), Str(sym, "ic", null));
+
+            if (type == "cb")
+            {
+                var brk = FindBreak(sym["cb"] as JArray, GetAttr(attrs, Str(sym, "f", string.Empty)));
+                // A range drawn in a color has no icon, and must not take the one for "no range".
+                return Str(brk ?? sym, "up", null);
+            }
 
             if (type == "adv")
             {
@@ -185,32 +198,8 @@ namespace FeatureLink.Services
 
                 case "cb":
                 {
-                    string raw = GetAttr(attrs, Str(sym, "f", string.Empty));
-                    double dval;
-                    if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out dval)
-                        && sym["cb"] is JArray cb)
-                    {
-                        foreach (var b in cb)
-                        {
-                            if (!(b is JObject brk)) continue;
-                            // Per-entry guard: one malformed break must not abort the whole layer
-                            // download (it previously threw FormatException out of ResolveColor).
-                            // A key that is PRESENT but unparseable must skip the entry, not fall
-                            // back to ±infinity — that would silently turn a typo into a
-                            // catch-all break that swallows every feature.
-                            double min, max;
-                            if (!TryBound(brk, "mn", double.NegativeInfinity, out min)
-                                || !TryBound(brk, "mx", double.PositiveInfinity, out max))
-                            {
-                                Log.Warn("Skipping a colour break with an unparseable bound.");
-                                continue;
-                            }
-                            if (min > max) continue;
-                            if (dval >= min && dval < max)
-                                return BlendOpacity(ParseHexColor(Str(brk, "c", null), baseColor), opacity);
-                        }
-                    }
-                    return BlendOpacity(baseColor, opacity);
+                    var brk = FindBreak(sym["cb"] as JArray, GetAttr(attrs, Str(sym, "f", string.Empty)));
+                    return BlendOpacity(ParseHexColor(Str(brk, "c", null), baseColor), opacity);
                 }
 
                 case "ic":
@@ -221,6 +210,38 @@ namespace FeatureLink.Services
                              + "leaving features at their default styling.");
                     return null;
             }
+        }
+
+        /// <summary>The class break a value falls in, or null. A break holds its minimum and not its
+        /// maximum, except the highest one, as in ATAK and CloudTAK.</summary>
+        private static JObject FindBreak(JArray breaks, string raw)
+        {
+            double value;
+            if (breaks == null || !double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+                return null;
+
+            JObject highest = null;
+            double highestMax = double.NegativeInfinity;
+            foreach (var b in breaks)
+            {
+                if (!(b is JObject brk)) continue;
+                // Per-entry guard: one malformed break must not abort the whole layer
+                // download (it previously threw FormatException out of ResolveColor).
+                // A key that is PRESENT but unparseable must skip the entry, not fall
+                // back to ±infinity — that would silently turn a typo into a
+                // catch-all break that swallows every feature.
+                double min, max;
+                if (!TryBound(brk, "mn", double.NegativeInfinity, out min)
+                    || !TryBound(brk, "mx", double.PositiveInfinity, out max))
+                {
+                    Log.Warn("Skipping a colour break with an unparseable bound.");
+                    continue;
+                }
+                if (min > max) continue;
+                if (value >= min && value < max) return brk;
+                if (max > highestMax) { highestMax = max; highest = brk; }
+            }
+            return value == highestMax ? highest : null;
         }
 
         // -------------------------------------------------------------------------
@@ -250,6 +271,13 @@ namespace FeatureLink.Services
                     var resolved = ParseShapeStyle(match);
                     if (resolved != null) return resolved;
                 }
+            }
+
+            if (shp["cb"] is JArray breaks)
+            {
+                var match = FindBreak(breaks, GetAttr(attrs, Str(shp, "f", string.Empty)));
+                var resolved = ParseShapeStyle(match?["st"] as JObject);
+                if (resolved != null) return resolved;
             }
 
             return ParseShapeStyle(shp["s"] as JObject);
@@ -300,6 +328,21 @@ namespace FeatureLink.Services
                     if (combined != null) byValue[v] = ShapeStyleToJson(combined);
                 }
                 if (byValue.Count > 0) shp["bv"] = byValue;
+            }
+
+            if (result.Ranges.Count > 0)
+            {
+                var breaks = new JArray();
+                foreach (var range in result.Ranges)
+                {
+                    var style = CombineShapeStyle(range.Stroke, range.Fill);
+                    if (style == null) continue;
+                    var entry = new JObject();
+                    range.WriteBounds(entry);
+                    entry["st"] = ShapeStyleToJson(style);
+                    breaks.Add(entry);
+                }
+                if (breaks.Count > 0) shp["cb"] = breaks;
             }
 
             return shp.Count > 0 ? shp : null;
@@ -358,6 +401,27 @@ namespace FeatureLink.Services
                     ["f"] = result.Field ?? string.Empty,
                     ["op"] = 1.0,
                     ["uv"] = uv,
+                };
+            }
+
+            if (result.Ranges.Any(r => r.Marker != null))
+            {
+                var breaks = new JArray();
+                foreach (var range in result.Ranges.Where(r => r.Marker != null))
+                {
+                    var entry = new JObject();
+                    range.WriteBounds(entry);
+                    entry["c"] = ToHex6(range.Marker.Color);
+                    breaks.Add(entry);
+                }
+                Color outside = result.SingleMarker != null ? result.SingleMarker.Color : DefaultColor;
+                return new JObject
+                {
+                    ["t"] = "cb",
+                    ["c"] = ToHex6(outside),
+                    ["f"] = result.Field ?? string.Empty,
+                    ["op"] = 1.0,
+                    ["cb"] = breaks,
                 };
             }
 

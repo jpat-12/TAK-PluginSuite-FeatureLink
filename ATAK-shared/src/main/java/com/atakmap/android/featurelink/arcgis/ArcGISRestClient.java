@@ -706,7 +706,7 @@ public class ArcGISRestClient {
             for (int i = 0; i < n; i++) {
                 try {
                     DownloadedFeature f = parseFeature(features.getJSONObject(i), offset + i, mapping,
-                            displayField);
+                            displayField, layerUrl);
                     if (f == null) skipped++;
                     else results.add(f);
                 } catch (Exception ex) {
@@ -748,7 +748,7 @@ public class ArcGISRestClient {
 
     /** Parses one ArcGIS feature. Returns null when the feature must be skipped. */
     private static DownloadedFeature parseFeature(JSONObject feat, int index,
-            CotFieldMapping mapping, String displayField) throws Exception {
+            CotFieldMapping mapping, String displayField, String layerUrl) throws Exception {
         JSONObject attrs = feat.optJSONObject("attributes");
         JSONObject geom  = feat.optJSONObject("geometry");
         if (geom == null) return null;
@@ -791,11 +791,11 @@ public class ArcGISRestClient {
             callsign = resolveField(attrs, callsignCandidates, "tak_callsign");
             remarks  = resolveField(attrs, remarksCandidates,  "tak_remarks");
             hae      = attrs.optDouble("hae", Double.NaN);
-            if (uid.isEmpty())      uid      = syntheticUid(attrs, index);
+            if (uid.isEmpty())      uid      = syntheticUid(attrs, layerUrl, index);
             if (cotType.isEmpty())  cotType  = "a-f-G";
             if (callsign.isEmpty()) callsign = featureName(attrs, displayField, index);
         } else {
-            uid      = "FL-" + index;
+            uid      = syntheticUid(new JSONObject(), layerUrl, index);
             cotType  = "a-f-G";
             callsign = "Feature-" + index;
             remarks  = "";
@@ -808,18 +808,20 @@ public class ArcGISRestClient {
      * A stable synthetic UID for a feature with no uid column. Derived from the feature's
      * OBJECTID where present, so a re-download updates markers in place instead of churning the
      * map with a fresh {@code System.currentTimeMillis()} identity every time (Appendix A §9).
+     * The layer is part of it, because nearly every layer has a feature 1.
      */
-    private static String syntheticUid(JSONObject attrs, int index) {
+    static String syntheticUid(JSONObject attrs, String layerUrl, int index) {
+        String prefix = "FL-" + Integer.toHexString(ArcGISLayer.canonicalUrl(layerUrl).hashCode()) + "-";
         Iterator<String> keys = attrs.keys();
         while (keys.hasNext()) {
             String k = keys.next();
             if ("objectid".equalsIgnoreCase(k) || "fid".equalsIgnoreCase(k)
                     || "globalid".equalsIgnoreCase(k)) {
                 String v = optStringOrEmpty(attrs, k);
-                if (!v.isEmpty()) return "FL-" + v;
+                if (!v.isEmpty()) return prefix + v;
             }
         }
-        return "FL-idx-" + index;
+        return prefix + "idx-" + index;
     }
 
     /** Parses a "paths" or "rings" JSON array (array of parts, each an array of [x,y,...]

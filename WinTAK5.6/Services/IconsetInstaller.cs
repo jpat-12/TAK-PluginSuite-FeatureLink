@@ -69,7 +69,9 @@ namespace FeatureLink.Services
                 Directory.CreateDirectory(IconsetDirectory);
                 zipPath = Path.Combine(IconsetDirectory, uid + ".zip");
 
-                // An existing set under this UID is ALWAYS removed and replaced, never reused.
+                // An existing set is kept only when its icons are the very ones just generated, which
+                // is every refresh of a layer nobody restyled. Replacing it would make the caller
+                // take all the layer's markers off the map and draw them again.
                 //
                 // The UID hashes the layer URL and driving field, NOT the symbols, so it is a
                 // stable identity for "this layer's icons" and says nothing about whether those
@@ -79,10 +81,13 @@ namespace FeatureLink.Services
                 // matched. The freshly generated zip is the authority; what the host already
                 // holds is not.
                 //
-                // Note this makes an install do real work on every sync of a picture-marker
-                // layer, including each recurrence tick.
+                // The zip on disk stands for what the host holds: it is only ever written just
+                // before it is imported.
                 if (manager.ContainsIconset(uid))
                 {
+                    if (File.Exists(zipPath)
+                        && AutoIconset.SameContents(File.ReadAllBytes(zipPath), zipBytes)) return true;
+
                     replacedExisting = true;
                     Log.Info($"Replacing the installed iconset \"{group}\" (uid {uid}).");
                     try { manager.RemoveIconset(uid, false); }

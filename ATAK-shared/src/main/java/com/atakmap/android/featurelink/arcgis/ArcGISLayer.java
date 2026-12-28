@@ -163,6 +163,18 @@ public class ArcGISLayer {
     }
 
     /**
+     * The layers of {@code found} that {@code held} doesn't have, each address once. An account can
+     * hold several items with the same address, and those would share one set of markers.
+     */
+    public static java.util.List<ArcGISLayer> notListedYet(java.util.Collection<ArcGISLayer> found,
+            java.util.Collection<ArcGISLayer> held) {
+        java.util.Set<ArcGISLayer> seen = new java.util.HashSet<>(held);
+        java.util.List<ArcGISLayer> out = new java.util.ArrayList<>();
+        for (ArcGISLayer l : found) if (seen.add(l)) out.add(l);
+        return out;
+    }
+
+    /**
      * Identity is the canonical URL. Without this, every {@code contains}/{@code remove}/
      * {@code indexOf} call in the drop-down receiver was reference equality, so a layer object
      * captured in a listener stopped matching the list contents after a reload and

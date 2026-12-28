@@ -146,7 +146,7 @@ namespace FeatureLink.Tests
         }
 
         [Fact]
-        public void ClassBreaks_UsesDefaultSymbol_AsTheOnlyResolvableStyle()
+        public void ClassBreaks_KeepTheDefaultSymbolApartFromTheRanges()
         {
             var r = AutoSymbology.Extract(J(@"{
               'type':'classBreaks','field':'POP',
@@ -157,7 +157,8 @@ namespace FeatureLink.Tests
 
             Assert.Equal("POP", r.Field);
             Assert.Equal(4f, r.SingleStroke.WidthPx);   // defaultSymbol wins over the first break
-            Assert.Empty(r.StrokeByValue);              // ranges are not resolvable per feature
+            Assert.Empty(r.StrokeByValue);
+            Assert.Equal(1f, Assert.Single(r.Ranges).Stroke.WidthPx);
         }
 
         /// <summary>
@@ -167,11 +168,11 @@ namespace FeatureLink.Tests
         ///
         /// <para>Break 0 is the LOWEST-value class. Styling the whole layer with it renders every
         /// feature as though it sat in the bottom bucket — on a tactical display that is a map
-        /// which looks authoritative and is not. Numeric range matching is not implemented on any
-        /// TAK platform, so the honest outcome is no styling at all.</para>
+        /// which looks authoritative and is not. A class without its bounds can't be compared, so it
+        /// styles nothing.</para>
         /// </summary>
         [Fact]
-        public void ClassBreaks_WithNoDefaultSymbol_DeclinesToStyle_RatherThanUseTheLowestBucket()
+        public void ClassBreaks_WithoutBounds_DeclineToStyle_RatherThanUseTheLowestBucket()
         {
             var r = AutoSymbology.Extract(J(@"{
               'type':'classBreaksRenderer','field':'POP',

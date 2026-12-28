@@ -92,7 +92,7 @@ it immediately — layer + styling in one shot, no picker.
 | `uv` | (type `uv`) `[{"v":value,"c":color}, ...]` |
 | `rules` / `r` | (type `rb` uses `rules`, `adv` uses `r`) `[{"f":field,"o":op,"v":value,"c":color,"sh":shape}, ...]`. `o` is one of `= ≠ contains "starts with" "is empty" "is not empty" > < >= <=` |
 | `dc` | (type `rb`) default color when no rule matches |
-| `cb` | (type `cb`) `[{"mn":min,"mx":max,"c":color}, ...]` |
+| `cb` | (type `cb`) `[{"mn":min,"mx":max,"c":color}, ...]`. A break holds `mn` and not `mx`, except the highest one, which holds both. WinTAK also writes and reads `up` here for a range drawn with a picture; other apps draw that range in the default color |
 | `is`, `ic` | (type `ic`/`adv` icon entries) iconset name, icon filename. `is` may name a custom uploaded icon set (see "Custom icon sets" below), not just a bundled one — the plugin can't tell the difference from this field alone, only from whether `up` is present. |
 | `up` | Server-resolved `"<iconset-uid>/<group>/<filename>"` — the exact ATAK `IconsetPath` value, resolved by the configurator against `icons/manifest.json` (`resolveUsericonPath()` in `index.html`). Prefer this over `is`/`ic` — see `DisplayConfig.resolvedOrLegacy()`. |
 | `vs` | (type `adv`) per-value entries: `[{"v":value,"c":color,"sh":shape,"m":"shape"\|"icon","is":iconset,"ic":icon,"up":usericonPath}, ...]` |
@@ -108,7 +108,7 @@ column names off each downloaded feature:
 
 | CoT part | Default column | Fallback if missing/blank |
 |---|---|---|
-| UID | `uid` | `FL-<index>-<timestamp>` |
+| UID | `uid` | `FL-<layer>-<objectid>`, the same on every refresh |
 | CoT type | `cot_type` | `a-f-G` |
 | Callsign | `tak_callsign` | `Feature-<index>` |
 | Remarks | `tak_remarks` | (empty) |

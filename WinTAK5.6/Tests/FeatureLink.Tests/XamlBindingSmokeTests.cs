@@ -168,7 +168,7 @@ namespace FeatureLink.Tests
             var itemMembers = new HashSet<string>(StringComparer.Ordinal)
             {
                 // ArcGisLayer
-                "Name", "Url", "Type", "IsPrivate", "Access", "HasDisplayConfig",
+                "Name", "Url", "Type", "IsPrivate", "Access", "HasDisplayConfig", "SymbolsNote",
                 "FeatureCount", "FeatureCountKnown", "Summary", "Symbols",
                 "CanZoomTo", "Features", "HasFeatures", "Extent",
                 "CanToggleVisibility",

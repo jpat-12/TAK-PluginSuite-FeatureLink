@@ -183,6 +183,10 @@ namespace FeatureLink.ViewModels
         public string PositionDetail => PanelText.PositionDetail(
             PliAutoSendEnabled, IsAuthenticated, (int)PliSendInterval.TotalSeconds);
 
+        /// <summary>Nothing goes out without a sign-in, so sending can't be switched on before that. It
+        /// can still be switched off.</summary>
+        public bool CanSwitchPosition => IsAuthenticated || PliAutoSendEnabled;
+
         /// <summary>A team is set and no other one is being chosen.</summary>
         public bool IsTeamShown => IsPliConfigured && _teamForm == TeamForm.None;
 
@@ -224,6 +228,7 @@ namespace FeatureLink.ViewModels
         {
             RaisePropertyChanged(nameof(PositionHeadline));
             RaisePropertyChanged(nameof(PositionDetail));
+            RaisePropertyChanged(nameof(CanSwitchPosition));
             RaisePropertyChanged(nameof(IsTeamShown));
             RaisePropertyChanged(nameof(IsSignInNeeded));
             RaisePropertyChanged(nameof(IsChoosingTeam));

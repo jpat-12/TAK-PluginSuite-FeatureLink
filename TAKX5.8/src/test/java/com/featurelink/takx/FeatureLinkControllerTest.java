@@ -79,6 +79,15 @@ class FeatureLinkControllerTest {
     }
 
     @Test
+    void oneLayerIsAddedOnceHoweverItsLinkIsWritten() throws Exception {
+        controller.addLayerByUrl(server.layerUrl());
+        controller.addLayerByUrl(server.layerUrl() + "/");
+        controller.addLayerByUrl(server.layerUrl().replaceAll("/0$", ""));
+        controller.awaitIdle();
+        assertEquals(1, controller.layersSnapshot().size());
+    }
+
+    @Test
     void addLayerByUrlPutsFeaturesOnTheMap() throws Exception {
         controller.addLayerByUrl(server.layerUrl());
         controller.awaitIdle();
