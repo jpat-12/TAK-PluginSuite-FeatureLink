@@ -74,6 +74,7 @@ public class ArcGISLayer {
     public void resetToBrowseState() {
         lastSync = 0;
         featureCount = 0;
+        onMapCount = -1;
         downloadEnabled = false;
         lastDownloadTruncated = false;
         largeDownloadAccepted = false;
@@ -96,6 +97,10 @@ public class ArcGISLayer {
      * in {@link LayerFilter#normalize} form. Kept on this device only; it is not part of a
      * shared config. */
     public String where = "";
+
+    /** Features drawn by the last download since ATAK started, or -1. Not saved: the drawn
+     * features don't outlive ATAK either. */
+    public int onMapCount = -1;
 
     public ArcGISLayer(String name, String url, String type) {
         this.name = name;
@@ -141,6 +146,50 @@ public class ArcGISLayer {
     @Override
     public int hashCode() {
         return canonicalUrl().hashCode();
+    }
+
+    /** {@code 1 layer}, {@code 1,204 features}. */
+    public static String countText(long count, String noun) {
+        return String.format(java.util.Locale.ROOT, "%,d %s%s", count, noun, count == 1 ? "" : "s");
+    }
+
+    /** How long ago {@code then} was: "just now", "1 min ago", "3 h ago", "2 days ago". */
+    public static String agoText(long then, long now) {
+        long minutes = (now - then) / 60_000L;
+        if (minutes < 1) return "just now";     // also when the clock was set back
+        if (minutes < 60) return minutes + " min ago";
+        long hours = minutes / 60;
+        return hours < 24 ? hours + " h ago" : countText(hours / 24, "day") + " ago";
+    }
+
+    /** The refresh interval in words: "Off", "30 seconds", "3 minutes", "1 hour". */
+    public String refreshText() {
+        return refreshText(recurrenceMillis() / 1000L);
+    }
+
+    public static String refreshText(long seconds) {
+        if (seconds <= 0) return "Off";
+        if (seconds % 3600 == 0) return countText(seconds / 3600, "hour");
+        if (seconds % 60 == 0) return countText(seconds / 60, "minute");
+        return countText(seconds, "second");
+    }
+
+    /**
+     * The service's name out of a layer URL, as people wrote it: {@code Alpha Team} for
+     * {@code https://x/services/Alpha_Team/FeatureServer/0}. Empty when the URL has none.
+     */
+    public static String serviceName(String url) {
+        if (url == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("/([^/?#]+)/(?:Feature|Map)Server(?:[/?#]|$)").matcher(url);
+        if (!m.find()) return "";
+        String name = m.group(1);
+        try {
+            name = java.net.URLDecoder.decode(name, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException | IllegalArgumentException e) {
+            // Not URL-encoded after all: use it as it is.
+        }
+        return name.replace('_', ' ').trim();
     }
 
     /** Returns the auto-refresh period in milliseconds, or 0 if disabled. */

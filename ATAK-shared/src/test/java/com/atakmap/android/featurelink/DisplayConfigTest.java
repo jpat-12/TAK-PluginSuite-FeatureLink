@@ -227,7 +227,7 @@ public class DisplayConfigTest {
                         .put(new JSONObject().put("v", "Assigned").put("m", "icon")
                                 .put("c", "#ff8800").put("up", "uid-1/sar/assigned.png"))
                         .put(new JSONObject().put("v", "Cleared").put("m", "shape")
-                                .put("c", "#00ff00")))
+                                .put("c", "#00ff00").put("sh", "diamond")))
                 .put("r", new JSONArray()
                         .put(new JSONObject().put("f", "pod").put("o", ">=").put("v", "70")
                                 .put("c", "#0000ff").put("sh", "triangle").put("m", "shape"))
@@ -321,6 +321,7 @@ public class DisplayConfigTest {
             DisplayConfig.UvEntry x = a.advValues.get(i), y = b.advValues.get(i);
             assertEquals(x.value, y.value);
             assertEquals(x.color, y.color);
+            assertEquals(x.shape, y.shape);
             assertEquals(x.isIcon, y.isIcon);
             assertEquals(x.iconset, y.iconset);
             assertEquals(x.iconFile, y.iconFile);

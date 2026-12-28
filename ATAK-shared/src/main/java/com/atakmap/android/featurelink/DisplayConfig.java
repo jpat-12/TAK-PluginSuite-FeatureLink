@@ -225,7 +225,7 @@ final class DisplayConfig {
             // "adv" — per-value icon entries; resolveIconsetPath matches attrs[field] to e.value.
             List<UvEntry> adv = new ArrayList<>();
             for (Map.Entry<String, String> e : pathByValue.entrySet()) {
-                adv.add(new UvEntry(e.getKey(), Color.BLUE, true, "", "", e.getValue()));
+                adv.add(new UvEntry(e.getKey(), Color.BLUE, "circle", true, "", "", e.getValue()));
             }
             sym = new SymConfig("adv", Color.BLUE, Color.BLACK, 12, "circle", 1.0f,
                     field == null ? "" : field,
@@ -884,7 +884,7 @@ final class DisplayConfig {
                 boolean isIcon = "icon".equals(e.optString("m", "shape"));
                 list.add(new UvEntry(e.optString("v", ""),
                         parseHexColor(e.optString("c", "#3388ff"), Color.BLUE),
-                        isIcon, e.optString("is", ""), e.optString("ic", ""), optStringOrNull(e, "up")));
+                        e.optString("sh", "circle"), isIcon, e.optString("is", ""), e.optString("ic", ""), optStringOrNull(e, "up")));
             }
             return list;
         }
@@ -1090,6 +1090,8 @@ final class DisplayConfig {
     static final class UvEntry {
         final String value;
         final int    color;
+        /** "sh" of an "adv" per-value entry. The panel draws it; ATAK's markers have no shape. */
+        final String shape;
         /** Only meaningful for "adv" per-value entries — true if this value uses a custom icon. */
         final boolean isIcon;
         final String  iconset;
@@ -1098,27 +1100,25 @@ final class DisplayConfig {
         final String  usericonPath;
 
         UvEntry(String value, int color) {
-            this(value, color, false, "", "", null);
+            this(value, color, "circle", false, "", "", null);
         }
 
-        UvEntry(String value, int color, boolean isIcon, String iconset, String iconFile, String usericonPath) {
+        UvEntry(String value, int color, String shape, boolean isIcon, String iconset, String iconFile, String usericonPath) {
             this.value        = value;
             this.color        = color;
+            this.shape        = shape;
             this.isIcon       = isIcon;
             this.iconset      = iconset;
             this.iconFile     = iconFile;
             this.usericonPath = usericonPath;
         }
 
-        /** Reverse of {@link SymConfig#parseAdvVs} — a "vs" per-value entry. No stored shape
-         * (parseAdvVs never reads "sh" — the plugin doesn't use it, only the web configurator's
-         * own preview does), so this always writes "circle"; harmless since nothing on the
-         * plugin side reads it back either. */
+        /** Reverse of {@link SymConfig#parseAdvVs} — a "vs" per-value entry. */
         JSONObject toJson() throws Exception {
             JSONObject j = new JSONObject()
                     .put("v", value)
                     .put("c", DisplayConfig.toHexColor(color))
-                    .put("sh", "circle")
+                    .put("sh", shape)
                     .put("m", isIcon ? "icon" : "shape");
             if (iconset != null && !iconset.isEmpty()) j.put("is", iconset);
             if (iconFile != null && !iconFile.isEmpty()) j.put("ic", iconFile);
