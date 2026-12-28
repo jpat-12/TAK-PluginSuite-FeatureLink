@@ -9,7 +9,7 @@
 buildscript {
     // MUST equal the repository's versions/atak5.8 file (VERSIONING.md §1). Was
     // "2.7.24": a MINOR bump that carried the old PATCH across, which §1.1 prohibits outright.
-    ext.PLUGIN_VERSION = "2.12.16"
+    ext.PLUGIN_VERSION = "2.12.17"
     ext.ATAK_VERSION = '5.8.0'
 
     def takdevVersion = '3.+'
