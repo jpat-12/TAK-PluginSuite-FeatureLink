@@ -61,8 +61,9 @@ The originals stay in TAK Portal's data volume.
 
 ## Everyday use
 
-1. Choose **New config** and paste a layer's address or a Web Map link.
-2. Go through the numbered steps, then **Save**. The config is private to you.
+1. Choose **Add layer** and paste a layer's address, or open it from a Web Map.
+2. Go through the five steps (Layer, Names, Symbols, Refresh, Send to TAK) in any order, then **Save**. It is
+   private to you.
 3. Choose **Add to device**: open it in ATAK, scan the QR code, or use a button for TAKX, WinTAK or
    CloudTAK.
 4. Admins: choose **Share** to pick everyone or certain groups. Type group names exactly as they are

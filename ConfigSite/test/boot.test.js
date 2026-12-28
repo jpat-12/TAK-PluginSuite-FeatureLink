@@ -15,6 +15,8 @@ test("the app boots and every mounted route answers (no missing import, no hang)
       ["GET", "/healthz", [200]],
       ["GET", "/static/home.js", [200]],
       ["GET", "/static/site.css", [200]],
+      ["GET", "/static/look.css", [200]],
+      ["GET", "/static/setup.css", [200]],
       ["GET", "/api/nothing", [404]],
       ["GET", "/api/featurelink/configs", [200]],
       ["GET", "/api/featurelink/configs/deadbeef/download", [404]],
@@ -60,6 +62,26 @@ test("authenticated JSON is never cacheable", async () => {
     const res = await H.request({ url: srv.url, path: "/api/featurelink/admin/datasets", as: "alice" });
     assert.match(res.headers["cache-control"] || "", /no-store/);
     assert.match(res.headers["x-content-type-options"] || "", /nosniff/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("the font comes from this site, with its licence, and the home page's CSP allows only that", async () => {
+  const srv = await H.listen(H.buildApp());
+  try {
+    const font = await H.request({ url: srv.url, path: "/static/fonts/overpass-latin-wght-normal.woff2", as: "alice" });
+    assert.strictEqual(font.status, 200);
+    assert.match(font.headers["content-type"], /^font\/woff2/);
+    const licence = await H.request({ url: srv.url, path: "/static/fonts/OFL.txt", as: "alice" });
+    assert.match(licence.text, /SIL OPEN FONT LICENSE/i);
+    const css = await H.request({ url: srv.url, path: "/static/look.css", as: "alice" });
+    assert.doesNotMatch(css.text, /@import|url\(\s*["']?(https?:)?\/\//);
+    const home = await H.request({ url: srv.url, path: "/", as: "alice" });
+    const csp = home.headers["content-security-policy"];
+    assert.match(csp, /default-src 'none'/);
+    assert.match(csp, /font-src 'self';/);
+    assert.match(csp, /style-src 'self';/);
   } finally {
     await srv.close();
   }

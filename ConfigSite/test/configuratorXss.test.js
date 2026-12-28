@@ -105,6 +105,13 @@ test("flEsc neutralises the audit's proof-of-concept payloads", () => {
   assert.strictEqual(flEsc("plain text 123 _-"), "plain text 123 _-");
 });
 
+test("the FeatureLink site configurator has no inline handlers: values only travel in data-* attributes", () => {
+  const html = fs.readFileSync(PORTAL_HTML, "utf-8");
+  const handlers = [...html.matchAll(/<[a-z][^<>]*\son[a-z]+\s*=\s*["'][^>]*>/gi)].map((m) => m[0]);
+  assert.deepStrictEqual(handlers, []);
+  assert.doesNotMatch(html, /insertAdjacentHTML|document\.write/);
+});
+
 test("the home page keeps its scripts in files and builds rows with DOM nodes", () => {
   const html = fs.readFileSync(path.join(REPO, "ConfigSite", "views", "home.html"), "utf-8");
   const js = fs.readFileSync(path.join(REPO, "ConfigSite", "public", "home.js"), "utf-8");
