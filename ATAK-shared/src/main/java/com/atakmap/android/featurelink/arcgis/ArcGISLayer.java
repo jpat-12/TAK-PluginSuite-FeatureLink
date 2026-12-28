@@ -75,6 +75,7 @@ public class ArcGISLayer {
         lastSync = 0;
         featureCount = 0;
         onMapCount = -1;
+        hiddenCount = 0;
         notDrawnCount = 0;
         problem = "";
         lastTry = 0;
@@ -104,6 +105,9 @@ public class ArcGISLayer {
     /** Features drawn by the last download since ATAK started, or -1. Not saved: the drawn
      * features don't outlive ATAK either. */
     public int onMapCount = -1;
+
+    /** Of those, how many ATAK is not showing although this layer is switched on. Not saved. */
+    public int hiddenCount = 0;
 
     /** Features of the last download that could not be drawn. Not saved. */
     public int notDrawnCount = 0;
