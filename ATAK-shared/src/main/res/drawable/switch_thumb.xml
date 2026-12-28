@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Switch makes itself twice as wide as this plus the track's padding, and stretches it to the
+     track's height. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="3.5dp"
+        android:top="3.5dp">
+        <shape android:shape="oval">
+            <size android:width="23dp" android:height="23dp" />
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

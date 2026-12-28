@@ -1,118 +1,170 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/fl_bg_root"
-    android:fillViewport="true">
+    android:orientation="vertical"
+    android:background="@color/fl_ground">
 
     <LinearLayout
+        style="@style/FL.Bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:paddingStart="4dp"
+        android:paddingEnd="@dimen/fl_edge">
 
-        <!-- Header -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="4dp"
-            android:paddingEnd="@dimen/fl_space_md">
+        <ImageButton
+            android:id="@+id/add_layer_back_btn"
+            style="@style/FL.IconButton"
+            android:layout_width="@dimen/fl_press"
+            android:layout_height="@dimen/fl_press"
+            android:src="@drawable/ic_chevron_left"
+            android:contentDescription="Back"
+            android:layout_marginEnd="4dp" />
 
-            <ImageButton
-                android:id="@+id/add_layer_back_btn"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:src="@drawable/ic_back"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Back" />
+        <TextView
+            style="@style/FL.Text.Title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:text="Add layer" />
 
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Add Layer"
-                style="@style/FL.Text.Title" />
+    </LinearLayout>
 
-        </LinearLayout>
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="@dimen/fl_space_md">
+            android:padding="@dimen/fl_edge">
 
-            <!-- ── SCAN QR (primary path) ─────────────────────────────── -->
             <LinearLayout
-                style="@style/FL.Card"
+                android:id="@+id/scan_layer_qr_btn"
+                style="@style/FL.Button.Main"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginBottom="@dimen/fl_space_md">
+                android:minHeight="52dp">
+
+                <ImageView
+                    style="@style/FL.ButtonIcon.Main"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_scan" />
 
                 <TextView
-                    android:layout_width="match_parent"
+                    style="@style/FL.ButtonText.Main"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Scan a layer&#8217;s config QR code to add it automatically."
-                    style="@style/FL.Text.Body"
-                    android:layout_marginBottom="@dimen/fl_space_sm" />
-
-                <Button
-                    android:id="@+id/scan_layer_qr_btn"
-                    style="@style/FL.Button.Primary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="44dp"
-                    android:drawableStart="@drawable/ic_qr_scan"
-                    android:drawablePadding="@dimen/fl_space_sm"
-                    android:text="Scan Config QR" />
+                    android:text="Scan code" />
 
             </LinearLayout>
 
-            <!-- ── PASTE URL (fallback path) ──────────────────────────── -->
-            <LinearLayout
-                style="@style/FL.Card"
+            <TextView
+                style="@style/FL.Text.Small"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:layout_marginBottom="@dimen/fl_space_md">
+                android:layout_marginTop="6dp"
+                android:text="The code on the FeatureLink setup page, or a code someone shows you." />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Or paste a Feature Service URL"
-                    style="@style/FL.Text.SectionHeader"
-                    android:paddingBottom="@dimen/fl_space_sm" />
+            <TextView
+                style="@style/FL.Text.Row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
+                android:labelFor="@+id/public_layer_url_edit"
+                android:text="Or paste a layer link" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
 
                 <EditText
                     android:id="@+id/public_layer_url_edit"
                     style="@style/FL.Input"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:hint="Feature Service URL"
-                    android:inputType="textUri"
-                    android:layout_marginBottom="@dimen/fl_space_sm" />
+                    android:layout_weight="1"
+                    android:hint="https://"
+                    android:inputType="textUri" />
 
-                <Button
+                <LinearLayout
                     android:id="@+id/add_public_layer_btn"
-                    style="@style/FL.Button.Secondary"
-                    android:layout_width="match_parent"
+                    style="@style/FL.Button"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:minHeight="40dp"
-                    android:text="Add" />
+                    android:layout_marginStart="8dp"
+                    android:minHeight="48dp"
+                    android:minWidth="72dp">
+
+                    <TextView
+                        style="@style/FL.ButtonText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Add" />
+
+                </LinearLayout>
 
             </LinearLayout>
 
-            <!-- ── DISPLAY PREFS ───────────────────────────────────────── -->
-            <Button
+            <LinearLayout
                 android:id="@+id/upload_pref_btn"
-                style="@style/FL.Button.Secondary"
+                style="@style/FL.Button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="Upload Display Prefs (JSON)" />
+                android:minHeight="48dp"
+                android:layout_marginTop="14dp">
+
+                <TextView
+                    style="@style/FL.ButtonText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Open a settings file" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/add_layer_account_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="14dp">
+
+                <TextView
+                    style="@style/FL.Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Your own ArcGIS layers show up under Layers when you sign in." />
+
+                <LinearLayout
+                    android:id="@+id/add_layer_sign_in_btn"
+                    style="@style/FL.Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp">
+
+                    <TextView
+                        style="@style/FL.ButtonText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sign in to ArcGIS" />
+
+                </LinearLayout>
+
+            </LinearLayout>
 
         </LinearLayout>
 
-    </LinearLayout>
-</ScrollView>
+    </ScrollView>
+
+</LinearLayout>

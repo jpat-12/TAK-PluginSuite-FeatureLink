@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/fl_ground">
+
+    <LinearLayout
+        style="@style/FL.Bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="4dp"
+        android:paddingEnd="@dimen/fl_edge">
+
+        <ImageButton
+            android:id="@+id/layer_back_btn"
+            style="@style/FL.IconButton"
+            android:layout_width="@dimen/fl_press"
+            android:layout_height="@dimen/fl_press"
+            android:src="@drawable/ic_chevron_left"
+            android:contentDescription="Back to layers"
+            android:layout_marginEnd="4dp" />
+
+        <TextView
+            android:id="@+id/layer_title"
+            style="@style/FL.Text.Title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="2"
+            android:ellipsize="end" />
+
+        <ImageView
+            android:id="@+id/layer_page_symbols"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no" />
+
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/layer_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/layer_get_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="@dimen/fl_edge">
+
+                <TextView
+                    style="@style/FL.Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="This layer is in your ArcGIS account, but not on this device." />
+
+                <LinearLayout
+                    android:id="@+id/layer_page_get_btn"
+                    style="@style/FL.Button.Main"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="52dp"
+                    android:layout_marginTop="12dp">
+
+                    <ImageView
+                        style="@style/FL.ButtonIcon.Main"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_download" />
+
+                    <TextView
+                        style="@style/FL.ButtonText.Main"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Get this layer" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/FL.Row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@null">
+
+                <TextView
+                    android:id="@+id/layer_page_show_label"
+                    style="@style/FL.Text.Row"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="10dp"
+                    android:text="Show on map" />
+
+                <Switch
+                    android:id="@+id/layer_page_show_switch"
+                    style="@style/FL.Switch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/layer_device_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    style="@style/FL.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/FL.Text.Row"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="10dp"
+                        android:text="Refresh every" />
+
+                    <LinearLayout
+                        android:id="@+id/layer_refresh_btn"
+                        style="@style/FL.Button.Select"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/layer_refresh_text"
+                            style="@style/FL.ButtonText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="start"
+                            android:maxWidth="200dp"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:textSize="@dimen/fl_text_row" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginStart="6dp"
+                            android:src="@drawable/ic_chevron_down"
+                            android:tint="@color/fl_text"
+                            android:importantForAccessibility="no" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/FL.Row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/FL.Text.Row"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginEnd="10dp"
+                        android:text="Show only" />
+
+                    <LinearLayout
+                        android:id="@+id/layer_filter_btn"
+                        style="@style/FL.Button.Select"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/layer_filter_text"
+                            style="@style/FL.ButtonText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="start"
+                            android:maxWidth="200dp"
+                            android:maxLines="1"
+                            android:ellipsize="end"
+                            android:textSize="@dimen/fl_text_row" />
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_marginStart="6dp"
+                            android:src="@drawable/ic_chevron_down"
+                            android:tint="@color/fl_text"
+                            android:importantForAccessibility="no" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:background="@drawable/line_top"
+                    android:paddingStart="@dimen/fl_edge"
+                    android:paddingEnd="@dimen/fl_edge"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp">
+
+                    <LinearLayout
+                        android:id="@+id/layer_update_btn"
+                        style="@style/FL.Button"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:paddingLeft="4dp"
+                        android:paddingRight="4dp"
+                        android:layout_marginEnd="@dimen/fl_gap">
+
+                        <ImageView
+                            style="@style/FL.ButtonIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_refresh" />
+
+                        <TextView
+                            style="@style/FL.ButtonText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Update" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layer_share_btn"
+                        style="@style/FL.Button"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:paddingLeft="4dp"
+                        android:paddingRight="4dp"
+                        android:layout_marginEnd="@dimen/fl_gap">
+
+                        <ImageView
+                            style="@style/FL.ButtonIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_share" />
+
+                        <TextView
+                            style="@style/FL.ButtonText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Share" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layer_remove_btn"
+                        style="@style/FL.Button"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="48dp"
+                        android:paddingLeft="4dp"
+                        android:paddingRight="4dp">
+
+                        <ImageView
+                            style="@style/FL.ButtonIcon.Destructive"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:src="@drawable/ic_remove" />
+
+                        <TextView
+                            style="@style/FL.ButtonText.Destructive"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Remove" />
+
+                    </LinearLayout>
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/layer_details_text"
+                style="@style/FL.Text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/fl_edge"
+                android:paddingEnd="@dimen/fl_edge"
+                android:paddingTop="4dp"
+                android:paddingBottom="@dimen/fl_edge" />
+
+        </LinearLayout>
+
+    </ScrollView>
+
+</LinearLayout>

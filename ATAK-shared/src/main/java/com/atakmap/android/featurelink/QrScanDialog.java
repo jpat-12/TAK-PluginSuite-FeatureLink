@@ -21,17 +21,18 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.Surface;
 import android.view.TextureView;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.TextView;
 
 import android.util.Log;
 
+import com.atakmap.android.featurelink.plugin.R;
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.NotFoundException;
 import com.google.zxing.PlanarYUVLuminanceSource;
@@ -61,6 +62,8 @@ public class QrScanDialog extends Dialog implements TextureView.SurfaceTextureLi
         void onScanned(String payload);
     }
 
+    /** For the plugin's own layout and font; the window itself needs ATAK's context. */
+    private final Context pluginContext;
     private final Callback callback;
 
     private TextureView textureView;
@@ -78,8 +81,9 @@ public class QrScanDialog extends Dialog implements TextureView.SurfaceTextureLi
     private volatile boolean decoding = true;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    public QrScanDialog(Context atakContext, Callback callback) {
+    public QrScanDialog(Context atakContext, Context pluginContext, Callback callback) {
         super(atakContext, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        this.pluginContext = pluginContext;
         this.callback = callback;
         setCanceledOnTouchOutside(false);
     }
@@ -142,36 +146,13 @@ public class QrScanDialog extends Dialog implements TextureView.SurfaceTextureLi
                         FrameLayout.LayoutParams.MATCH_PARENT));
 
         // Label + cancel button anchored to the bottom
-        android.widget.LinearLayout bottom = new android.widget.LinearLayout(getContext());
-        bottom.setOrientation(android.widget.LinearLayout.VERTICAL);
-        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
-
-        TextView statusText = new TextView(getContext());
-        statusText.setText("Point camera at QR code");
-        statusText.setTextColor(0xFFFFFFFF);
-        statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        statusText.setGravity(Gravity.CENTER);
-        android.widget.LinearLayout.LayoutParams tvLp =
-                new android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        tvLp.bottomMargin = dp(8);
-        bottom.addView(statusText, tvLp);
-
-        Button cancelBtn = new Button(getContext());
-        cancelBtn.setText("Cancel");
-        cancelBtn.setTextColor(0xFFFFFFFF);
-        cancelBtn.setBackgroundColor(0x88333333);
-        cancelBtn.setOnClickListener(v -> dismiss());
-        android.widget.LinearLayout.LayoutParams btnLp =
-                new android.widget.LinearLayout.LayoutParams(dp(120), dp(44));
-        bottom.addView(cancelBtn, btnLp);
+        View bottom = LayoutInflater.from(pluginContext).inflate(R.layout.scan_footer, null);
+        PanelViews.button(bottom, R.id.scan_cancel_btn, v -> dismiss());
 
         FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
         bottomLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        bottomLp.bottomMargin = dp(20);
         root.addView(bottom, bottomLp);
 
         setContentView(root);

@@ -1,77 +1,204 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/fl_bg_root">
+    android:background="@color/fl_ground">
 
-    <!-- Header -->
     <LinearLayout
+        style="@style/FL.Bar"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
+        android:layout_height="wrap_content"
         android:paddingStart="4dp"
-        android:paddingEnd="@dimen/fl_space_md">
+        android:paddingEnd="@dimen/fl_edge">
 
         <ImageButton
             android:id="@+id/account_back_btn"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:src="@drawable/ic_back"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Back" />
+            style="@style/FL.IconButton"
+            android:layout_width="@dimen/fl_press"
+            android:layout_height="@dimen/fl_press"
+            android:src="@drawable/ic_chevron_left"
+            android:contentDescription="Back"
+            android:layout_marginEnd="4dp" />
 
         <TextView
+            style="@style/FL.Text.Title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="ArcGIS Account"
-            style="@style/FL.Text.Title" />
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:text="Account and settings" />
 
     </LinearLayout>
 
-    <LinearLayout
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="@dimen/fl_space_md">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
         <LinearLayout
-            style="@style/FL.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/auth_status_text"
+            <LinearLayout
+                style="@style/FL.Row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Not signed in"
-                android:textColor="@color/fl_error"
-                style="@style/FL.Text.Status"
-                android:layout_marginBottom="@dimen/fl_space_md" />
+                android:background="@null">
 
-            <Button
-                android:id="@+id/sso_login_btn"
-                style="@style/FL.Button.Primary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="Sign in with ArcGIS" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
 
-            <Button
-                android:id="@+id/logout_btn"
-                style="@style/FL.Button.Secondary"
+                    <TextView
+                        style="@style/FL.Text.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="ArcGIS account" />
+
+                    <TextView
+                        android:id="@+id/auth_status_text"
+                        style="@style/FL.Text.Small"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/sso_login_btn"
+                    style="@style/FL.Button.Main"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/FL.ButtonText.Main"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sign in" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/logout_btn"
+                    style="@style/FL.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        style="@style/FL.ButtonText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Sign out" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/FL.Row"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="40dp"
-                android:text="Sign Out"
-                android:layout_marginTop="@dimen/fl_space_sm"
-                android:visibility="gone" />
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
+
+                    <TextView
+                        style="@style/FL.Text.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Features in ArcGIS" />
+
+                    <TextView
+                        android:id="@+id/total_count_text"
+                        style="@style/FL.Text.Small"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/count_again_btn"
+                    style="@style/FL.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <ImageView
+                        style="@style/FL.ButtonIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@drawable/ic_refresh" />
+
+                    <TextView
+                        style="@style/FL.ButtonText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Count again" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/FL.Row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="10dp">
+
+                    <TextView
+                        style="@style/FL.Text.Row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Layers on this device" />
+
+                    <TextView
+                        android:id="@+id/device_layers_text"
+                        style="@style/FL.Text.Small"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/clear_layers_btn"
+                    style="@style/FL.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+
+                    <ImageView
+                        style="@style/FL.ButtonIcon.Destructive"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:src="@drawable/ic_remove" />
+
+                    <TextView
+                        style="@style/FL.ButtonText.Destructive"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Remove all" />
+
+                </LinearLayout>
+
+            </LinearLayout>
 
         </LinearLayout>
 
-    </LinearLayout>
+    </ScrollView>
 
 </LinearLayout>
