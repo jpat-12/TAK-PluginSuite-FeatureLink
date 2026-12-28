@@ -75,6 +75,8 @@ public class ArcGISLayer {
         lastSync = 0;
         featureCount = 0;
         onMapCount = -1;
+        problem = "";
+        lastTry = 0;
         downloadEnabled = false;
         lastDownloadTruncated = false;
         largeDownloadAccepted = false;
@@ -101,6 +103,23 @@ public class ArcGISLayer {
     /** Features drawn by the last download since ATAK started, or -1. Not saved: the drawn
      * features don't outlive ATAK either. */
     public int onMapCount = -1;
+
+    /** Why this layer can't be shown at all, or empty. Found by the last count; not saved. */
+    public String cantShow = "";
+    /** What went wrong with the last download, or empty when it worked. Not saved. */
+    public String problem = "";
+    /** When a download last started, also if it failed. Not saved. */
+    public long lastTry = 0;
+
+    /** A layer that failed is tried again after this long, or sooner if it refreshes faster. */
+    static final long RETRY_MILLIS = 180_000L;
+
+    /** Whether its own refresh interval says this layer should be downloaded now. */
+    public boolean isRefreshDue(long now) {
+        long period = recurrenceMillis();
+        if (period <= 0 || now - lastSync < period) return false;
+        return now - lastTry >= (problem.isEmpty() ? period : Math.min(period, RETRY_MILLIS));
+    }
 
     public ArcGISLayer(String name, String url, String type) {
         this.name = name;

@@ -12,6 +12,16 @@ Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md
 - A problem stays on screen until you close it or do something else.
 - Layers of an ArcGIS service that doesn't start at layer 0 can be counted and downloaded.
 - When ArcGIS refuses to count a layer, the last known number stays instead of 0.
+- Layers with more features than ArcGIS sends at once are loaded completely, up to 10,000 features.
+  Before, FeatureLink stopped at the first page and called it complete.
+- Points are named after the layer's display field or name column instead of "Feature-0".
+- Markers stay in place on a refresh instead of being removed and made again.
+- Your position carries your callsign, team and role. Before, it was called "Self Location Marker".
+- A position update that fails no longer leaves a second position behind on the team's layer.
+- The time of the last sent position says that it is UTC, and remarks keep their line breaks.
+- A layer that can't be shown says why: no layers in the service, only takes new entries, deleted
+  or moved, or a kind of feature FeatureLink can't show.
+- A problem with a layer goes away once that layer has updated again.
 
 ## 2.12.14
 

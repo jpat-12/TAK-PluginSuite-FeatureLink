@@ -10,6 +10,7 @@ import gov.takx.api.mapobject.IMapObjectManager;
 import gov.takx.api.mapobject.IMarkerMapObject;
 import gov.takx.api.mapobject.MapObjectSpec;
 import gov.takx.api.plugin.app.IAppPluginDelegate;
+import gov.takx.platform.preferences.PreferenceEntry;
 
 import gov.tak.api.cot.ICotEventReceiver;
 import gov.tak.api.cot.importer.ImportResult;
@@ -112,6 +113,12 @@ public final class TakxMapBridge implements MapBridge {
             problem.attempt("location", () -> {
                 GeoPoint current = target.getLocation();
                 if (current == null || !current.sameAs(point)) target.setLocation(point, false);
+            });
+        }
+        if (imported && m.remarks != null && m.remarks.indexOf('\n') >= 0) {
+            // TAKX's import runs the lines of the remarks together.
+            problem.attempt("remarks", () -> {
+                if (!m.remarks.equals(target.getRemarks())) target.setRemarks(m.remarks);
             });
         }
         problem.attempt("icon", () -> {
@@ -253,12 +260,17 @@ public final class TakxMapBridge implements MapBridge {
         if (self == null) return null;
         GeoPoint p = self.getPoint();
         if (p == null || !p.isValid()) return null;
-        String callsign = self.getTitle();
-        if (callsign == null || callsign.isEmpty()) callsign = self.getName();
-        return new MapPoint(self.getUid(), orDefault(self.getCotType(), "a-f-G-U-C"),
-                orDefault(callsign, self.getUid()), "", self.getMetaString("how", "m-g"),
-                self.getMetaString("team", ""), self.getMetaString("atakRoleType", ""),
+        // The marker itself is called "Self Location Marker", has the type "self" and knows no
+        // team. What TAKX tells other TAK users about this computer is in its preferences.
+        String type = self.getCotType();
+        return new MapPoint(self.getUid(), type != null && type.startsWith("a-") ? type : "a-f-G-U-C",
+                orDefault(preference(PreferenceEntry.CALL_SIGN), self.getUid()), "", self.getMetaString("how", "m-g"),
+                preference(PreferenceEntry.SA_REPORTING_TEAM), preference(PreferenceEntry.SA_REPORTING_ROLE),
                 p.getLatitude(), p.getLongitude(), p.getAltitude(), p.getCE(), p.getLE());
+    }
+
+    private static String preference(PreferenceEntry entry) {
+        return orDefault(entry.getStringValue(), "");
     }
 
     @Override

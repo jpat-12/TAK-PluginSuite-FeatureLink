@@ -76,6 +76,9 @@ public class ArcGISRestClient {
      * 403 = not authorised, -1 = transport or unparseable body).
      */
     public static class ArcGisException extends Exception {
+        /** Our own codes, for services that answer but have nothing to show. */
+        static final int NO_LAYERS = -2, ENTRIES_ONLY = -3;
+
         public final int code;
 
         public ArcGisException(int code, String message) {
@@ -93,6 +96,26 @@ public class ArcGISRestClient {
         /** The signed-in account has no permission for this layer. */
         public boolean isNoAccess() {
             return code == 403;
+        }
+
+        /**
+         * Why this layer can't be shown however often it is tried, in words for the operator, or
+         * null when trying again (or signing in again) may help.
+         */
+        public String cantShowReason() {
+            if (isNoAccess()) {
+                return "Your ArcGIS account can't open this layer (error 403). Ask its owner to "
+                        + "share it with you.";
+            }
+            if (code == NO_LAYERS) return "This ArcGIS service has no layers, so there is nothing to show.";
+            if (code == ENTRIES_ONLY) {
+                return "This layer only takes new entries. Its owner doesn't let anyone read them, "
+                        + "so it can't be shown on the map.";
+            }
+            if (code == 400 && getMessage() != null && getMessage().startsWith("Invalid URL")) {
+                return "ArcGIS has no layer at this address. It may have been deleted or moved.";
+            }
+            return null;
         }
     }
 
@@ -268,8 +291,10 @@ public class ArcGISRestClient {
      * The address of the layer behind {@code serviceUrl}. A portal search returns the address of
      * the whole service, and a service's layers don't have to start at 0: asking for a layer 0
      * that isn't there fails with "Invalid URL". Background thread only.
+     *
+     * @throws ArcGisException when the service answers that it has no layers
      */
-    public String layerUrl(String serviceUrl, String token) {
+    public String layerUrl(String serviceUrl, String token) throws ArcGisException {
         String layerZero = ensureLayerIndex(serviceUrl);
         if (!isServiceRoot(serviceUrl)) return layerZero;
         String root = layerZero.substring(0, layerZero.length() - "/0".length());
@@ -277,28 +302,33 @@ public class ArcGISRestClient {
         if (id == null) {
             try {
                 id = firstLayerId(parseChecked(httpGet(root + "?f=json", token)));
-                firstLayerIds.put(root, id);
+                if (id >= 0) firstLayerIds.put(root, id);
             } catch (Exception e) {
                 // Not remembered, so the next request looks again.
                 Log.w(TAG, "Could not list the layers of " + redact(root), e);
                 id = 0;
             }
         }
+        if (id < 0) throw new ArcGisException(ArcGisException.NO_LAYERS, "The service has no layers");
         return ensureLayerIndex(root, id);
     }
 
-    /** Layer 0 when the service has one, otherwise its first layer that holds features. */
+    /**
+     * Layer 0 when the service has one, otherwise its first layer that holds features, or -1 when
+     * it lists none. A service that doesn't say gets layer 0.
+     */
     static int firstLayerId(JSONObject service) {
         JSONArray layers = service.optJSONArray("layers");
+        if (layers == null) return 0;
         int first = -1;
-        for (int i = 0; layers != null && i < layers.length(); i++) {
+        for (int i = 0; i < layers.length(); i++) {
             JSONObject layer = layers.optJSONObject(i);
             if (layer == null || layer.has("subLayerIds") && !layer.isNull("subLayerIds")) continue;
             int id = layer.optInt("id", -1);
             if (id == 0) return 0;
             if (first < 0) first = id;
         }
-        return Math.max(0, first);
+        return first;
     }
 
     // -------------------------------------------------------------------------
@@ -404,8 +434,15 @@ public class ArcGISRestClient {
         String layerUrl = layerUrl(serviceUrl, token);
         String params = "where=" + enc(LayerFilter.effectiveWhere(where))
                 + "&returnCountOnly=true&f=json";
-        JSONObject json = parseChecked(httpGet(layerUrl + "/query?" + params, token));
-        return json.optLong("count", 0);
+        try {
+            return parseChecked(httpGet(layerUrl + "/query?" + params, token)).optLong("count", 0);
+        } catch (ArcGisException e) {
+            // ArcGIS only says "not supported" for a layer nobody may read; its details say why.
+            if (e.code > 0 && !e.isAuthFailure() && e.cantShowReason() == null) {
+                checkReadable(fetchLayerMeta(layerUrl, token));
+            }
+            throw e;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -495,17 +532,60 @@ public class ArcGISRestClient {
         return layer;
     }
 
+    /** The layer's own description, or an empty object when it can't be read. */
+    private JSONObject fetchLayerMeta(String layerUrl, String token) {
+        try {
+            return parseChecked(httpGet(layerUrl + "?f=json", token));
+        } catch (Exception e) {
+            Log.w(TAG, "Layer description lookup failed for " + redact(layerUrl), e);
+            return new JSONObject();
+        }
+    }
+
     /** The service's own {@code maxRecordCount}, or {@link #DEFAULT_PAGE_SIZE} when it is not
      * advertised. This is the exact value the pagination loop must use as its page size. */
-    private int fetchMaxRecordCount(String layerUrl, String token) {
-        try {
-            JSONObject meta = parseChecked(httpGet(layerUrl + "?f=json", token));
-            int n = meta.optInt("maxRecordCount", 0);
-            if (n > 0) return Math.min(n, MAX_TOTAL_FEATURES);
-        } catch (Exception e) {
-            Log.w(TAG, "maxRecordCount lookup failed for " + redact(layerUrl) + " — using default", e);
+    private static int pageSize(JSONObject meta) {
+        int n = meta.optInt("maxRecordCount", 0);
+        return n > 0 ? Math.min(n, MAX_TOTAL_FEATURES) : DEFAULT_PAGE_SIZE;
+    }
+
+    /** Refuses a layer that says it takes entries but answers no queries (a survey form's). */
+    static void checkReadable(JSONObject meta) throws ArcGisException {
+        String can = optStringOrEmpty(meta, "capabilities");
+        if (!can.isEmpty() && !can.toLowerCase(java.util.Locale.ROOT).contains("query")) {
+            throw new ArcGisException(ArcGisException.ENTRIES_ONLY, "The layer allows only " + can);
         }
-        return DEFAULT_PAGE_SIZE;
+    }
+
+    /** Name columns to try when a layer's {@code displayField} doesn't help. Same as WinTAK's. */
+    private static final String[] NAME_FIELDS = {"name", "title", "label", "callsign", "description"};
+
+    /**
+     * What to call a feature that has no {@code tak_callsign}: the value of the field ArcGIS
+     * itself labels the layer's features with, then a column that is usually a name, and only
+     * then its place in the list. An object id is no name, so a display field with one is skipped.
+     */
+    static String featureName(JSONObject attrs, String displayField, int index) {
+        if (!displayField.matches("(?i)objectid|fid|oid|globalid")) {
+            String name = nameIn(attrs, displayField);
+            if (!name.isEmpty()) return name;
+        }
+        for (String field : NAME_FIELDS) {
+            String name = nameIn(attrs, field);
+            if (!name.isEmpty()) return name;
+        }
+        return "Feature-" + index;
+    }
+
+    private static String nameIn(JSONObject attrs, String field) {
+        Iterator<String> keys = attrs.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            if (!key.equalsIgnoreCase(field)) continue;
+            String v = optStringOrEmpty(attrs, key).trim();
+            if (!v.isEmpty() && !v.equalsIgnoreCase("null") && !v.equalsIgnoreCase("<null>")) return v;
+        }
+        return "";
     }
 
     // -------------------------------------------------------------------------
@@ -600,7 +680,10 @@ public class ArcGISRestClient {
         final String whereParam = enc(LayerFilter.effectiveWhere(where));
         List<DownloadedFeature> results = new ArrayList<>();
         String layerUrl = layerUrl(serviceUrl, token);
-        int pageSize = fetchMaxRecordCount(layerUrl, token);
+        JSONObject meta = fetchLayerMeta(layerUrl, token);
+        checkReadable(meta);
+        int pageSize = pageSize(meta);
+        String displayField = optStringOrEmpty(meta, "displayField");
 
         int offset = 0;
         int skipped = 0;
@@ -618,7 +701,8 @@ public class ArcGISRestClient {
             int n = features == null ? 0 : features.length();
             for (int i = 0; i < n; i++) {
                 try {
-                    DownloadedFeature f = parseFeature(features.getJSONObject(i), offset + i, mapping);
+                    DownloadedFeature f = parseFeature(features.getJSONObject(i), offset + i, mapping,
+                            displayField);
                     if (f == null) skipped++;
                     else results.add(f);
                 } catch (Exception ex) {
@@ -660,7 +744,7 @@ public class ArcGISRestClient {
 
     /** Parses one ArcGIS feature. Returns null when the feature must be skipped. */
     private static DownloadedFeature parseFeature(JSONObject feat, int index,
-            CotFieldMapping mapping) throws Exception {
+            CotFieldMapping mapping, String displayField) throws Exception {
         JSONObject attrs = feat.optJSONObject("attributes");
         JSONObject geom  = feat.optJSONObject("geometry");
         if (geom == null) return null;
@@ -705,7 +789,7 @@ public class ArcGISRestClient {
             hae      = attrs.optDouble("hae", Double.NaN);
             if (uid.isEmpty())      uid      = syntheticUid(attrs, index);
             if (cotType.isEmpty())  cotType  = "a-f-G";
-            if (callsign.isEmpty()) callsign = "Feature-" + index;
+            if (callsign.isEmpty()) callsign = featureName(attrs, displayField, index);
         } else {
             uid      = "FL-" + index;
             cotType  = "a-f-G";
