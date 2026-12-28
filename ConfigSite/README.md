@@ -63,7 +63,8 @@ The originals stay in TAK Portal's data volume.
 
 1. Choose **Add layer** and paste a layer's address, or open it from a Web Map.
 2. Go through the five steps (Layer, Names, Symbols, Refresh, Send to TAK) in any order, then **Save**. It is
-   private to you.
+   private to you. The map beside the steps shows your markers as you choose names and symbols. Tap one
+   to see its popup. **Rows** in the corner shows the layer's rows instead.
 3. Choose **Add to device**: open it in ATAK, scan the QR code, or use a button for TAKX, WinTAK or
    CloudTAK.
 4. Admins: choose **Share** to pick everyone or certain groups. Type group names exactly as they are
@@ -86,6 +87,7 @@ a change.
 | `FEATURELINK_CLOUDTAK_URL` | Your CloudTAK address (`https://` only) | No CloudTAK button |
 | `FEATURELINK_ARCGIS_ALLOWED_HOSTS` | ArcGIS servers the site may read icons from. Replaces the default, so list Esri's too if you use both: `*.arcgis.com,*.arcgisonline.com,*.esri.com,gis.example.org` | Esri's cloud only |
 | `FEATURELINK_SESSION_HOURS` | How long a sign-in lasts | 8 |
+| `FEATURELINK_MAP_TILES` | The background map on the setup page: `off` for none, or your own map server, such as `https://tiles.example.org/topo/{z}/{x}/{y}.png` | USGS topographic map of the United States |
 
 ## Look after it
 
@@ -98,6 +100,13 @@ a change.
 
 ## Good to know
 
+- **The background map comes from outside.** Each person's browser asks the U.S. Geological Survey for it, which
+  tells that server which area they look at ([`PRIVACY.md`](../PRIVACY.md) §2.4). `FEATURELINK_MAP_TILES=off` stops it.
+  Without internet, or outside the United States, markers show on a plain ground and setup works the same.
+- Your own map server needs the usual web map tiles (Web Mercator, 256 pixels) down to zoom level 16. Everyone who
+  signs in can see its address, so don't put a secret key in it. The page shows no credit line for it: check
+  what its license asks for.
+- The map is a preview. Marker sizes are close, not exact, it shows points only, and it ignores zoom limits.
 - Group changes in Authentik count from a person's next sign-in, at most 8 hours later.
 - **Sign out** ends the FeatureLink sign-in and opens Authentik's sign-out page. On a shared computer,
   sign out of Authentik there too, or the next person is signed straight back in.
