@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const http = require("node:http");
 
 const { createApp } = require("../src/app");
-const { readConfig } = require("../src/config");
+const { readConfig, USGS_TILES } = require("../src/config");
 const { safeReturnTo, ExpiringMap } = require("../src/auth");
 
 const good = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -147,5 +147,24 @@ test("the site refuses to start with missing or unsafe settings", () => {
     { OIDC_ISSUER: "http://tak.example.org/" },
     { FEATURELINK_PORTAL_TOKEN: "short" },
     { FEATURELINK_SESSION_HOURS: "0" },
+    { FEATURELINK_MAP_TILES: "http://tiles.example.org/{z}/{x}/{y}.png" },
   ]) assert.throws(() => readConfig({ ...ok, ...bad }), /can't start/, JSON.stringify(bad));
+});
+
+test("the background map setting: USGS by default, off, or an https tile address", () => {
+  const tiles = (v) => readConfig({
+    FEATURELINK_PUBLIC_URL: "https://fl.example.org", OIDC_ISSUER: "https://tak.example.org/", OIDC_CLIENT_ID: "a", OIDC_CLIENT_SECRET: "b", FEATURELINK_MAP_TILES: v,
+  }).mapTiles;
+  assert.strictEqual(tiles(undefined), USGS_TILES);
+  assert.strictEqual(tiles("  "), USGS_TILES);
+  assert.strictEqual(tiles("off"), "");
+  assert.strictEqual(tiles("OFF"), "");
+  for (const good of [USGS_TILES, "https://tiles.example.org:8443/a/{z}/{x}/{y}.png", "https://tiles.example.org/t?x={x}&y={y}&z={z}"]) {
+    assert.strictEqual(tiles(` ${good} `), good);
+  }
+  for (const bad of [
+    "on", "http://localhost/{z}/{x}/{y}", "//tiles.example.org/{z}/{x}/{y}", "javascript:alert(1)//{z}/{x}/{y}", "data:image/png,{z}{x}{y}",
+    "https://tiles.example.org/{z}/{x}.png", "https://tiles.example.org/{z}/{x}/{y}/{y}", "https://tiles.example.org/{z}/{x}/{y}/{key}",
+    "https://{x}.example.org/{z}/{x}/{y}", "https://user:pw@tiles.example.org/{z}/{x}/{y}", "https://tiles.example.org/{z}/{x}/{y}\" onload=x", "https:///{z}/{x}/{y}",
+  ]) assert.throws(() => tiles(bad), /FEATURELINK_MAP_TILES/, bad);
 });

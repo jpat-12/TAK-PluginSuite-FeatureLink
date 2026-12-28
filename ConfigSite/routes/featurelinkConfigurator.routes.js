@@ -33,8 +33,8 @@ router.use(
   })
 );
 
-// Only the pinned .js files are served; VENDOR.md and anything else in the folder is not.
-const VENDOR_FILES = new Set(["qrcode-1.4.4.min.js", "xlsx-0.20.3.full.min.js"]);
+// Only the pinned libraries are served; VENDOR.md and anything else in the folder is not.
+const VENDOR_FILES = new Set(["leaflet-1.9.4.css", "leaflet-1.9.4.min.js", "qrcode-1.4.4.min.js", "xlsx-0.20.3.full.min.js"]);
 // Generous per-user limit: a page load needs a handful of these, and the browser caches them.
 const assetLimit = rateLimit("configurator-assets", 300, 60_000);
 
@@ -42,7 +42,7 @@ router.get("/vendor/:file", assetLimit, (req, res) => {
   if (!VENDOR_FILES.has(req.params.file)) return res.status(404).end();
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "public, max-age=604800, immutable");
-  res.type("application/javascript");
+  res.type(req.params.file.endsWith(".css") ? "text/css" : "application/javascript");
   res.sendFile(path.join(ASSETS_DIR, "vendor", req.params.file), (err) => {
     if (err && !res.headersSent) res.status(404).end();
     else if (err) res.destroy();

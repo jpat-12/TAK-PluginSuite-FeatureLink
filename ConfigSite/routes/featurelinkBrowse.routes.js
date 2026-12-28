@@ -29,6 +29,7 @@ router.get("/configs/capabilities", (req, res) => {
     isAdmin: actor.isAdmin,
     canEditDisplay: access.canEditDisplay(actor),
     cloudtakUrl: clientLinks.cloudtakUrl(),
+    mapTiles: req.app.locals.mapTiles,
   });
 });
 

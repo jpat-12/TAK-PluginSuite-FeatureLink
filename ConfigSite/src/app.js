@@ -15,6 +15,7 @@ function createApp(config, { auth = createAuth(config) } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.locals.mapTiles = config.mapTiles || "";
 
   app.get("/healthz", (req, res) => res.type("text").send("ok"));
   app.use("/static", express.static(path.join(ROOT, "public"), { index: false, maxAge: "5m" }));
