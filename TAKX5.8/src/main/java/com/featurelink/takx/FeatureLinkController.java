@@ -356,6 +356,7 @@ public final class FeatureLinkController {
     }
 
     private void downloadLayerNow(ArcGISLayer layer) {
+        layer.lastTry = System.currentTimeMillis();
         String token = null;
         if ("private".equals(layer.type)) {
             askForTokenHostIfNeeded(layer.url, layer.name);
@@ -550,7 +551,7 @@ public final class FeatureLinkController {
         long now = System.currentTimeMillis();
         for (ArcGISLayer layer : layersSnapshot()) {
             long period = layer.recurrenceMillis();
-            if (layer.downloadEnabled && period > 0 && now - layer.lastSync >= period) {
+            if (layer.downloadEnabled && period > 0 && now - Math.max(layer.lastSync, layer.lastTry) >= period) {
                 downloadLayerNow(layer);
             }
         }

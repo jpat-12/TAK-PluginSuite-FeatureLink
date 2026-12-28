@@ -22,6 +22,8 @@ public class ArcGISLayer {
     /** Markers actually placed by the last download in this session; -1 = not downloaded yet. Not persisted. */
     public transient long onMapCount = -1;
     public long lastSync = 0;
+    /** When a download last started, also if it failed. Not persisted. */
+    public transient long lastTry = 0;
     public boolean downloadEnabled = false;
     public int recurrenceInterval = 180;  // 0 = disabled; >0 = auto-refresh every N units
     public String recurrenceUnit = "s";   // "s", "min", "hr" — UI only edits in seconds now,

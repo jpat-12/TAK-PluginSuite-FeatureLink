@@ -6,6 +6,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -274,11 +275,16 @@ public class ArcGISRestClient {
         String params = "where=1%3D1&outFields=*&outSR=4326&f=json"
                 + (token != null ? "&token=" + enc(token) : "");
         String response = httpGet(layerUrl + "/query?" + params, null);
-        if (response == null) return results;
+        // Not an empty list: the caller would take that for "every feature was deleted".
+        if (response == null) throw new IOException("the server did not answer");
 
         JSONObject json = new JSONObject(response);
         JSONArray features = json.optJSONArray("features");
-        if (features == null) return results;
+        if (features == null) {
+            JSONObject error = json.optJSONObject("error");
+            throw new IOException(error == null ? "the server sent no features"
+                    : error.optString("message", "the server refused"));
+        }
 
         for (int i = 0; i < features.length(); i++) {
             try {
