@@ -114,6 +114,10 @@ namespace FeatureLink.Services
                 return "Windows denied access to a file this plugin needs. "
                      + "Check the permissions on %AppData%\\WinTAK\\FeatureLink.";
 
+            // The parser's own words ("Unexpected end of content while loading JObject") mean nothing here.
+            if (ex is Newtonsoft.Json.JsonException)
+                return "The answer could not be read. The link may not lead to an ArcGIS layer.";
+
             if (ex is System.IO.IOException)
                 return "A file could not be read or written: " + Clean(ex.Message);
 
@@ -130,7 +134,7 @@ namespace FeatureLink.Services
                     // The single most important message in this file — see the class remarks.
                     return signedIn
                         ? "That layer is not shared publicly, and your ArcGIS sign-in does not open it. "
-                        + "Check that the layer is shared with you, or add it from My ArcGIS Layers."
+                        + "Check that the layer is shared with you, or download it from the Layers tab, which lists what your account holds."
                         : "That layer is not public. Sign in to ArcGIS first, then add it.";
 
                 case 403:
@@ -142,6 +146,9 @@ namespace FeatureLink.Services
                 case 404:
                     return "No ArcGIS service was found at that URL. Check the address — it should end "
                          + "in /FeatureServer or /FeatureServer/0.";
+
+                case 400 when (ex.Message ?? string.Empty).IndexOf("Invalid URL", StringComparison.OrdinalIgnoreCase) >= 0:
+                    return "There is no layer at that link. It may have been deleted, or the link is not complete.";
 
                 case 400:
                     return "ArcGIS rejected the request as invalid: " + Clean(ex.Message)

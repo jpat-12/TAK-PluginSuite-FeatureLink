@@ -1,5 +1,9 @@
 # WinTAK 5.7 — Parity Gap Report (C-17)
 
+> **Closed 2026-12-23.** `WinTAK5.7/` no longer has its own copy of the plugin: it builds the source in
+> `WinTAK5.6/`, so every gap below is gone and phase 8 (drift guard) is met by a unit test. This page
+> is kept as the record of what was wrong. Loading it in a real WinTAK 5.7 is still to do.
+
 **Owner:** WP3. **Status:** gap analysis complete; **full re-fork deliberately NOT attempted** —
 descoped by the owner as too large for the remaining budget. Two bounded, safety-relevant fixes
 were applied (§5). Everything else below is **deferred**.

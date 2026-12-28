@@ -4,13 +4,13 @@ plugins {
 
 group = 'com.featurelink.takx'
 description = 'FeatureLink plugin for TAKX'
-// The suite has one version, in ../VERSION (VERSIONING.md section 1). FeatureLinkConstants.VERSION
+// The version is in ../versions/takx5.8 (VERSIONING.md section 1). FeatureLinkConstants.VERSION
 // must be a compile-time constant for @PluginSpecification, so it is a literal checked here and
 // by .github/scripts/check_versions.py.
-version = file('../VERSION').text.trim()
+version = file('../versions/takx5.8').text.trim()
 def constantsVersion = (file('src/main/java/com/featurelink/takx/FeatureLinkConstants.java').text =~ /VERSION\s*=\s*"([^"]+)"/)[0][1]
 if (constantsVersion != version) {
-    throw new GradleException("FeatureLinkConstants.VERSION is ${constantsVersion} but ../VERSION is ${version}; set it to ${version}.")
+    throw new GradleException("FeatureLinkConstants.VERSION is ${constantsVersion} but ../versions/takx5.8 is ${version}; set it to ${version}.")
 }
 
 // ---------------------------------------------------------------------------------------
@@ -70,7 +70,10 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 17   // TAKX 5.x runs on Java 17; any JDK 17+ can build
+    // Must be JDK 17's own compiler, whatever JDK runs Gradle. JDK 21 and later write unnamed method
+    // parameters even with release 17, and TAKX 5.8 then refuses the jar ("Failed to process plugin jar").
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+    options.release = 17
     options.encoding = 'UTF-8'
     options.compilerArgs << '-Xlint:deprecation'
 }

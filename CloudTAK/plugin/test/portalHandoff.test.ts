@@ -1,7 +1,7 @@
 // T-607: "Open in CloudTAK" links from TAK Portal.
 //
 // TAK Portal builds <cloudtak>/#featurelink-import=<base64url(UTF-8 JSON)> in
-// TAKPortal/assets/featurelink-configurator/featurelink-links.js; `portalLink` below encodes the
+// ConfigSite/assets/configurator/featurelink-links.js; `portalLink` below encodes the
 // same way, so these tests pin the contract from the CloudTAK side.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -82,9 +82,13 @@ describe('what a link may carry', () => {
         expect(describeHandoff(JSON.stringify({ v: 1, type: 'pli_endpoint', url: LAYER }))).toBeNull();
     });
 
-    it('refuses a config with no layer URL or a non-https one', () => {
+    it('accepts a plain http:// layer and says in the prompt that it is not encrypted', () => {
+        const offer = describeHandoff(JSON.stringify({ ...CONFIG, url: 'http://gis.example.com/arcgis/rest/services/x/FeatureServer/0' }));
+        expect(offer?.host).toBe('gis.example.com (plain http://, not encrypted)');
+    });
+
+    it('refuses a config with no layer URL or one that is not http(s)', () => {
         expect(describeHandoff(JSON.stringify({ v: 2, layer: { name: 'x' }, sym: { t: 's' } }))).toBeNull();
-        expect(describeHandoff(JSON.stringify({ ...CONFIG, url: 'http://insecure.example.com/arcgis/rest/services/x/FeatureServer/0' }))).toBeNull();
         expect(describeHandoff(JSON.stringify({ ...CONFIG, url: 'javascript:alert(1)' }))).toBeNull();
         expect(describeHandoff('{"__proto__": {"polluted": 1}, "v": 2, "url": "x"}')).toBeNull();
     });

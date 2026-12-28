@@ -96,7 +96,7 @@ namespace FeatureLink.Tests
         {
             var s = ShareConfig.Parse(J(json));
             Assert.False(s.Ok);
-            Assert.Equal("Received a FeatureLink file with no layer URL.", s.Error);
+            Assert.Equal("That FeatureLink file has no layer in it.", s.Error);
             Assert.Null(s.UrlRejectReason);
         }
 
@@ -112,7 +112,7 @@ namespace FeatureLink.Tests
             var s = ShareConfig.Parse(new JObject { ["url"] = url }.ToString());
             Assert.False(s.Ok);
             Assert.NotNull(s.UrlRejectReason);
-            Assert.Equal("Rejected a shared layer: " + s.UrlRejectReason, s.Error);
+            Assert.Equal("That shared layer can't be used. " + s.UrlRejectReason, s.Error);
             Assert.Equal(url, s.Url);
         }
 
@@ -249,9 +249,10 @@ namespace FeatureLink.Tests
         [InlineData("not json")]
         [InlineData("[1,2,3]")]
         [InlineData("{ 'url': ")]
-        public void Malformed_json_throws_for_the_caller_to_report(string json)
+        public void Malformed_json_says_what_to_do_instead_of_the_parsers_words(string json)
         {
-            Assert.ThrowsAny<Exception>(() => ShareConfig.Parse(J(json)));
+            Assert.Equal("That file is damaged or is not a FeatureLink file. Ask for it to be sent again.",
+                ShareConfig.Parse(J(json)).Error);
         }
 
         [Fact]
@@ -259,7 +260,37 @@ namespace FeatureLink.Tests
         {
             string nested = new string('[', 500) + new string(']', 500);
             string json = "{\"url\":\"" + LayerUrl + "\",\"sym\":" + nested + "}";
-            Assert.ThrowsAny<JsonException>(() => ShareConfig.Parse(json));
+            Assert.False(ShareConfig.Parse(json).Ok);
+        }
+
+        [Theory]
+        [InlineData("pli_endpoint")]
+        [InlineData("pli_config")]
+        public void A_team_invite_is_not_a_layer(string type)
+        {
+            var s = ShareConfig.Parse(J("{ 'v': 1, 'type': '" + type + "', 'url': '" + LayerUrl + "' }"));
+            Assert.True(s.Ok);
+            Assert.True(s.IsTeamInvite);
+            Assert.Equal(LayerUrl, s.Url);
+            Assert.False(ShareConfig.Parse(J("{ 'url': '" + LayerUrl + "' }")).IsTeamInvite);
+        }
+
+        [Fact]
+        public void A_team_invite_with_an_unsafe_link_is_refused()
+        {
+            var s = ShareConfig.Parse(J("{ 'type': 'pli_endpoint', 'url': 'https://10.1.2.3/arcgis/rest/services/T/FeatureServer/0' }"));
+            Assert.StartsWith("That team invite can't be used.", s.Error);
+        }
+
+        [Fact]
+        public void A_layer_code_keeps_its_name_and_sign_in_settings_are_refused()
+        {
+            var s = ShareConfig.Parse(J("{ 'v': 1, 'type': 'layer_config', 'url': '" + LayerUrl + "', 'name': 'Hydrants', 'private': true }"));
+            Assert.True(s.Ok);
+            Assert.False(s.IsTeamInvite);
+            Assert.Equal("Hydrants", s.Name);
+            Assert.True(s.IsPrivate);
+            Assert.False(ShareConfig.Parse(J("{ 'type': 'credentials', 'portal': 'https://example.com' }")).Ok);
         }
     }
 }

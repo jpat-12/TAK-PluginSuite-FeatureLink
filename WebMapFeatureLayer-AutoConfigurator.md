@@ -85,7 +85,7 @@ Two prerequisites not yet built (per `WinTAK5.6/README.md` and the earlier surve
 
 TAK Portal generates iconsets the same way every other platform does — it is not privileged.
 
-- **New service**: `TAKPortal/services/featurelinkArcgisIconset.service.js` — Node implementation of the Phase 0 spec (decode base64 `esriPMS.imageData`, resize to 32×32 via `sharp`, build `iconset.xml`, zip, using `crypto.createHash('sha256')` for the UID exactly as specified).
+- **New service**: `ConfigSite/services/featurelinkArcgisIconset.service.js` — Node implementation of the Phase 0 spec (decode base64 `esriPMS.imageData`, resize to 32×32 via `sharp`, build `iconset.xml`, zip, using `crypto.createHash('sha256')` for the UID exactly as specified).
 - **Reuse, don't duplicate ingestion**: feed the generated zip through the *existing* `services/featurelinkCustomIcons.service.js` ingest path (already parses an uploaded zip's `iconset.xml` for `uid`/`defaultGroup`, registers it in the manifest).
 - **New route**: `POST /api/featurelink/admin/custom-icons/from-arcgis`, taking a Web Map/FeatureServer URL (+ optional field override), canonicalizing per the spec, calling the new service, then the existing ingest function.
 - **Automatic, not a button**: fires the moment a layer is loaded from a URL in Map-Based Config / Single FeatureLayer Import — no separate click (see "One-link" section below).

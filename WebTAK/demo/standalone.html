@@ -2,8 +2,51 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>FeatureLink viewer without WebTAK</title>
-<body style="background:#22303c">
+<title>FeatureLink without WebTAK</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #22303c; }
+  #map { position: fixed; inset: 0; cursor: grab; }
+  #map canvas:first-child { display: block; }
+</style>
+<div id="map"><canvas></canvas></div>
+<script>
+  // A stand-in for WebTAK's map: it drags, zooms with the wheel, and answers getMapProperties().
+  const at = { center: [-89.65, 39.79], zoom: 11.5 };
+  const canvas = document.querySelector('#map canvas');
+  const world = () => 256 * 2 ** at.zoom;
+  const yOf = (lat) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+  const latOf = (y) => (Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) * 360) / Math.PI - 90;
+  function drawGrid() {
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    const ctx = canvas.getContext('2d');
+    const step = [0.01, 0.02, 0.05, 0.1, 0.5, 1, 5, 10, 30].find((s) => (s / 360) * world() > 90) || 30;
+    ctx.strokeStyle = '#3b5063'; ctx.fillStyle = '#8fa6b8'; ctx.font = '11px system-ui';
+    for (let i = -20; i <= 20; i++) {
+      const lon = (Math.round(at.center[0] / step) + i) * step;
+      const lat = (Math.round(at.center[1] / step) + i) * step;
+      const x = ((lon - at.center[0]) / 360) * world() + innerWidth / 2;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, innerHeight);
+      if (Math.abs(lat) < 85) {
+        const y = (yOf(lat) - yOf(at.center[1])) * world() + innerHeight / 2;
+        ctx.moveTo(0, y); ctx.lineTo(innerWidth, y); ctx.fillText(lat.toFixed(2), 4, y - 3);
+      }
+      ctx.stroke(); ctx.fillText(lon.toFixed(2), x + 3, 12);
+    }
+  }
+  let from = null;
+  addEventListener('resize', drawGrid);
+  document.getElementById('map').addEventListener('pointerdown', (e) => { from = [e.clientX, e.clientY]; });
+  addEventListener('pointerup', () => { from = null; });
+  addEventListener('pointermove', (e) => {
+    if (!from) return;
+    at.center = [at.center[0] - ((e.clientX - from[0]) / world()) * 360, latOf(yOf(at.center[1]) - (e.clientY - from[1]) / world())];
+    from = [e.clientX, e.clientY];
+    drawGrid();
+  });
+  document.getElementById('map').addEventListener('wheel', (e) => { at.zoom = Math.max(2, Math.min(18, at.zoom - e.deltaY / 400)); drawGrid(); });
+  drawGrid();
+  window.WebTAK = { map: { getMapProperties: () => ({ ...at, mapMode: '2D' }) } };
+</script>
+<script src="fake-servers.js"></script>
 <script src="../dist/featurelink-webtak.plugin.js"></script>
-</body>
 </html>

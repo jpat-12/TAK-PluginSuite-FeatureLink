@@ -30,6 +30,10 @@ namespace FeatureLink.Services
         /// away, which is the whole of C-07 on this platform.</summary>
         public JObject Renderer { get; set; }
         public JObject Raw { get; set; }
+
+        /// <summary>The layer's icons were replaced while its symbols were read, so the markers on the
+        /// map show the old ones and have to be made again.</summary>
+        public bool IconsReplaced { get; set; }
     }
 
     /// <summary>Result of a paged feature download (C-06). <see cref="Truncated"/> is true when the
@@ -1145,6 +1149,26 @@ namespace FeatureLink.Services
             bool ok = (bool?)result["success"] ?? false;
             if (!ok) Log.Warn("ArcGIS rejected the PLI update: " + DescribeEditError(result));
             return ok;
+        }
+
+        /// <summary>Deletes every row this device wrote to the layer, including ones left behind by a
+        /// failed send. Returns how many were deleted; throws with the reason if the layer refuses.</summary>
+        public async Task<int> DeletePliFeaturesAsync(string serviceUrl, string token, string uid,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (string.IsNullOrWhiteSpace(uid)) throw new ArgumentException("no device ID", nameof(uid));
+            var form = new Dictionary<string, string>
+            {
+                ["where"] = "uid = '" + uid.Replace("'", "''") + "'",
+                ["f"] = "json",
+            };
+            var json = await ArcGisHttp.PostFormJsonAsync(_http, EnsureLayerIndex(serviceUrl) + "/deleteFeatures",
+                form, token, cancellationToken).ConfigureAwait(false);
+            var results = json["deleteResults"] as JArray ?? new JArray();
+            foreach (var result in results.OfType<JObject>())
+                if (!((bool?)result["success"] ?? false))
+                    throw new ArcGisServiceException("ArcGIS refused the delete: " + DescribeEditError(result));
+            return results.Count;
         }
 
         /// <summary>ArcGIS returns the only actionable diagnostic for a failed edit (schema

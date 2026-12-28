@@ -27,6 +27,9 @@ public final class MarkerIconFactory {
     /** Icons are drawn at a fixed resolution and scaled by TAKX; this keeps them crisp. */
     private static final int SCALE = 2;
 
+    /** Sharp at 28 px on screens scaled up to 300%. */
+    private static final int LIST_SIZE_PX = 40;
+
     private final Map<String, BufferedImage> cache = new ConcurrentHashMap<>();
 
     public static String key(String shape, int fillArgb, int outlineArgb, int sizePx) {
@@ -37,6 +40,20 @@ public final class MarkerIconFactory {
     public BufferedImage icon(String shape, int fillArgb, int outlineArgb, int sizePx) {
         return cache.computeIfAbsent(key(shape, fillArgb, outlineArgb, sizePx),
                 k -> render(shape, fillArgb, outlineArgb, sizePx));
+    }
+
+    /**
+     * The same drawn shape at a size that stays sharp in a list, from its {@link #key}. Any other
+     * icon, such as a layer's own picture, comes back as it is.
+     */
+    public static BufferedImage enlarged(String key, BufferedImage icon) {
+        String[] p = key.split(":");
+        if (p.length != 4) return icon;
+        try {
+            return render(p[0], Integer.parseUnsignedInt(p[1], 16), Integer.parseUnsignedInt(p[2], 16), LIST_SIZE_PX);
+        } catch (NumberFormatException e) {
+            return icon;
+        }
     }
 
     static BufferedImage render(String shape, int fillArgb, int outlineArgb, int sizePx) {

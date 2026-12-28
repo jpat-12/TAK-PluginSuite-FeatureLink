@@ -20,7 +20,7 @@ same source layer, without ever talking to each other.
 
 `<usericon iconsetpath="{uid}/{group}/{filename}">` is resolved **by string**, not by image
 content. This was confirmed by decompiling ATAK 5.6's `com.atakmap.android.icons.IconsMapAdapter.addIconset()`
-(see `TAKPortal/services/featurelinkCustomIcons.service.js` for the annotated findings). The two
+(see `ConfigSite/services/featurelinkCustomIcons.service.js` for the annotated findings). The two
 facts that make federated generation work:
 
 1. **UID comes from `iconset.xml`, verbatim.** When a zip's `iconset.xml` parses with a

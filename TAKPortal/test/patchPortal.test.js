@@ -89,20 +89,17 @@ for (const v2 of [false, true]) {
     assert.deepEqual(read(dir), before);
   });
 
-  test(`${name}: field pages are open to any signed-in user, the admin page is not`, () => {
+  test(`${name}: every FeatureLink address is open to any signed-in user`, () => {
     const dir = portal({ v2 });
     run(dir);
-    const { PERMISSIONS, required } = require(path.join(dir, "services/permissions.registry.js"));
+    const { required } = require(path.join(dir, "services/permissions.registry.js"));
     const allowed = require(path.join(dir, "services/portalAuth.middleware.js"));
-    for (const p of ["/featurelink", "/api/featurelink/configs", "/featurelink-configs/configurator/",
-      "/api/featurelink/admin/datasets", "/api/featurelink/admin/custom-icons"]) {
+    for (const p of ["/featurelink", "/featurelink/assets/featurelink-links.js", "/api/featurelink/configs",
+      "/featurelink-configs", "/featurelink-configs/configurator"]) {
       assert.deepEqual(required(p), [], p);
       assert.equal(allowed(p, false), true, p);
     }
-    assert.deepEqual(required("/featurelink-configs"), ["page.featurelink_configs"]);
-    assert.equal(allowed("/featurelink-configs", false), false);
-    // Must land in a section this version's permission editor shows.
-    assert.equal(PERMISSIONS.pages.featurelink_configs.section, v2 ? "operations" : "administration");
+    assert.equal(required("/featurelink-configsx"), null);
   });
 }
 

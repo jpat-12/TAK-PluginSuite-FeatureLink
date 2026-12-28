@@ -50,13 +50,13 @@ export function canonicalizeLayerUrl(sourceUrl: string): CanonicalLayer {
     try { u = new URL(raw); }
     catch { throw new Error(`Not a valid URL: ${raw}`); }
 
-    if (u.protocol.toLowerCase() !== 'https:') {
-        // http:// is mixed content inside CloudTAK and fails opaquely in the browser; refusing it
-        // here turns "Failed to fetch" in the console into a message the operator can act on.
-        throw new Error(`Only https:// service URLs are supported (got ${u.protocol.replace(/:$/, '')}://).`);
+    // http:// is allowed (owner decision, 2026-12-23). A browser blocks it as mixed content inside an
+    // https CloudTAK, so arcgisHttp.ts sends those requests through CloudTAK's own plugin proxy.
+    const scheme = u.protocol.toLowerCase().replace(/:$/, '');
+    if (scheme !== 'https' && scheme !== 'http') {
+        throw new Error(`Only http:// and https:// service URLs are supported (got ${scheme}://).`);
     }
 
-    const scheme = 'https';
     const host = u.host.toLowerCase();
     const path = u.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
 
@@ -97,6 +97,11 @@ export function serviceRootOf(sourceUrl: string): string | null {
 
 // ── Request-target trust ─────────────────────────────────────────────────────
 
+/** True for a plain-HTTP URL: nothing sent to or read from it is encrypted. */
+export function isPlainHttp(url: string): boolean {
+    try { return new URL(url).protocol === 'http:'; } catch { return false; }
+}
+
 function hostOf(url: string): string | null {
     try { return new URL(url).host.toLowerCase(); } catch { return null; }
 }
@@ -126,6 +131,8 @@ export function isTokenTrustedHost(targetUrl: string, portalUrl: string): boolea
     const target = hostOf(targetUrl);
     const portal = hostOf(portalUrl) ?? 'www.arcgis.com';
     if (!target) return false;
+    // Never over plain HTTP, even to the portal's own host: the token would be readable in transit.
+    if (new URL(targetUrl).protocol !== 'https:') return false;
     return registrableSuffixMatch(target, portal);
 }
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <dimen name="fl_edge">14dp</dimen>
+    <dimen name="fl_gap">8dp</dimen>
+    <dimen name="fl_bar_height">54dp</dimen>
+    <dimen name="fl_press">44dp</dimen>
+    <dimen name="fl_radius">8dp</dimen>
+    <dimen name="fl_radius_dialog">12dp</dimen>
+
+    <!-- Overpass sits high in its line. This much above the text centers it in buttons and rows. -->
+    <dimen name="fl_text_drop">2dp</dimen>
+
+    <dimen name="fl_text_heading">21sp</dimen>
+    <dimen name="fl_text_title">18sp</dimen>
+    <dimen name="fl_text_row">17sp</dimen>
+    <dimen name="fl_text_body">16sp</dimen>
+    <dimen name="fl_text_small">15sp</dimen>
+
+</resources>

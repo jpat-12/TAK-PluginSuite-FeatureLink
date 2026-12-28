@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Required by ATAK plugin system -->
+    <style name="AppTheme" parent="android:Theme.DeviceDefault" />
+
+    <!-- Set on the plugin's own context in FeatureLinkMapComponent, so ATAK's look is untouched -->
+    <style name="ATAKPluginTheme" parent="android:Theme.DeviceDefault">
+        <item name="android:colorBackground">@color/fl_ground</item>
+        <item name="android:colorAccent">@color/fl_accent</item>
+        <item name="android:textColor">@color/fl_text</item>
+        <item name="android:editTextColor">@color/fl_text</item>
+    </style>
+
+    <!-- Text -->
+    <style name="FL.Text" parent="">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/overpass_regular</item>
+        <item name="android:textSize">@dimen/fl_text_body</item>
+        <item name="android:textColor">@color/fl_text_quiet</item>
+    </style>
+    <style name="FL.Text.Small">
+        <item name="android:textSize">@dimen/fl_text_small</item>
+    </style>
+    <style name="FL.Text.Row">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/overpass_semibold</item>
+        <item name="android:textSize">@dimen/fl_text_row</item>
+        <item name="android:textColor">@color/fl_text</item>
+        <item name="android:paddingTop">@dimen/fl_text_drop</item>
+    </style>
+    <style name="FL.Text.Title">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/overpass_bold</item>
+        <item name="android:textSize">@dimen/fl_text_title</item>
+        <item name="android:textColor">@color/fl_text</item>
+        <item name="android:paddingTop">@dimen/fl_text_drop</item>
+    </style>
+    <style name="FL.Text.Heading">
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/overpass_bold</item>
+        <item name="android:textSize">@dimen/fl_text_heading</item>
+        <item name="android:textColor">@color/fl_text</item>
+    </style>
+
+    <!-- Buttons are a row with an optional icon and a label, because a Button puts its icon at the
+         edge instead of next to the text. PanelViews.button() names them a button for TalkBack. -->
+    <style name="FL.Button" parent="">
+        <item name="android:background">@drawable/bg_button</item>
+        <item name="android:minHeight">@dimen/fl_press</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:paddingLeft">@dimen/fl_edge</item>
+        <item name="android:paddingRight">@dimen/fl_edge</item>
+    </style>
+    <style name="FL.Button.Main">
+        <item name="android:background">@drawable/bg_button_main</item>
+    </style>
+    <style name="FL.Button.Plain">
+        <item name="android:background">@drawable/bg_plain_button</item>
+    </style>
+    <style name="FL.Button.Select">
+        <item name="android:background">@drawable/bg_select</item>
+        <item name="android:minWidth">142dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">10dp</item>
+    </style>
+    <style name="FL.ButtonText" parent="">
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFamily">@font/overpass_semibold</item>
+        <item name="android:textSize">@dimen/fl_text_body</item>
+        <item name="android:textColor">@color/fl_button_text</item>
+        <item name="android:paddingTop">@dimen/fl_text_drop</item>
+    </style>
+    <style name="FL.ButtonText.Main">
+        <item name="android:fontFamily">@font/overpass_bold</item>
+        <item name="android:textSize">@dimen/fl_text_row</item>
+        <item name="android:textColor">@color/fl_button_main_text</item>
+    </style>
+    <style name="FL.ButtonText.Link">
+        <item name="android:textColor">@color/fl_link</item>
+    </style>
+    <style name="FL.ButtonText.Destructive">
+        <item name="android:textColor">@color/fl_destructive</item>
+    </style>
+    <style name="FL.ButtonIcon" parent="">
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:importantForAccessibility">no</item>
+        <item name="android:layout_marginEnd">@dimen/fl_gap</item>
+        <item name="android:tint">@color/fl_button_text</item>
+    </style>
+    <style name="FL.ButtonIcon.Main">
+        <item name="android:tint">@color/fl_button_main_text</item>
+    </style>
+    <style name="FL.ButtonIcon.Destructive">
+        <item name="android:tint">@color/fl_destructive</item>
+    </style>
+    <style name="FL.IconButton" parent="">
+        <item name="android:background">@drawable/bg_plain_button</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:minWidth">@dimen/fl_press</item>
+        <item name="android:minHeight">@dimen/fl_press</item>
+        <item name="android:tint">@color/fl_button_text</item>
+    </style>
+
+    <!-- Other controls -->
+    <style name="FL.Tab" parent="">
+        <item name="android:background">@drawable/bg_tab</item>
+        <item name="android:fontFamily">@font/overpass_regular</item>
+        <item name="android:textSize">@dimen/fl_text_row</item>
+        <item name="android:textColor">@color/fl_tab_text</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="FL.Switch" parent="android:Widget.Material.CompoundButton.Switch">
+        <item name="android:track">@drawable/switch_track</item>
+        <item name="android:thumb">@drawable/switch_thumb</item>
+        <item name="android:switchMinWidth">52dp</item>
+        <item name="android:showText">false</item>
+        <item name="android:background">@null</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+    <style name="FL.Input" parent="">
+        <item name="android:background">@drawable/bg_input</item>
+        <item name="android:fontFamily">@font/overpass_regular</item>
+        <item name="android:textSize">@dimen/fl_text_row</item>
+        <item name="android:textColor">@color/fl_text</item>
+        <item name="android:textColorHint">@color/fl_text_quiet</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingTop">11dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+    <style name="FL.Bar" parent="">
+        <item name="android:background">@color/fl_bar</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">@dimen/fl_bar_height</item>
+    </style>
+    <style name="FL.Row" parent="">
+        <item name="android:background">@drawable/line_top</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:paddingLeft">@dimen/fl_edge</item>
+        <item name="android:paddingRight">@dimen/fl_edge</item>
+        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingBottom">5dp</item>
+    </style>
+
+</resources>

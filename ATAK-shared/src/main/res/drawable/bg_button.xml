@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ripple also marks the focused control for hardware keys. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/fl_ripple">
+    <item>
+        <shape>
+            <solid android:color="@color/fl_raised" />
+            <corners android:radius="@dimen/fl_radius" />
+        </shape>
+    </item>
+</ripple>

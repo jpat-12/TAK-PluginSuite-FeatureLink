@@ -22,8 +22,8 @@ namespace FeatureLink.Services
     /// thing the new test suite covers.
     ///
     /// Semantics deliberately match the Java original exactly, including:
-    ///  • class-breaks renderers contribute only a fallback style (numeric-range matching is not
-    ///    resolved per feature — same documented limitation as AutoIconset);
+    ///  • class-breaks renderers contribute one style per number range (<see cref="Range"/>), which
+    ///    ATAK's version does not do yet;
     ///  • which of stroke/fill/marker is populated is driven by each symbol's own <c>type</c>,
     ///    not by a geometry hint, so mixed-symbol renderers resolve without the caller knowing
     ///    the layer's geometry type;
@@ -82,10 +82,12 @@ namespace FeatureLink.Services
             public IDictionary<string, StrokeStyle> StrokeByValue { get; }
             public IDictionary<string, FillStyle> FillByValue { get; }
             public IDictionary<string, MarkerStyle> MarkerByValue { get; }
+            /// <summary>The ranges of a class-breaks renderer, in its own order. Empty for the others.</summary>
+            public IReadOnlyList<Range> Ranges { get; }
 
             public Result(string field, StrokeStyle singleStroke, FillStyle singleFill, MarkerStyle singleMarker,
                 IDictionary<string, StrokeStyle> strokeByValue, IDictionary<string, FillStyle> fillByValue,
-                IDictionary<string, MarkerStyle> markerByValue)
+                IDictionary<string, MarkerStyle> markerByValue, IReadOnlyList<Range> ranges = null)
             {
                 Field = field ?? string.Empty;
                 SingleStroke = singleStroke;
@@ -94,18 +96,101 @@ namespace FeatureLink.Services
                 StrokeByValue = strokeByValue ?? new Dictionary<string, StrokeStyle>();
                 FillByValue = fillByValue ?? new Dictionary<string, FillStyle>();
                 MarkerByValue = markerByValue ?? new Dictionary<string, MarkerStyle>();
+                Ranges = ranges ?? new List<Range>();
             }
 
             public bool IsEmpty =>
                 SingleStroke == null && SingleFill == null && SingleMarker == null
-                && StrokeByValue.Count == 0 && FillByValue.Count == 0 && MarkerByValue.Count == 0;
+                && StrokeByValue.Count == 0 && FillByValue.Count == 0 && MarkerByValue.Count == 0
+                && !Ranges.Any(r => r.Marker != null || r.Stroke != null || r.Fill != null);
 
             /// <summary>True when the renderer carries polyline/polygon (esriSLS/esriSFS) styling —
             /// the part of a Portal-authored config that was previously dropped on WinTAK with no
             /// warning and no log line (Appendix F §5's concrete interop break).</summary>
             public bool HasShapeStyling =>
                 SingleStroke != null || SingleFill != null
-                || StrokeByValue.Count > 0 || FillByValue.Count > 0;
+                || StrokeByValue.Count > 0 || FillByValue.Count > 0
+                || Ranges.Any(r => r.Stroke != null || r.Fill != null);
+        }
+
+        /// <summary>One class of a class-breaks renderer. Both bounds can be infinite.</summary>
+        public sealed class Range
+        {
+            public double Min { get; }
+            public double Max { get; }
+            /// <summary>ArcGIS puts a value on a boundary in the lower class, so only the first range
+            /// holds its own minimum.</summary>
+            public bool IncludesMin { get; }
+            public JObject Symbol { get; }
+            public StrokeStyle Stroke { get; }
+            public FillStyle Fill { get; }
+            public MarkerStyle Marker { get; }
+
+            public Range(double min, double max, bool includesMin, JObject symbol)
+            {
+                Min = min; Max = max; IncludesMin = includesMin; Symbol = symbol;
+                Stroke = StrokeFrom(symbol);
+                Fill = FillFrom(symbol);
+                Marker = MarkerFrom(symbol);
+            }
+
+            /// <summary>Writes the bounds as the display config's <c>mn</c> and <c>mx</c>. There a break
+            /// holds its minimum and not its maximum, the reverse of ArcGIS, so each bound moves to the
+            /// next number a double can hold.</summary>
+            public void WriteBounds(JObject entry)
+            {
+                if (!double.IsInfinity(Min)) entry["mn"] = IncludesMin ? Min : NextUp(Min);
+                if (!double.IsInfinity(Max)) entry["mx"] = NextUp(Max);
+            }
+
+            private static double NextUp(double v)
+            {
+                // The smallest double does not survive every JSON reader; this is as good as zero.
+                if (v == 0) return 1e-300;
+                long bits = BitConverter.DoubleToInt64Bits(v);
+                return BitConverter.Int64BitsToDouble(v > 0 ? bits + 1 : bits - 1);
+            }
+        }
+
+        private static bool IsClassBreaks(JObject renderer) =>
+            OptString(renderer, "type", string.Empty).StartsWith("classBreaks", StringComparison.Ordinal);
+
+        /// <summary>True when a class-breaks renderer ranges over a number FeatureLink can't work out for
+        /// a feature: the field divided by another one or by a total, or an Arcade expression. Its
+        /// ranges must not be compared with the plain field, which would give wrong colors.</summary>
+        public static bool RangesNeedCalculation(JObject renderer)
+        {
+            if (!IsClassBreaks(renderer)) return false;
+            string normalization = OptString(renderer, "normalizationType", string.Empty);
+            return string.IsNullOrEmpty(OptString(renderer, "field", string.Empty))
+                || !string.IsNullOrEmpty(OptString(renderer, "valueExpression", string.Empty))
+                || !string.IsNullOrEmpty(OptString(renderer, "normalizationField", string.Empty))
+                || (normalization.Length > 0
+                    && !normalization.Equals("esriNormalizeNone", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>The ranges of a class-breaks renderer that have a symbol, in its order. Empty for
+        /// another renderer and when <see cref="RangesNeedCalculation"/>.</summary>
+        public static List<Range> EnumerateRanges(JObject renderer)
+        {
+            var ranges = new List<Range>();
+            if (!IsClassBreaks(renderer) || RangesNeedCalculation(renderer)) return ranges;
+            if (!(renderer["classBreakInfos"] is JArray infos)) return ranges;
+
+            // ArcGIS leaves classMinValue out when a class starts where the one before it ends.
+            double start = OptDouble(renderer, "minValue", double.NegativeInfinity);
+            bool first = true;
+            foreach (var info in infos.OfType<JObject>())
+            {
+                double min = OptDouble(info, "classMinValue", start);
+                double max = OptDouble(info, "classMaxValue", double.NaN);
+                // Without a maximum it is not a range; comparing with NaN leaves it out.
+                if (info["symbol"] is JObject symbol && min <= max)
+                    ranges.Add(new Range(min, max, first, symbol));
+                if (!double.IsNaN(max)) start = max;
+                first = false;
+            }
+            return ranges;
         }
 
         /// <summary>One classified renderer category: the attribute value it matches, its label,
@@ -223,6 +308,7 @@ namespace FeatureLink.Services
             FillStyle singleFill = null;
             MarkerStyle singleMarker = null;
             string field = string.Empty;
+            List<Range> ranges = null;
 
             if (renderer != null)
             {
@@ -256,21 +342,10 @@ namespace FeatureLink.Services
                 else if (type == "classBreaks" || type == "classBreaksRenderer")
                 {
                     field = OptString(renderer, "field", string.Empty);
-                    // Class breaks match by numeric range, not value equality — not resolvable per
-                    // feature here (same limitation as AutoIconset); only a fallback symbol is
-                    // usable as a single style for the whole layer.
+                    ranges = EnumerateRanges(renderer);
+                    // Values outside every range get the default symbol, or none. Never a range's own
+                    // symbol: that would show a feature as something it is not.
                     var fallback = renderer["defaultSymbol"] as JObject;
-                    if (fallback == null)
-                    {
-                        // Deliberately NOT classBreakInfos[0], which this used to fall back to.
-                        // Break 0 is the LOWEST-value class, so using it styles the whole layer as
-                        // if every feature sat in the bottom bucket — a map that looks
-                        // authoritative and is not. ATAK refuses here for exactly this reason;
-                        // WinTAK doing otherwise was both a divergence and the more dangerous of
-                        // the two behaviours. Refuse to style rather than mislead.
-                        Log.Info("classBreaks renderer has no defaultSymbol — declining to style "
-                                 + "(numeric range matching is not implemented).");
-                    }
                     if (fallback != null)
                     {
                         singleStroke = StrokeFrom(fallback);
@@ -291,7 +366,7 @@ namespace FeatureLink.Services
             if (!string.IsNullOrEmpty(fieldOverride)) field = fieldOverride;
 
             return new Result(field, singleStroke, singleFill, singleMarker,
-                strokeByValue, fillByValue, markerByValue);
+                strokeByValue, fillByValue, markerByValue, ranges);
         }
 
         // -------------------------------------------------------------------------

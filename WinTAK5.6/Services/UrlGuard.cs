@@ -40,17 +40,17 @@ namespace FeatureLink.Services
         public static Result ValidateServiceUrl(string url, bool requireServicePath = true)
         {
             if (string.IsNullOrWhiteSpace(url))
-                return Result.Deny("The URL is empty.");
+                return Result.Deny("Paste a link first.");
             url = url.Trim();
             if (url.Length > MaxUrlLength)
                 return Result.Deny($"The URL is longer than {MaxUrlLength} characters.");
 
             Uri uri;
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri))
-                return Result.Deny("That is not a valid absolute URL.");
+                return Result.Deny("That is not a complete link. Copy the whole address, starting with https://.");
 
             if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-                return Result.Deny($"Only https:// URLs are accepted (got \"{uri.Scheme}\").");
+                return Result.Deny("The link has to start with https://.");
 
             // "https://services.arcgis.com@10.0.0.1/..." reads as an ArcGIS host but connects to
             // the part after the '@'. No ArcGIS URL carries user-info, so refuse it outright.

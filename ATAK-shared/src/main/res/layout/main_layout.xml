@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/tabs_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="@color/fl_ground">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/fl_bar_height"
+            android:orientation="horizontal"
+            android:background="@color/fl_bar"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="8dp"
+                android:src="@drawable/ic_launcher"
+                android:contentDescription="FeatureLink" />
+
+            <TextView
+                android:id="@+id/tab_layers"
+                style="@style/FL.Tab"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginTop="6dp"
+                android:text="Layers" />
+
+            <TextView
+                android:id="@+id/tab_position"
+                style="@style/FL.Tab"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginTop="6dp"
+                android:text="My position" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/account_btn"
+                style="@style/FL.IconButton"
+                android:layout_width="@dimen/fl_press"
+                android:layout_height="@dimen/fl_press"
+                android:src="@drawable/ic_account"
+                android:contentDescription="Account and settings"
+                android:layout_gravity="center_vertical" />
+
+        </LinearLayout>
+
+        <!-- Shown when a newer FeatureLink is out for this ATAK version -->
+        <TextView
+            android:id="@+id/update_banner"
+            style="@style/FL.Text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="@dimen/fl_press"
+            android:gravity="center_vertical"
+            android:background="@color/fl_raised"
+            android:paddingStart="@dimen/fl_edge"
+            android:paddingEnd="@dimen/fl_edge"
+            android:paddingTop="8dp"
+            android:paddingBottom="6dp"
+            android:textColor="@color/fl_text"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:id="@+id/page_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+    </LinearLayout>
+
+    <!-- Pages over the tabs with their own back button: one layer, add layer, team, account -->
+    <FrameLayout
+        android:id="@+id/overlay_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/fl_ground"
+        android:clickable="true"
+        android:visibility="gone" />
+
+    <!-- ArcGIS sign-in, over the whole panel -->
+    <FrameLayout
+        android:id="@+id/oauth_webview_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/white"
+        android:visibility="gone" />
+
+</FrameLayout>

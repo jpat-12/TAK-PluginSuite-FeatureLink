@@ -56,6 +56,17 @@ updates:
         versions: [">=6.1.0"]
 
   - package-ecosystem: npm
+    directory: "/ConfigSite"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, configsite]
+    commit-message:
+      prefix: "deps(configsite)"
+
+  - package-ecosystem: npm
     directory: "/TAKPortal"
     target-branch: dev
     schedule:
@@ -87,10 +98,9 @@ updates:
     commit-message:
       prefix: "deps(wintak5.7)"
 
-  # ── Gradle (both ATAK trees) ──────────────────────────────────────────────
-  # NOTE: this does NOT cover buildtools/atak-gradle-takdev.jar, which is a tracked binary
-  # blob rather than a resolved dependency. That is pinned by SHA-256 in
-  # .github/pinned-binaries.sha256 and verified by the `pinned-binaries` job.
+  # ── Gradle (the ATAK trees) ──────────────────────────────────────────────
+  # NOTE: this does NOT cover the ATAK SDK's atak-gradle-takdev.jar, which each build reads
+  # from the SDK it targets.
   - package-ecosystem: gradle
     directory: "/ATAK5.6"
     target-branch: dev
@@ -119,6 +129,44 @@ updates:
     labels: [dependencies, atak]
     commit-message:
       prefix: "deps(atak5.7)"
+    ignore:
+      # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
+      # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.
+      - dependency-name: "com.android.application"
+        versions: [">=9"]
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.3"]
+
+  - package-ecosystem: gradle
+    directory: "/ATAK5.8"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, atak]
+    commit-message:
+      prefix: "deps(atak5.8)"
+    ignore:
+      # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
+      # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.
+      - dependency-name: "com.android.application"
+        versions: [">=9"]
+      - dependency-name: "gradle-wrapper"
+        versions: [">=9"]
+      - dependency-name: "org.jetbrains.kotlin*"
+        versions: [">=2.3"]
+
+  - package-ecosystem: gradle
+    directory: "/ATAK5.9"
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, atak]
+    commit-message:
+      prefix: "deps(atak5.9)"
     ignore:
       # The ATAK SDK's takdev plugin needs applicationVariants, which Android Gradle Plugin 9
       # removed, so the plugin does not build on it. Gradle 9 and newer Kotlin go with it.

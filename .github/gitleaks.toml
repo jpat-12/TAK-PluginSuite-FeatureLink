@@ -45,7 +45,7 @@ paths = [
   # describe. It is gitignored and must never reach a remote in any case.
   '''FEATURELINK-AUDIT-CHECKLIST\.md''',
   # The icon corpora are 14,900 binary files; scanning them is pure cost.
-  '''TAKPortal/assets/featurelink-configurator/icons/.*''',
+  '''ConfigSite/assets/configurator/icons/.*''',
   '''Infra-TAK/featurelink_displayconfig_assets/icons/.*''',
   # The OAuth relay's REGISTERED_ORIGINS allowlist must name the real CloudTAK origin(s) or
   # sign-in fails closed ("no registered FeatureLink origins"). The page is served publicly on

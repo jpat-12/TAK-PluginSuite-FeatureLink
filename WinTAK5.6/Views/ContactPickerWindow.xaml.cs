@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace FeatureLink.Views
 {
     /// <summary>
-    /// Minimal contact picker for the Layers-tab Share button — WinTAK has no built-in
+    /// Minimal contact picker for a layer's Share button — WinTAK has no built-in
     /// list-selection dialog equivalent to ATAK's AlertDialog.setItems(), so this is a small
     /// dedicated Window rather than pulling in a new UI-toolkit dependency for one picker.
     /// </summary>
@@ -25,6 +26,9 @@ namespace FeatureLink.Views
             InitializeComponent();
             ContactList.ItemsSource = contacts;
         }
+
+        private void ContactList_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            ShareButton.IsEnabled = ContactList.SelectedItem != null;
 
         private void Share_Click(object sender, RoutedEventArgs e) => TryAccept();
 

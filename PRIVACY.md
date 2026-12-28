@@ -1,14 +1,13 @@
 # FeatureLink — Privacy and Data-Handling Statement
 
 **Applies to:** the FeatureLink plugin suite — ATAK 5.6/5.7, WinTAK 5.6/5.7, CloudTAK,
-TAKX 5.8, TAK Portal, Infra-TAK.
+TAKX 5.8, WebTAK, the FeatureLink config site, TAK Portal, Infra-TAK.
 **Status of this document:** it describes the software **as it actually behaves today**,
-including behaviour that is a problem. §6 records a retention gap that is unresolved in
-code. Nothing here is aspirational.
+including behaviour that is a problem. Nothing here is aspirational.
 
 > **Read §2 and §6 before you enable PLI auto-send.** This software transmits a responder's
-> real-time position to a third-party commercial cloud service, and there is currently no
-> way to delete it from within any FeatureLink client.
+> real-time position to a third-party commercial cloud service, where it stays until someone
+> deletes it.
 
 Audit provenance: this document closes **C-35** (adjudicated CRITICAL, governance) and
 records the PLI-retention coverage gap from checklist Appendix F §5.
@@ -48,7 +47,7 @@ is taken from the code, not from documentation — ATAK
 | Field | Type | What it contains | Sensitivity |
 |---|---|---|---|
 | `uid` | string | The device's TAK unique identifier | **Persistent device identifier** — links every position report from this device together, across incidents |
-| `source_system` | string | `ATAK`, `WinTAK`, `CloudTAK` or `TAKX` | Reveals the operator's platform |
+| `source_system` | string | `ATAK`, `WinTAK`, `CloudTAK`, `TAKX` or `WebTAK` | Reveals the operator's platform |
 | `source_layer` | string | Origin layer, when the feature was relayed | Low |
 | `source_objectid` | string | Origin object id, when relayed | Low |
 | `cot_type` | string | Cursor-on-Target type (e.g. `a-f-G-U-C`) | Reveals affiliation and unit role |
@@ -86,14 +85,41 @@ a changed name or remarks) back to the row it came from. This overwrites that ro
 everyone who uses the layer, so it is always confirmed first, and only the moved point and the
 single columns the name and remarks were read from are written.
 
-### 2.3 What is *not* transmitted
+**WebTAK** can also change, move, add and delete features in a layer, when the layer allows it. It
+finds TAK items to send by asking the TAK Server the operator is signed in to for what it heard in
+the last hours (24 at most). Its position comes from the browser or from a place the operator picks,
+goes out every 30 seconds until they stop it or close the tab, and is not sent when the browser knows
+it only to more than 1 km.
+
+### 2.3 Update check
+
+When it starts, each app asks GitHub (`api.github.com`) for the latest FeatureLink release, so it can say
+when a newer version of that app is out. TAK Portal, infra-TAK and the config site do this from the browser when
+their FeatureLink page opens (on the config site only for admins), and WebTAK when its panel opens. The request is the same from every app. It holds no callsign, position, account or
+device ID, but GitHub does see the internet address it came from. Without a connection nothing happens.
+There is no setting to turn it off; blocking `api.github.com` on your network stops it.
+
+### 2.4 Background map on the config site
+
+The layer setup page of the config site draws the layer's markers over a background map. The person's
+browser asks for that map's pictures directly from the U.S. Geological Survey (`basemap.nationalmap.gov`),
+a United States government server. Each request names one square of the map, so the server learns
+**which area is being looked at**, which is the area the layer covers, and the internet address it came from.
+It gets no marker, name, value, layer address, account or cookie, and not the address of your site.
+An uploaded file works the same: the file stays on your site, but the area it covers can be told from the map squares.
+
+Nothing is requested before a layer is loaded and its map is on screen. In `ConfigSite/.env`,
+`FEATURELINK_MAP_TILES=off` turns the background map off, and an address there uses your own map server
+instead. Do one of these if the area itself is sensitive.
+
+### 2.5 What is *not* transmitted
 
 - No contacts list, no message history, no chat.
 - No device telemetry, analytics, crash reporting or usage metrics — the suite contains no
   analytics SDK of any kind.
 - Nothing is sent to the FeatureLink authors or to any FeatureLink-operated server. There is
-  no FeatureLink backend. All traffic goes to the ArcGIS endpoint **the operator configured**
-  and to the TAK server the client is already connected to.
+  no FeatureLink backend. Apart from the update check and the background map above, traffic goes to the ArcGIS endpoint
+  **the operator configured** and to the TAK server the client is already connected to.
 
 ---
 
@@ -160,6 +186,8 @@ fix the sharing level before any responder enables auto-send.
 | **TAKX 5.8** | ArcGIS username, portal URL, OAuth client ID and refresh token (`auth.json`); saved layers, display configs and PLI settings (`settings.json`). The access token is kept in memory only | `~/.takx/FeatureLink/` in the user's home folder | Owner-only file permissions where the OS supports them (POSIX); on Windows it relies on the user profile's default ACL. **Not encrypted at rest** |
 | **CloudTAK** | Portal URL in `localStorage`; refresh token and username in **`sessionStorage`** | Browser storage for the CloudTAK origin | Plaintext, and readable by any script running on that origin. `sessionStorage` is per-tab and cleared when the tab closes, which bounds exposure — but **this remains the weakest of the three**, and any cross-site-scripting flaw in the CloudTAK origin reads it |
 
+**WebTAK** keeps the layer list, display configs, their icons, the callsign, the portal URL, the PLI layer URL and a random browser ID in `localStorage`, unencrypted. Both ArcGIS tokens are kept in memory only and are gone when the tab closes or reloads.
+
 **On-device PLI breadcrumb history** is capped at **5 points** (`MAX_HISTORY = 5` in both
 `PliHistoryOverlay.java` and `cot.ts`), is held in memory / on the map only, and is discarded
 when the plugin restarts. It is never uploaded as history.
@@ -173,12 +201,18 @@ when the plugin restarts. It is never uploaded as history.
 ending in `.featurelinkshare`. It reads no other file there, and every such file is shown to the
 operator for approval before anything is added.
 
-**TAK Portal's desktop buttons leave a file on the computer.** "Open in TAKX" and "Open in WinTAK
-(legacy)" save the layer config as a `.featurelinkshare` file, normally in the Downloads folder. It
+**TAK Portal's desktop buttons leave a file on the computer.** "Open in TAKX" and "Open in
+WinTAK" save the layer config as a `.featurelinkshare` file, normally in the Downloads folder. It
 holds the same JSON as Download (the layer's URL, name and display settings); no sign-in token or
 position is added. It stays there until someone deletes it. The file goes only from TAK Portal to the
 signed-in user's browser. TAKX does not watch the folder: it reads the file only when the operator
 picks it with Open file….
+
+**The FeatureLink config site stores what people save there:** configs, uploaded files and icon sets,
+with the username of whoever made them, in the `featurelink_data` Docker volume on your server. Its
+log records who saved, shared or deleted a config, with their IP address. Sign-ins are kept in memory
+and end after 8 hours. The site passes nothing on, except the icon requests it makes to ArcGIS. The background map
+on its setup page is requested by the browser (§2.4).
 
 ## 5. Retention — what actually happens
 
@@ -209,49 +243,39 @@ That is the design intent. Three things break it:
 
 ---
 
-## 6. ⚠️ Known gap: there is no way to delete PLI data from any FeatureLink client
+## 6. Keeping or deleting what you sent
 
-**This is an unresolved defect, stated plainly because a privacy notice that omitted it
-would be false.**
+ATAK, WinTAK, TAKX and CloudTAK have **Keep or Delete My Position** on the PLI tab, and WebTAK has it on
+its Position tab. Both choices stop
+sending.
 
-Verified by inspection of every client
-(`grep -rniE "deletes=|deleteFeatures|purge|retention|ttl"` across the ATAK, WinTAK and
-CloudTAK sources returns **no PLI deletion path**):
+- **Keep** leaves your last position on the layer. Incident command may need to see it, or use it in the
+  after action review.
+- **Delete** removes every row with this device's ID from the current layer, including rows left behind by
+  a failed send. It can't be undone.
 
-- There is **no purge command**, in any client, at any privilege level.
-- There is **no TTL or expiry** applied to written features. The `stale_time` attribute is a
-  Cursor-on-Target *display* hint consumed by TAK clients — it does **not** cause ArcGIS to
-  delete or expire anything.
-- There is **no delete path** — no "stop sharing and remove my position", no end-of-incident
-  cleanup, no "forget me".
-- There is **no operator-visible control** over what has already been transmitted, and no way
-  to see it from within the plugin.
+What Delete does **not** do:
 
-**Consequence.** Once a responder's position has been written to a hosted feature layer, the
-only way to remove it is for an **ArcGIS administrator** to delete the feature (or the layer)
-using ArcGIS tooling outside FeatureLink. A responder cannot remove their own data. A team
-lead cannot clear an incident. If editor tracking is on, the accumulated history may not be
-removable at all without deleting the layer.
+- It works on the layer FeatureLink is set to now. Switch back to an older layer first to clear that one.
+- It removes this device's rows only. In CloudTAK and WebTAK that means this browser with this ArcGIS account. A team lead can't clear everyone else's from FeatureLink.
+- It doesn't remove items sent with "Send item to layer", or copies other people already downloaded.
+- If the layer has editor tracking or archiving on, ArcGIS may keep the old positions in its history.
+- The layer must allow deleting. Layers made by FeatureLink do. If yours doesn't, FeatureLink says that
+  your position was not deleted.
 
-For CAP and SAR this is a **records-retention and personal-safety exposure**, not merely a
-missing document.
+There is still no automatic expiry. The `stale_time` attribute is a display hint for TAK apps, and does not
+make ArcGIS delete anything.
 
-**Interim mitigations, until a purge capability ships:**
+**For an organisation:**
 
-1. Use a **dedicated PLI layer per incident**, and delete the layer when the incident closes.
-   Deleting the layer is currently the only reliable erasure mechanism.
+1. Use a **dedicated PLI layer per incident**. After the review, delete the layer to remove everything.
 2. **Do not enable editor tracking or archiving** on a PLI layer unless your organisation has
    consciously decided to retain responder movement history and has a written retention
    schedule for it.
 3. Assign an owner responsible for post-incident deletion, with a deadline, in the incident
-   action plan.
+   action plan. Decide with them who keeps positions for the review.
 4. Disable PLI auto-send when it is not operationally needed. It is off by default and
    requires deliberate configuration.
-
-**Planned remediation** (specified, not implemented — see
-`docs/remediation/wp5-crosscutting.md`): a `purgePliFeatures()` operation in the shared REST
-client on all three platforms, exposed as an explicit operator action, plus an
-end-of-session prompt and a documented ArcGIS-side retention configuration.
 
 ---
 
@@ -262,7 +286,7 @@ end-of-session prompt and a documented ArcGIS-side retention configuration.
 - Sign-in uses **OAuth 2.0 with PKCE**. FeatureLink never sees or stores the operator's
   ArcGIS password.
 - An operator can stop transmission at any time by disabling auto-send or signing out.
-  **Stopping transmission does not remove data already sent** (§6).
+  **Stopping transmission does not remove data already sent**; §6 says how to.
 - Configuration can arrive from a QR code, a deep link or a shared config file. Any config
   that sets a PLI endpoint changes **where a responder's position is sent** — treat an
   unexpected FeatureLink config exactly as you would treat an unexpected link, and never
@@ -277,8 +301,8 @@ Before an operational deployment:
 1. Decide **ArcGIS Online vs ArcGIS Enterprise** on the basis of whether responder location
    may reside on Esri-controlled infrastructure. Record the decision.
 2. Set and verify the PLI layer sharing level (§3.1). Verify with the logged-out check.
-3. Decide and record a **retention period**, and name the person responsible for deletion —
-   noting §6, that deletion is currently an ArcGIS-side administrator task.
+3. Decide and record a **retention period**, and name the person responsible for deletion:
+   each person can delete their own rows (§6), but clearing the whole layer is an ArcGIS task.
 4. Decide whether editor tracking / archiving is enabled, and record why.
 5. Tell responders, before they enable it, what is transmitted and to whom. §2.1 is written
    to be usable directly in a briefing.

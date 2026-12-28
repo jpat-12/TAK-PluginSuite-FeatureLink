@@ -13,7 +13,7 @@ An ATAK plugin that bridges ATAK and ArcGIS Feature Services, enabling operators
 - **Auto-Iconset Generation** *(new; not yet field-tested)* — Pasting a Feature Service URL reads the layer's own picture-marker (`esriPMS`) renderer symbols and builds a matching ATAK iconset **on-device, no server round-trip**, so the layer's custom marker icons render locally *and* on any other device that ingests the same link. The UID/group/filenames are computed from a frozen cross-platform contract ([`../AUTO-ICONSET-SPEC.md`](../AUTO-ICONSET-SPEC.md)), so a marker shared to another platform resolves to the same icon. A display config that references a missing iconset whose source layer is known is regenerated locally instead of prompting.
 - **Radial Menu Integration** — "Send to Feature Layer" action appears on the radial menu of any point map item.
 - **QR Code Share** — Generate and scan QR codes to share portal credentials or layer URLs between devices.
-- **3-Tab UI** — Home (stats), Layers (authenticated + public), and PLI, with Account and Add Layer as dedicated pushed pages.
+- **Two tabs** — Layers and My position, with a page per layer, Add layer, and Account and settings as pages of their own.
 
 ---
 
@@ -22,10 +22,10 @@ An ATAK plugin that bridges ATAK and ArcGIS Feature Services, enabling operators
 | Item | Version |
 |---|---|
 | ATAK-CIV | 5.6.0 |
-| Android Min SDK | 21 (Android 5.0) |
+| Android Min SDK | 26 (Android 8.0) |
 | Android Target SDK | 34 |
 | Java | 17 |
-| Gradle | 8.13.0 |
+| Gradle | 8.14.9 |
 
 ---
 
@@ -34,12 +34,19 @@ An ATAK plugin that bridges ATAK and ArcGIS Feature Services, enabling operators
 ### Prerequisites
 
 1. Install Android Studio (Hedgehog or later recommended).
-2. Place the ATAK SDK JARs in the SDK's expected location, or configure `takrepo.url`, `takrepo.user`, and `takrepo.password` in `local.properties` if you have access to the TAK Maven repo.
-3. The `atak-gradle-takdev.jar` plugin must be present at `../../atak-gradle-takdev.jar` relative to the `app/` directory, or override the path in `local.properties`:
+2. Unpack the ATAK-CIV 5.6.0 SDK somewhere outside this repository.
+3. Create `ATAK5.6/local.properties` (gitignored):
 
 ```properties
-takdev.plugin=/absolute/path/to/atak-gradle-takdev.jar
+sdk.dir=/path/to/Android/Sdk
+sdk.path=/path/to/ATAK-CIV-5.6.0-SDK
 ```
+
+If you have access to the TAK Maven repository, set `takrepo.url`, `takrepo.user` and
+`takrepo.password` instead of `sdk.path`.
+
+The code is in [`../ATAK-shared`](../ATAK-shared), which every ATAK version builds. Only
+`ShareImportResolver.java` differs: ATAK 5.6 has its own.
 
 ### Build commands
 
@@ -50,6 +57,9 @@ takdev.plugin=/absolute/path/to/atak-gradle-takdev.jar
 # Release APK
 ./gradlew assembleCivRelease
 ```
+
+Both are signed with the SDK's development key, so they load only in the developer ATAK from the
+SDK. To get an APK for other people, see "Making a release" in [`../SECURITY.md`](../SECURITY.md).
 
 The output APK will be in `app/build/outputs/apk/civ/debug/` or `.../release/`.
 
@@ -73,43 +83,37 @@ The output APK will be in `app/build/outputs/apk/civ/debug/` or `.../release/`.
 
 ## Usage
 
-The plugin header (icon, title, and an account button) sits above the Home / Layers / PLI
-tab bar and is visible on every tab. Tapping the account button pushes a full-screen
-**Account** page (with a back button) for ArcGIS sign-in/out — it no longer lives inline
-on the Home tab.
+The panel has two tabs, **Layers** and **My position**. The round button at the top right opens
+**Account and settings**. A page that opens over a tab has a back button, and the system back
+button does the same.
 
-### Home Tab
+### Layers
 
-Displays a collapsible **Feature Statistics** card: total feature count and per-layer
-stats fetched live from ArcGIS REST. Tap the chevron to collapse/expand it.
+- Each layer on this device has a switch (on the map or not), what is on the map and when it was
+  last updated, and the symbols it draws. The button beside **Add layer** updates every layer.
+- Tap a layer for its own page: **Show on map**, **Refresh every**, **Show only**, **Update**,
+  **Share** and **Remove**.
+- **Show only** takes an ArcGIS `where` clause (for example `STATUS = 'Open' AND PRIORITY >= 2`)
+  that is sent with every query for that layer, so only matching features are downloaded. The
+  large-layer prompt offers it too, and **Show everything** clears it. It is kept on this device
+  only; it is not part of a shared config or code.
+- **In your ArcGIS account** and **Shared with you** list the layers that are not on this device
+  yet. The button on the row downloads one.
+- **Add layer** scans a code, takes a pasted Feature Service link, or opens a settings file (the
+  JSON from the setup page). Pasting a link also builds the layer's own marker icons on the device
+  (see **Auto-Iconset Generation** above); an "Icons ready: …" toast confirms it.
 
-### Account Page (via header button)
+### My position
 
-1. Enter your ArcGIS Portal URL, username, and password, then tap **Sign in with ArcGIS**.
-2. Once signed in, your hosted feature layers populate the Layers tab automatically.
-3. Tap the back button (or the system back button) to return to whatever tab you were on.
+1. Sign in, then **Scan the team's code**, **Paste a link** or **Start a new team**.
+2. Turn the switch on to send your position to the team's layer every 30 seconds.
+3. **Show code** invites someone, **Switch** changes team, and **Keep or delete position** ends the
+   day: your last position stays on the layer, or every position this device sent is removed.
 
-### Layers Tab
+### Account and settings
 
-- **My ArcGIS Layers** — populated automatically once signed in. Use the checkboxes to
-  select layers for download; set a recurrence interval with the spinner.
-- **Public Layers** — tap **Add Layer** to push the **Add Layer** page, which offers
-  **Scan Config QR** (primary) or pasting a Feature Service URL directly (fallback).
-  The **Upload Display Prefs (JSON)** action also lives on this page. Pasting a URL also
-  auto-generates the layer's custom marker icons on-device (see **Auto-Iconset Generation**
-  above) — a "Icons ready: …" toast confirms it, and the layer's own renderer styling is
-  applied so the icons show on your map with no extra steps.
-- **Layer filter** — the search icon on an on-device layer row opens a filter: an ArcGIS
-  `where` clause (for example `STATUS = 'Open' AND PRIORITY >= 2`) sent with every query for
-  that layer, so only matching features are downloaded. The row shows the active filter, the
-  large-layer prompt offers **Filter…**, and **Clear** downloads everything again. The filter is
-  kept on this device only; it is not part of a shared config or QR.
-
-### PLI Tab
-
-1. Use **Create New Layer** or **Join Existing Layer** (via QR scan) to set up a shared
-   position layer.
-2. Enable **Auto-Send PLI** to stream your position to the configured PLI layer automatically.
+Sign in to or out of ArcGIS, count the features in your layers, or remove every layer from this
+device.
 
 ### Send to Feature Layer (Radial Menu)
 
@@ -117,15 +121,14 @@ Long-press any point map item to open its radial menu. Tap **Send to Feature Lay
 
 ### QR Codes
 
-FeatureLink supports four distinct QR code types. Any scanner entry point (Add Layer page,
-PLI layer URL field, PLI "Scan Config QR" button) accepts all four types and routes
-automatically — including pushing you to the Home or Layers tab as needed.
+FeatureLink reads four kinds of QR code. **Scan code** and **Scan the team's code** accept all four
+and open the page that fits.
 
 | Where to scan | What it does |
 |---|---|
-| Layers tab — Add Layer page's "Scan Config QR" | Adds a layer to the list |
-| PLI tab — QR icon on the layer URL field | Fills the PLI destination URL |
-| PLI tab — Scan Config QR button | Full setup: sign in + set PLI endpoint |
+| Layers, Add layer, **Scan code** | Adds a layer to the list |
+| My position, **Scan the team's code** | Signs in if the code has a sign-in, and sets the team |
+| My position, Paste a link, the scan button | Fills in the team's link |
 
 ---
 
@@ -137,7 +140,7 @@ All FeatureLink QR codes are UTF-8 JSON. Every payload includes `"v":1` (schema 
 
 ### 1 — Credentials (`type: "credentials"`)
 
-Use this when you only want to share an ArcGIS sign-in. Scanning it fills the portal URL, username, and password fields on the Home tab and signs in automatically. No layer data is touched.
+Use this when you only want to share an ArcGIS sign-in. Scanning it fills in the portal URL, username, and password and signs in automatically. No layer data is touched.
 
 ```json
 {
@@ -199,7 +202,7 @@ Use this when you want to share a Feature Layer URL that should be added to the 
 
 ### 4 — Full PLI Bundle (`type: "pli_config"`)
 
-Use this to onboard a new device in one scan: it signs the device into ArcGIS **and** sets the PLI destination. This is what the **Share Config QR** button on the PLI tab generates.
+Use this to onboard a new device in one scan: it signs the device into ArcGIS **and** sets the PLI destination. FeatureLink also accepts the same type without `user` and `pass`, and that is what **Show code** on My position makes.
 
 ```json
 {
@@ -259,8 +262,11 @@ com.atakmap.android.featurelink
 ├── radial/
 │   └── FeatureLinkMenuFactory.java # Injects "Send to Feature Layer" into radial menu
 ├── FeatureLinkMapComponent.java    # DropDownMapComponent, registers receivers + menu factory
-├── FeatureLinkDropDownReceiver.java# 3-tab UI controller
-├── LayerListAdapter.java           # Custom list adapter for private/public layers
+├── FeatureLinkDropDownReceiver.java# UI controller: tabs, pages, sync
+├── LayerListAdapter.java           # Rows of the layer lists
+├── LayerSymbols.java               # A layer's own symbols, drawn small
+├── PanelDialog.java                # Questions and messages in the panel's look
+├── PanelViews.java                 # Small view helpers
 ├── PliHistoryOverlay.java          # Fading breadcrumb markers on the ATAK map
 ├── QrHelper.java                   # QR code generation (ZXing)
 ├── QrScanActivity.java             # Camera-based QR scanning activity

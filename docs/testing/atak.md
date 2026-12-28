@@ -1,9 +1,8 @@
 # FeatureLink ATAK 5.6 / 5.7 — hands-on test instructions (WP1 remediation)
 
 **Branch:** `audit-remediation`
-**Applies to:** `ATAK5.6/` and `ATAK5.7/` (the two trees are byte-identical except for one
-`ImportResolver` import in `FeatureLinkMapComponent.java` — test whichever matches your device's
-ATAK, but the behaviour under test is the same in both).
+**Applies to:** `ATAK5.6/` and `ATAK5.7/` (both build the code in `ATAK-shared/`; only
+`ShareImportResolver.java` differs. Test whichever matches your device's ATAK).
 
 > ## Read this first
 >
@@ -25,31 +24,16 @@ ATAK, but the behaviour under test is the same in both).
 
 | Requirement | Why | Notes |
 |---|---|---|
-| ATAK SDK for your target (5.6.0 or 5.7.0) | `app/build.gradle:279-281` puts `${atakSdkPath}/main.jar` on the compile classpath. Without it every `com.atakmap.*` / `gov.tak.*` reference fails. | You already have this locally — it is the `atak.sdk.path` in your `local.properties`. |
+| ATAK SDK for your target (5.6.0 or 5.7.0) | `app/build.gradle:279-281` puts `${atakSdkPath}/main.jar` on the compile classpath. Without it every `com.atakmap.*` / `gov.tak.*` reference fails. | You already have this locally — it is the `sdk.path` in your `local.properties`. |
 | Gradle (via `gradlew`) + JDK 17 | The build itself. | `compileOptions` pins source/target 17. |
 | Android SDK, `compileSdk 36`, build-tools | Standard. | |
 | A device or emulator with ATAK 5.6 (or 5.7) civ installed | The plugin is loaded by ATAK; it has no launcher activity of its own. | |
 | An ArcGIS Online (or Enterprise) account | Sign-in, private layers, PLI publish. | |
 
-### 0.2 Confirm the SDK path property
+### 0.2 Confirm the SDK path
 
-`app/build.gradle:44` reads **`atak.sdk.path`** (not `sdk.path`). Check `ATAK5.6/local.properties`
-contains:
-
-```properties
-atak.sdk.path=<absolute path to your ATAK 5.6 SDK directory containing main.jar>
-```
-
-Sanity check before building:
-
-```bash
-cd "ATAK5.6"
-grep atak.sdk.path local.properties
-ls "$(grep '^atak.sdk.path' local.properties | cut -d= -f2-)/main.jar"
-```
-
-If that `ls` fails, the build will silently skip the `compileOnly` line and then produce hundreds
-of "cannot find symbol com.atakmap..." errors. That is the first thing to check on a failed build.
+`local.properties` in the ATAK folder must contain `sdk.path=<the unpacked SDK for that ATAK version>`.
+If the SDK is not found there, the build stops and says so.
 
 ### 0.3 Build
 
@@ -58,7 +42,7 @@ cd "ATAK5.6"          # or ATAK5.7
 ./gradlew clean assembleCivDebug
 ```
 
-Unit tests (ATAK5.6 only, no device needed; report lands in
+Unit tests (no device needed; report lands in
 `app/build/reports/tests/testCivDebugUnitTest/index.html`):
 
 ```bash
@@ -537,9 +521,9 @@ These were descoped and remain exactly as the audit found them. If you hit them,
 | **C-15** | `versionCode` is still `5`, and both trees still ship identical `applicationId` + `versionCode` + `versionName 2.7.24`. **You will need `adb uninstall` before installing.** The 5.6 and 5.7 APKs still mutually overwrite. |
 | **C-25** | Auto-refresh scheduling: a `ScheduledExecutorService` was added in the receiver, but this item was descoped before end-to-end verification. Treat the auto-refresh interval as unproven. |
 | **C-37** | `minSdkVersion` is still `21`. The API-24/26 calls (`Map.getOrDefault`, `String.join`) were **replaced with plain-Java equivalents in the code I touched**, so the specific crash paths the audit named are gone — but the build still declares `minSdk 21` with no desugaring, so other API-24+ calls could exist elsewhere. |
-| **C-40** | The keystore and its plaintext passwords remain in `build.gradle` and in git. Unchanged. |
+| **C-40** | Fixed: the development key is no longer in the repository. See `SECURITY.md`. |
 | **C-23** | The `shp` block *was* added to `toCompactJson`/`fromJson`. The round-trip test now exists (`DisplayConfigTest`, issue #7) and found one more loss: an open-ended class break (`±Infinity` bound) made `toCompactJson()` throw, which stopped every layer's styling from saving. Fixed in both trees. |
-| **C-14** | ATAK5.6 has a JVM unit-test source set (`app/src/test`, issue #7): `./gradlew testCivDebugUnitTest`, 10 tests over the `DisplayConfig` wire format. It needs the ATAK SDK's `main.jar` to compile the plugin, so it runs locally and **not** in public CI. ATAK5.7 still has no tests, and nothing outside `DisplayConfig` is covered. |
+| **C-14** | The shared code has a JVM unit-test source set (`ATAK-shared/src/test`, issue #7): `./gradlew testCivDebugUnitTest`, 10 tests over the `DisplayConfig` wire format. It needs the ATAK SDK's `main.jar` to compile the plugin, so it runs locally and **not** in public CI. ATAK5.7 still has no tests, and nothing outside `DisplayConfig` is covered. |
 
 ---
 

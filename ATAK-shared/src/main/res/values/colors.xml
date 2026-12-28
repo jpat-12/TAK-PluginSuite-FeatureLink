@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Surfaces -->
+    <color name="fl_ground">#0E2C38</color>
+    <color name="fl_bar">#091F28</color>
+    <color name="fl_raised">#1D4757</color>
+    <color name="fl_line">#28505F</color>
+    <color name="fl_input_border">#3C6A7B</color>
+    <color name="fl_ripple">#40FFFFFF</color>
+
+    <!-- Text -->
+    <color name="fl_text">#F4F9F8</color>
+    <color name="fl_text_quiet">#A9C6CE</color>
+    <color name="fl_link">#5FD6F7</color>
+    <color name="fl_destructive">#F2A99B</color>
+
+    <!-- The one main button of a page, and switches that are on -->
+    <color name="fl_accent">#00BBEE</color>
+    <color name="fl_on_accent">#04212B</color>
+
+</resources>

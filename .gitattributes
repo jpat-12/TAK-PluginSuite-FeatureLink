@@ -130,12 +130,12 @@ gradlew   text eol=lf
 # (see docs/remediation/wp5-crosscutting.md). Marking them linguist-vendored keeps
 # GitHub from reporting this as an image repository, and `-diff` keeps a bulk icon
 # refresh from rendering 3,600 binary-diff stanzas in a review.
-TAKPortal/assets/featurelink-configurator/icons/**  linguist-vendored -diff
+ConfigSite/assets/configurator/icons/**  linguist-vendored -diff
 Infra-TAK/featurelink_displayconfig_assets/icons/** linguist-vendored -diff
 
 # manifest.json is 203 KB of generated index; it is text and must diff, but it should
 # not dominate a review. Reviewers should read the generator change, not the output.
-TAKPortal/assets/featurelink-configurator/icons/manifest.json  text linguist-generated
+ConfigSite/assets/configurator/icons/manifest.json  text linguist-generated
 Infra-TAK/featurelink_displayconfig_assets/icons/manifest.json text linguist-generated
 
 # ── Excluded from release archives produced by `git archive` ─────────────────

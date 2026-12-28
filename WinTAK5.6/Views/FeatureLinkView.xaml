@@ -3,1750 +3,926 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:vm="clr-namespace:FeatureLink.ViewModels"
-             xmlns:local="clr-namespace:FeatureLink.Views"
              mc:Ignorable="d"
-             d:DesignHeight="680" d:DesignWidth="340"
-             Background="#FF0A0A0A"
-             Foreground="#FFFFFFFF">
+             d:DesignHeight="560" d:DesignWidth="420"
+             UseLayoutRounding="True">
 
-    <!-- ════════════════════════════════════════════════════════════════════════
-         Deliberately mirrors the ATAK plugin's own layout XML 1:1 in structure and
-         color values, rather than a generic WinTAK dock-pane look:
-
-           main_layout.xml  -> root Grid: 52px header, 32px tab bar, page container,
-                                 full-panel overlay_container (Account / Add Layer)
-           page_home.xml    -> "HOME" content: Status card + collapsible Feature
-                                 Statistics card
-           page_layers.xml  -> "LAYERS" content: My ArcGIS Layers card (collapsible) +
-                                 Public Layers card (collapsible)
-           page_pli.xml     -> "PLI" content: PLI Feature Layer card (collapsible,
-                                 create/join radio pair) + Auto-Send card + QR
-                                 Configuration card (present, disabled — see README) +
-                                 Send Item to PLI Layer card (own substitute for ATAK's
-                                 radial-menu SEND_TO_LAYER — no equivalent in page_pli.xml)
-           page_account.xml -> Account overlay: sign-in status + Sign In / Sign Out
-           page_add_layer.xml -> Add Layer overlay: Scan QR (disabled) + paste-URL +
-                                 Upload Display Prefs (disabled)
-           item_layer.xml   -> per-row layer template: eye toggle, name + type badge,
-                                 share icon (public only, disabled), refresh-interval
-                                 field, sync/remove icon buttons
-
-         Colors/dimens below are copied 1:1 from res/values/colors.xml and dimens.xml
-         (fl_bg_root, fl_bg_surface, fl_border, fl_accent, fl_text_*, fl_badge_*,
-         fl_space_*, fl_radius_*, fl_text_*) rather than generic WinTAK theme colors.
-
-         Divergences from the ATAK layout (see README "Where the WinTAK UI diverges
-         from ATAK" for the full list with reasoning):
-           - Real PNGs now exist in Assets\ for eye/chevron/share/back/delete/account/header,
-             rasterized from ATAK's vector drawables rather than XAML path geometry. Still
-             glyph-only: ic_qr_scan, ic_add, ic_menu_delete's ATAK-side per-type swap (this
-             port always shows both sync+remove — see divergence #4 below), and the sync
-             action's ⬇/↻ glyph.
-           - QR share/scan (page_pli.xml's "QR Configuration" card, page_add_layer.xml's
-             "Scan Config QR") is visually present for layout parity but disabled — QR
-             encode/decode is out of scope this pass.
-           - ATAK's WebView-hosted OAuth overlay (oauth_webview_container) has no WPF
-             equivalent here; sign-in instead opens the system browser (see
-             Services/ArcGisAuthService.cs) so there is no in-panel sign-in overlay.
-    ════════════════════════════════════════════════════════════════════════ -->
-
+    <!--
+      The FeatureLink panel: three tabs, and pages that slide over them for one layer, adding a layer
+      and the account. Colors, fonts and controls are in Look.xaml. Names of layers, contacts and files
+      come from other people, so they are only ever bound as text.
+    -->
     <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/FeatureLink;component/Views/Look.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
 
-        <!-- ── Converters ───────────────────────────────────────────────────── -->
-        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-        <local:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis"/>
-        <local:IntEqualsConverter x:Key="IntEquals"/>
-
-        <!-- ── Colors — copied from res/values/colors.xml (fl_*) ──────────────── -->
-        <SolidColorBrush x:Key="BgRoot"        Color="#FF0A0A0A"/>
-        <SolidColorBrush x:Key="BgSurface"     Color="#FF161616"/>
-        <SolidColorBrush x:Key="BgSurfaceAlt"  Color="#FF1C1C1C"/>
-        <SolidColorBrush x:Key="BgInput"       Color="#FF1C1C1C"/>
-        <SolidColorBrush x:Key="BgInputFocused" Color="#FF232323"/>
-        <SolidColorBrush x:Key="Border"        Color="#FF2A2A2A"/>
-        <SolidColorBrush x:Key="BorderFocused" Color="#FF0099CC"/>
-        <SolidColorBrush x:Key="Divider"       Color="#FF242424"/>
-
-        <SolidColorBrush x:Key="TextPrimary"   Color="#FFFFFFFF"/>
-        <SolidColorBrush x:Key="TextSecondary" Color="#FFAEB4B8"/>
-        <SolidColorBrush x:Key="TextMuted"     Color="#FF7A7A7A"/>
-        <!-- Hover wash for rows inside a layer's feature list. -->
-        <SolidColorBrush x:Key="RowHover"      Color="#14FFFFFF"/>
-        <SolidColorBrush x:Key="TextHint"      Color="#FF666666"/>
-
-        <SolidColorBrush x:Key="Accent"        Color="#FF0099CC"/>
-        <SolidColorBrush x:Key="AccentPressed" Color="#FF00729B"/>
-        <SolidColorBrush x:Key="AccentDim"     Color="#FF1A3A44"/>
-
-        <SolidColorBrush x:Key="Success"       Color="#FF4CAF50"/>
-        <SolidColorBrush x:Key="Error"         Color="#FFFF5722"/>
-
-        <SolidColorBrush x:Key="BadgePrivate"  Color="#FFFF5252"/>
-        <SolidColorBrush x:Key="BadgePublic"   Color="#FF2196F3"/>
-
-        <!-- Count / config pill badges — matches ATAK's colors.xml fl_badge_count/config/no_config -->
-        <SolidColorBrush x:Key="BadgeCountBg"      Color="#FF1A3A44"/>
-        <SolidColorBrush x:Key="BadgeCountText"    Color="#FF4FC3F7"/>
-        <SolidColorBrush x:Key="BadgeConfigBg"     Color="#FF1B3A1E"/>
-        <SolidColorBrush x:Key="BadgeConfigText"   Color="#FF4CAF50"/>
-        <SolidColorBrush x:Key="BadgeNoConfigBg"   Color="#FF3A1B1B"/>
-        <SolidColorBrush x:Key="BadgeNoConfigText" Color="#FFFF5252"/>
-
-        <!-- ── Text styles — fl_text_title/section/body/small (18/14/13/11sp) ─── -->
-        <Style x:Key="TitleText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="FontSize"   Value="18"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-        </Style>
-        <Style x:Key="SectionHeaderText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-            <Setter Property="FontSize"   Value="14"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-        </Style>
-        <Style x:Key="BodyText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
-            <Setter Property="FontSize"   Value="13"/>
-        </Style>
-        <Style x:Key="HintText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize"   Value="11"/>
-        </Style>
-        <Style x:Key="StatusText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
-            <Setter Property="FontSize"   Value="11"/>
-        </Style>
-
-        <!-- ── Card container — bg_card / fl_radius_card(10) / fl_space_md(12) ── -->
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background"      Value="{StaticResource BgSurface}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource Border}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius"    Value="10"/>
-            <Setter Property="Padding"         Value="12"/>
-        </Style>
-
-        <!-- ── Inputs — bg_input / fl_radius_input(8) ──────────────────────────── -->
-        <Style x:Key="FlInput" TargetType="TextBox">
-            <Setter Property="Background"      Value="{StaticResource BgInput}"/>
-            <Setter Property="Foreground"      Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource Border}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding"         Value="10"/>
-            <Setter Property="FontSize"        Value="13"/>
-            <Style.Triggers>
-                <Trigger Property="IsFocused" Value="True">
-                    <Setter Property="Background"  Value="{StaticResource BgInputFocused}"/>
-                    <Setter Property="BorderBrush" Value="{StaticResource BorderFocused}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- ── Buttons — bg_button_primary / bg_button_secondary, radius 8 ────── -->
-        <Style x:Key="ButtonBase" TargetType="Button">
-            <Setter Property="Cursor"    Value="Hand"/>
-            <Setter Property="FontSize"  Value="13"/>
-            <Setter Property="Padding"   Value="16,8"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Opacity" Value="0.8"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
-            <Setter Property="Background"  Value="{StaticResource Accent}"/>
-            <Setter Property="Foreground"  Value="{StaticResource TextPrimary}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-        </Style>
-        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
-            <Setter Property="Background"      Value="{StaticResource BgSurfaceAlt}"/>
-            <Setter Property="Foreground"      Value="{StaticResource TextSecondary}"/>
-            <Setter Property="BorderBrush"     Value="{StaticResource Border}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-        </Style>
-        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding"  Value="12,4"/>
-        </Style>
-
-        <!-- Round icon-glyph buttons standing in for ImageButton + drawable icons
-             (no icon asset set bundled in this port — see divergence note above). -->
-        <!-- A button with NO chrome at all. A bare <Button> falls back to the system theme,
-             which brings a border, padding and a minimum size with it — enough to knock a 10px
-             chevron several pixels away from the badge it belongs to. -->
-        <Style x:Key="BareIconButton" TargetType="Button">
-            <Setter Property="Background"        Value="Transparent"/>
-            <Setter Property="BorderThickness"   Value="0"/>
-            <Setter Property="Padding"           Value="0"/>
-            <Setter Property="MinWidth"          Value="0"/>
-            <Setter Property="MinHeight"         Value="0"/>
-            <Setter Property="Cursor"            Value="Hand"/>
-            <Setter Property="Focusable"         Value="False"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="IconGlyphButton" TargetType="Button">
-            <Setter Property="Width"      Value="30"/>
-            <Setter Property="Height"     Value="30"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
-            <Setter Property="FontSize"   Value="14"/>
-            <Setter Property="Cursor"     Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="15">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#14FFFFFF"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.35"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- ── Tab bar button — tab_background + tab_text_selector ─────────────── -->
-        <!-- Base look; per-tab "selected" state (underline + bright text) is applied by each
-             button's own inline Style below via a DataTrigger on CurrentTabIndex, since that
-             comparison value differs per tab (0/1/2) and can't be parameterized inside a single
-             shared Style resource. -->
-        <Style x:Key="TabBarButtonBase" TargetType="Button">
-            <Setter Property="Background"  Value="Transparent"/>
-            <Setter Property="Foreground"  Value="{StaticResource TextMuted}"/>
-            <Setter Property="FontSize"    Value="11"/>
-            <Setter Property="FontWeight"  Value="SemiBold"/>
-            <Setter Property="Cursor"      Value="Hand"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Name="Underline" Background="{TemplateBinding Background}"
-                                BorderBrush="{StaticResource Accent}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="TypeBadgePrivate" TargetType="Border">
-            <Setter Property="Background"   Value="#33FF5252"/>
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Padding"      Value="5,1"/>
-        </Style>
-        <Style x:Key="TypeBadgePublic" TargetType="Border">
-            <Setter Property="Background"   Value="#332196F3"/>
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Padding"      Value="5,1"/>
-        </Style>
-
-        <!-- ── Layer row — mirrors item_layer.xml's two-row card:
-             Row 1: eye-toggle, name + type badge (inline), share (disabled — see README)
-             Row 1b: Config/No Config pill + feature-count pill
-             Row 2: "Refresh every [n] seconds" + sync action + delete (private only) ─────── -->
-        <DataTemplate x:Key="LayerRowTemplateKey">
-            <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" Padding="0,8">
-                <StackPanel>
-
-                    <!-- Row 1 -->
-                    <Grid>
+            <!-- ── One layer in the list ───────────────────────────────────────── -->
+            <DataTemplate x:Key="LayerRow">
+                <Border BorderBrush="{StaticResource RowLine}" BorderThickness="0,0,0,1" MinHeight="66">
+                    <Grid Margin="14,0,8,0">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="52"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-
-                        <!-- Hidden until the layer has plotted something. A browse-list row has
-                             no markers on the map, so an eye there would be a control that does
-                             nothing; the Auto-width column collapses with it. -->
-                        <Button Grid.Column="0" VerticalAlignment="Top"
-                                Command="{Binding DataContext.ToggleLayerVisibilityCommand,
-                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}"
-                                Visibility="{Binding CanToggleVisibility, Converter={StaticResource BoolToVis}}"
-                                Style="{StaticResource IconGlyphButton}" Width="28" Height="28"
-                                ToolTip="Toggle layer visibility">
-                            <Image Source="{Binding EyeIconSource}" Width="16" Height="16"/>
-                        </Button>
-
-                        <!-- Top-aligned, with the title pushed down half the difference between
-                             the 28px icon button and the ~18px title line so the two share a
-                             centre line. Centring the whole block instead put the icon between
-                             the title and the badges, aligned to neither. -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="8,5,0,0">
-                            <StackPanel Orientation="Horizontal">
-                                <!-- The title zooms the map to this layer's plotted features.
-                                     Rendered as a bare text button so the row keeps its existing
-                                     look; the hand cursor and hover underline are what advertise
-                                     it as clickable. Disabled, with an explanatory tooltip, until
-                                     the layer has actually plotted something. -->
-                                <Button Command="{Binding DataContext.ZoomToLayerCommand,
-                                                  RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}"
-                                        IsEnabled="{Binding CanZoomTo}"
-                                        Background="Transparent" BorderThickness="0" Padding="0"
-                                        Cursor="Hand" VerticalAlignment="Center"
-                                        HorizontalContentAlignment="Left">
-                                    <Button.Style>
-                                        <Style TargetType="Button">
-                                            <Setter Property="ToolTip" Value="Zoom the map to this layer"/>
-                                            <Style.Triggers>
-                                                <Trigger Property="IsEnabled" Value="False">
-                                                    <Setter Property="ToolTip"
-                                                            Value="Sync this layer to enable zoom"/>
-                                                    <Setter Property="Cursor" Value="Arrow"/>
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <TextBlock x:Name="TitleText" Text="{Binding Name}"
-                                                       Foreground="{StaticResource TextPrimary}"
-                                                       FontSize="13" TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center"/>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="TitleText" Property="TextDecorations"
-                                                            Value="Underline"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                                <Border VerticalAlignment="Center" Margin="6,0,0,0">
-                                    <Border.Style>
-                                        <Style TargetType="Border" BasedOn="{StaticResource TypeBadgePublic}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsPrivate}" Value="True">
-                                                    <Setter Property="Background" Value="#33FF5252"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock FontSize="10" FontWeight="Bold">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="PUBLIC"/>
-                                                <Setter Property="Foreground" Value="{StaticResource BadgePublic}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPrivate}" Value="True">
-                                                        <Setter Property="Text" Value="PRIVATE"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource BadgePrivate}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Border>
-                            </StackPanel>
-
-                            <!-- Config/No Config + feature-count pills -->
-                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                <Border CornerRadius="8" Padding="7,1">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{StaticResource BadgeNoConfigBg}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasDisplayConfig}" Value="True">
-                                                    <Setter Property="Background" Value="{StaticResource BadgeConfigBg}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <TextBlock FontSize="9" FontWeight="Bold">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="No Config"/>
-                                                <Setter Property="Foreground" Value="{StaticResource BadgeNoConfigText}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasDisplayConfig}" Value="True">
-                                                        <Setter Property="Text" Value="Config"/>
-                                                        <Setter Property="Foreground" Value="{StaticResource BadgeConfigText}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Border>
-
-                                <Border Background="{StaticResource BadgeCountBg}" CornerRadius="8"
-                                        Padding="7,1" Margin="4,0,0,0">
-                                    <TextBlock Text="{Binding FeatureCountText}"
-                                               FontSize="9" FontWeight="Bold"
-                                               Foreground="{StaticResource BadgeCountText}"/>
-                                </Border>
-
-                                <!-- Disclosure for the feature list. Hidden entirely until the
-                                     layer has plotted something, so a row that cannot expand does
-                                     not offer a control that would do nothing. -->
-                                <Button Style="{StaticResource BareIconButton}"
-                                        Margin="5,0,0,0" Padding="2,1"
-                                        ToolTip="Show this layer's features"
-                                        Command="{Binding DataContext.ToggleFeaturesCommand,
-                                                  RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}"
-                                        Visibility="{Binding HasFeatures, Converter={StaticResource BoolToVis}}">
-                                    <Image Width="10" Height="10">
-                                        <Image.Style>
-                                            <Style TargetType="Image">
-                                                <Setter Property="Source"
-                                                        Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_down.png"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding FeaturesExpanded}" Value="True">
-                                                        <Setter Property="Source"
-                                                                Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_up.png"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Image.Style>
-                                    </Image>
-                                </Button>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- Share (contact send) — sends this layer's config as a Mission
-                             Package, mirroring ATAK's sendLayerShare()/LayerShareHelper. -->
-                        <Button Grid.Column="2" VerticalAlignment="Top"
-                                Style="{StaticResource IconGlyphButton}"
-                                Command="{Binding DataContext.ShareLayerCommand,
-                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}" ToolTip="Share layer with a contact">
-                            <Image Source="pack://application:,,,/FeatureLink;component/Assets/ic_share.png"
-                                   Width="16" Height="16"/>
-                        </Button>
-
-                        <!-- Data package: opens the PACKAGE tab with this layer's features
-                             already selected. Hidden until the layer has plotted something,
-                             like the eye above — there is nothing to package otherwise. -->
-                        <Button Grid.Column="3" VerticalAlignment="Top"
-                                Style="{StaticResource IconGlyphButton}"
-                                Command="{Binding DataContext.StartPackageWorkflowCommand,
-                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}"
-                                Visibility="{Binding CanToggleVisibility, Converter={StaticResource BoolToVis}}"
-                                ToolTip="Create a data package from this layer">
-                            <TextBlock Text="&#128230;" FontSize="13"/>
+                        <ToggleButton Style="{StaticResource Switch}"
+                                      IsChecked="{Binding Visible, Mode=OneWay}"
+                                      Visibility="{Binding CanToggleVisibility, Converter={StaticResource BoolToVis}}"
+                                      AutomationProperties.Name="{Binding Name, StringFormat='Show {0} on the map'}"
+                                      ToolTip="Show on the map"
+                                      Command="{Binding DataContext.ToggleLayerVisibilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      CommandParameter="{Binding}"/>
+                        <Button Style="{StaticResource Button}" Padding="0" Width="52"
+                                Tag="{StaticResource IcDownload}"
+                                Visibility="{Binding CanToggleVisibility, Converter={StaticResource InverseBoolToVis}}"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Download {0}'}"
+                                ToolTip="Download to this device"
+                                Command="{Binding DataContext.DownloadLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"/>
+                        <Button Grid.Column="1" Style="{StaticResource RowButton}" Margin="4,3,0,3"
+                                AutomationProperties.Name="{Binding Name}"
+                                AutomationProperties.HelpText="{Binding Summary}"
+                                Command="{Binding DataContext.OpenLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}">
+                            <Grid Margin="8,4,4,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" Style="{StaticResource Name}"/>
+                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Symbols}"
+                                              Style="{StaticResource SymbolStack}"/>
+                                <Path Grid.Column="2" Style="{StaticResource Icon}" Margin="6,0,0,0"
+                                      VerticalAlignment="Center" Data="{StaticResource IcOpen}"/>
+                            </Grid>
                         </Button>
                     </Grid>
+                </Border>
+            </DataTemplate>
 
-                    <!-- Row 2 -->
-                    <Grid Margin="0,4,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+            <!-- A line of a page with something to press at its right end. -->
+            <Style x:Key="Line" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{StaticResource RowLine}"/>
+                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                <Setter Property="Padding" Value="14,5"/>
+                <Setter Property="MinHeight" Value="56"/>
+            </Style>
+            <Style x:Key="LineText" TargetType="TextBlock" BasedOn="{StaticResource Name}">
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Margin" Value="0,2,10,0"/>
+            </Style>
 
-                        <TextBlock Grid.Column="0" Text="Refresh every" Style="{StaticResource HintText}"
-                                   VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox Grid.Column="2" Width="52" Style="{StaticResource FlInput}" Padding="4,2"
-                                 HorizontalContentAlignment="Right"
-                                 Text="{Binding RecurrenceInterval, UpdateSourceTrigger=PropertyChanged}"/>
-                        <TextBlock Grid.Column="3" Text="seconds" Style="{StaticResource HintText}"
-                                   VerticalAlignment="Center" Margin="4,0,8,0"/>
-
-                        <Button Grid.Column="4" Style="{StaticResource IconGlyphButton}"
-                                Command="{Binding DataContext.DownloadLayerCommand,
-                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}" ToolTip="Sync now" Margin="0,0,2,0">
-                            <TextBlock Text="{Binding ActionGlyph}" FontSize="14"/>
-                        </Button>
-                        <Button Grid.Column="5" Style="{StaticResource IconGlyphButton}"
-                                Command="{Binding DataContext.RemoveLayerCommand,
-                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}" ToolTip="Remove layer from this list">
-                            <Image Source="pack://application:,,,/FeatureLink;component/Assets/ic_delete.png"
-                                   Width="15" Height="15"/>
-                        </Button>
-                    </Grid>
-
-                    <!-- Feature list. Virtualized and height-capped: it is a convenience for
-                         finding one feature, not a data browser, and the underlying collection is
-                         capped at ArcGisLayer.MaxListedFeatures. Clicking a row centres the map
-                         on that feature. -->
-                    <Border Visibility="{Binding FeaturesExpanded, Converter={StaticResource BoolToVis}}"
-                            Background="{StaticResource BgRoot}" CornerRadius="4"
-                            Margin="34,6,0,0" Padding="4">
-                        <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding Features}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <VirtualizingStackPanel VirtualizingPanel.IsVirtualizing="True"
-                                                                VirtualizingPanel.VirtualizationMode="Recycling"/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                      <!-- T-618: the arrow beside each row sends that marker's
-                                           edits (moved position, changed name or remarks) back to
-                                           its row in the feature layer, after a confirmation. -->
-                                      <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" HorizontalContentAlignment="Stretch" Cursor="Hand"
-                                                Background="Transparent" BorderThickness="0"
-                                                Padding="4,2" Margin="0,1"
-                                                ToolTip="Centre the map on this feature"
-                                                Command="{Binding DataContext.ZoomToFeatureCommand,
-                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="RowBg" Background="Transparent"
-                                                            CornerRadius="3" Padding="4,2">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*"/>
-                                                                <ColumnDefinition Width="Auto"/>
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" Text="{Binding Callsign}"
-                                                                       Foreground="{StaticResource TextPrimary}"
-                                                                       FontSize="11"
-                                                                       TextTrimming="CharacterEllipsis"/>
-                                                            <TextBlock Grid.Column="1" Text="{Binding PositionText}"
-                                                                       Foreground="{StaticResource TextMuted}"
-                                                                       FontSize="10" Margin="8,0,0,0"
-                                                                       VerticalAlignment="Center"/>
-                                                        </Grid>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="RowBg" Property="Background"
-                                                                    Value="{StaticResource RowHover}"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                        <Button Grid.Column="1" Style="{StaticResource IconGlyphButton}"
-                                                VerticalAlignment="Center" Margin="4,0,0,0"
-                                                ToolTip="Send this marker's edits back to the feature layer"
-                                                Command="{Binding DataContext.SendFeatureEditsCommand,
-                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}">
-                                            <TextBlock Text="&#8679;" FontSize="12"/>
-                                        </Button>
-                                      </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Border>
-
-                </StackPanel>
-            </Border>
-        </DataTemplate>
-
+            <!-- Buttons that share a row evenly, two by two when three would cut their words off.
+                 A hidden one leaves no gap. -->
+            <Style x:Key="SharedRow" TargetType="UniformGrid">
+                <Setter Property="Rows" Value="1"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource LessThan}, ConverterParameter=390}" Value="True">
+                        <Setter Property="Rows" Value="0"/>
+                        <Setter Property="Columns" Value="2"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="SharedRowButton" TargetType="Button" BasedOn="{StaticResource Button}">
+                <Setter Property="Padding" Value="4,0"/>
+                <Setter Property="MinHeight" Value="48"/>
+                <Setter Property="Margin" Value="4"/>
+            </Style>
+        </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid>
-        <!-- ══════════════════ Main layout (header + tab bar + page container) ═══ -->
-        <Grid Background="{StaticResource BgRoot}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="52"/>    <!-- app header (icon + title + tabs + account) -->
-                <RowDefinition Height="*"/>     <!-- page container -->
-                <RowDefinition Height="Auto"/>  <!-- persistent status strip (C-16) -->
-            </Grid.RowDefinitions>
+    <Grid Background="{StaticResource Ground}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="54"/>    <!-- tabs -->
+            <RowDefinition Height="Auto"/>  <!-- update message, usually hidden -->
+            <RowDefinition Height="*"/>     <!-- the open tab -->
+            <RowDefinition Height="Auto"/>  <!-- status line -->
+        </Grid.RowDefinitions>
 
-            <!-- ── App header: icon + "FeatureLink" title + tab bar + account button,
-                 all one row — matches ATAK's merged main_layout.xml header. ─────────── -->
-            <Grid Grid.Row="0" Background="{StaticResource BgRoot}" Margin="12,0,8,0">
+        <!-- ══════════════ Tabs ═══════════════════════════════════════════════════ -->
+        <Border Background="{StaticResource Bar}">
+            <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Image Grid.Column="0" Width="28" Height="28" Margin="0,0,10,0"
-                       Source="pack://application:,,,/FeatureLink;component/Assets/Small.png"
-                       ToolTip="FeatureLink"/>
-                <TextBlock Grid.Column="1" Text="FeatureLink" Style="{StaticResource TitleText}"
-                           VerticalAlignment="Center" Margin="0,0,12,0"/>
-
-                <Grid Grid.Column="2" Height="32">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Content="HOME" Command="{Binding NavigateHomeCommand}" Margin="0,0,3,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource TabBarButtonBase}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CurrentTabIndex}" Value="0">
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-                                        <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Grid.Column="1" Content="LAYERS" Command="{Binding NavigateLayersCommand}" Margin="3,0,3,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource TabBarButtonBase}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CurrentTabIndex}" Value="1">
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-                                        <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Grid.Column="2" Content="PACKAGES" Command="{Binding NavigatePackageCommand}" Margin="3,0,3,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource TabBarButtonBase}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CurrentTabIndex}" Value="2">
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-                                        <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <Button Grid.Column="3" Content="PLI" Command="{Binding NavigatePliCommand}" Margin="3,0,0,0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource TabBarButtonBase}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding CurrentTabIndex}" Value="3">
-                                        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
-                                        <Setter Property="BorderThickness" Value="0,0,0,2"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                </Grid>
-
-                <Button Grid.Column="4" Style="{StaticResource IconGlyphButton}"
-                        Command="{Binding ShowAccountPageCommand}"
-                        ToolTip="ArcGIS account" Margin="8,0,0,0">
-                    <!-- Recolors the account icon by its alpha channel (Account.png is a solid
-                         silhouette on transparent) rather than swapping images, so sign-in status
-                         still shows on the real icon graphic instead of a separate glyph/dot. -->
-                    <Rectangle Width="20" Height="20">
-                        <Rectangle.OpacityMask>
-                            <ImageBrush ImageSource="pack://application:,,,/FeatureLink;component/Assets/Account.png"/>
-                        </Rectangle.OpacityMask>
-                        <Rectangle.Style>
-                            <Style TargetType="Rectangle">
-                                <Setter Property="Fill" Value="{StaticResource BadgePrivate}"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsAuthenticated}" Value="True">
-                                        <Setter Property="Fill" Value="{StaticResource Success}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Rectangle.Style>
-                    </Rectangle>
-                </Button>
-
-                <!-- Gear menu: Click opens the ContextMenu below via code-behind (WPF only
-                     opens a ContextMenu on right-click by default). -->
-                <Button Grid.Column="5" Style="{StaticResource IconGlyphButton}"
-                        Click="GearButton_Click"
-                        ToolTip="Settings" Margin="4,0,0,0">
-                    <TextBlock Text="&#9881;" FontSize="16"/>
-                    <Button.ContextMenu>
-                        <!-- A ContextMenu's logical tree is disconnected from its placement
-                             target for DataContext inheritance — this RelativeSource Self bind
-                             pulls the DockPane view model back in via the PlacementTarget set in
-                             GearButton_Click, the standard WPF fix for this exact gap. -->
-                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                            <MenuItem Header="Clear All Layers" Command="{Binding ClearAllLayersCommand}"/>
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
-            </Grid>
-
-            <!-- ══════════════ Page container — one page visible at a time ═══════ -->
-            <Grid Grid.Row="1">
-
-                <!-- ── HOME (page_home.xml) ────────────────────────────────────── -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Setter Property="Visibility" Value="Collapsed"/>
+                <!-- The tabs need the room more than the logo does. -->
+                <Viewbox Width="28" Height="28" Margin="13,0,8,0">
+                    <Viewbox.Style>
+                        <Style TargetType="Viewbox">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding CurrentTabIndex}" Value="0">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel Margin="12">
-
-                        <!-- Status card -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock Text="Status" Style="{StaticResource SectionHeaderText}" Margin="0,0,0,8"/>
-
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="ArcGIS Account" Style="{StaticResource BodyText}"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding StatusAccountText}" FontWeight="Bold" FontSize="13">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource Error}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsAuthenticated}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Success}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Grid>
-
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="PLI Endpoint" Style="{StaticResource BodyText}"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding StatusPliText}" FontWeight="Bold" FontSize="13">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource Error}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPliConnected}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Success}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Grid>
-
-                                <Grid Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Auto-Send PLI" Style="{StaticResource BodyText}"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding StatusAutoSendText}" FontWeight="Bold" FontSize="13">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding PliAutoSendEnabled}" Value="True">
-                                                        <Setter Property="Foreground" Value="{StaticResource Success}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Grid>
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Layers" Style="{StaticResource BodyText}"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding StatusLayersText}"
-                                               Foreground="{StaticResource TextSecondary}" FontSize="13"/>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Feature Statistics card (collapsible) -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Feature Statistics"
-                                               Style="{StaticResource SectionHeaderText}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Set PLI Endpoint" Style="{StaticResource SmallButton}"
-                                            Command="{Binding SetPliEndpointCommand}" Margin="0,0,8,0"
-                                            Visibility="{Binding ShowSetPliEndpointButton, Converter={StaticResource BoolToVis}}"/>
-                                    <Button Grid.Column="2" Content="Refresh" Style="{StaticResource SmallButton}"
-                                            Command="{Binding RefreshLayersCommand}" Margin="0,0,8,0"/>
-                                    <Button Grid.Column="3" Style="{StaticResource IconGlyphButton}"
-                                            Command="{Binding ToggleStatsCommand}" ToolTip="Toggle statistics section">
-                                        <Image Width="14" Height="14">
-                                            <Image.Style>
-                                                <Style TargetType="Image">
-                                                    <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_up.png"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding StatsExpanded}" Value="False">
-                                                            <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_down.png"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Image.Style>
-                                        </Image>
-                                    </Button>
-                                </Grid>
-
-                                <StackPanel Margin="0,8,0,0" Visibility="{Binding StatsExpanded, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="{Binding TotalFeatureCount, StringFormat='Total Features: {0}'}"
-                                               Foreground="{StaticResource Accent}" FontSize="16" FontWeight="Bold"
-                                               Margin="0,0,0,8"/>
-                                    <ItemsControl ItemsSource="{Binding LayerStats}" MaxHeight="150">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" Padding="0,4">
-                                                    <TextBlock Text="{Binding}" Style="{StaticResource BodyText}"/>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ── LAYERS (page_layers.xml) ────────────────────────────────── -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding CurrentTabIndex}" Value="1">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel Margin="12">
-
-                        <!-- My ArcGIS Layers card — browse list, only shown while signed in -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="My ArcGIS Layers"
-                                               Style="{StaticResource SectionHeaderText}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Refresh" Style="{StaticResource SmallButton}"
-                                            Command="{Binding RefreshLayersCommand}" Margin="0,0,8,0"/>
-                                    <Button Grid.Column="2" Style="{StaticResource IconGlyphButton}"
-                                            Command="{Binding TogglePrivateLayersCommand}"
-                                            ToolTip="Toggle My ArcGIS Layers section">
-                                        <Image Width="14" Height="14">
-                                            <Image.Style>
-                                                <Style TargetType="Image">
-                                                    <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_up.png"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding PrivateLayersExpanded}" Value="False">
-                                                            <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_down.png"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Image.Style>
-                                        </Image>
-                                    </Button>
-                                </Grid>
-
-                                <ItemsControl ItemsSource="{Binding PrivateLayers}" Margin="0,8,0,0"
-                                              ItemTemplate="{StaticResource LayerRowTemplateKey}"
-                                              Visibility="{Binding PrivateLayersExpanded, Converter={StaticResource BoolToVis}}"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Private Layers card — on-device layers not shared to Everyone (received
-                             via a share, or moved here from "My ArcGIS Layers"); hidden entirely
-                             when empty. -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding ShowSharedPrivateLayersCard, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="Private Layers" Style="{StaticResource SectionHeaderText}"/>
-                                        <Border Background="{StaticResource BadgeCountBg}" CornerRadius="8"
-                                                Padding="6,1" Margin="6,0,0,0">
-                                            <TextBlock Text="{Binding SharedPrivateLayers.Count}"
-                                                       Foreground="{StaticResource BadgeCountText}"
-                                                       FontSize="10" FontWeight="Bold"/>
-                                        </Border>
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Style="{StaticResource IconGlyphButton}"
-                                            Command="{Binding ToggleSharedPrivateLayersCommand}"
-                                            ToolTip="Toggle Private Layers section">
-                                        <Image Width="14" Height="14">
-                                            <Image.Style>
-                                                <Style TargetType="Image">
-                                                    <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_up.png"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding SharedPrivateLayersExpanded}" Value="False">
-                                                            <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_down.png"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Image.Style>
-                                        </Image>
-                                    </Button>
-                                </Grid>
-
-                                <ItemsControl ItemsSource="{Binding SharedPrivateLayers}" Margin="0,8,0,0"
-                                              ItemTemplate="{StaticResource LayerRowTemplateKey}"
-                                              Visibility="{Binding SharedPrivateLayersExpanded, Converter={StaticResource BoolToVis}}"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Public Layers card (collapsible) -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="Public Layers" Style="{StaticResource SectionHeaderText}"/>
-                                        <Border Background="{StaticResource BadgeCountBg}" CornerRadius="8"
-                                                Padding="6,1" Margin="6,0,0,0">
-                                            <TextBlock Text="{Binding PublicLayers.Count}"
-                                                       Foreground="{StaticResource BadgeCountText}"
-                                                       FontSize="10" FontWeight="Bold"/>
-                                        </Border>
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Content="+ Add Layer" Style="{StaticResource SmallButton}"
-                                            Command="{Binding ShowAddLayerPageCommand}" Margin="0,0,8,0"/>
-                                    <Button Grid.Column="2" Style="{StaticResource IconGlyphButton}"
-                                            Command="{Binding TogglePublicLayersCommand}"
-                                            ToolTip="Toggle Public Layers section">
-                                        <Image Width="14" Height="14">
-                                            <Image.Style>
-                                                <Style TargetType="Image">
-                                                    <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_up.png"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding PublicLayersExpanded}" Value="False">
-                                                            <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_down.png"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Image.Style>
-                                        </Image>
-                                    </Button>
-                                </Grid>
-
-                                <ItemsControl ItemsSource="{Binding PublicLayers}" Margin="0,8,0,0"
-                                              ItemTemplate="{StaticResource LayerRowTemplateKey}"
-                                              Visibility="{Binding PublicLayersExpanded, Converter={StaticResource BoolToVis}}"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- T-618: send an edited marker back to its feature layer. WinTAK offers
-                             plugins no per-item context menu (see README), so the marker is picked
-                             on the map instead; each row of a layer's feature list also has an
-                             arrow that does the same for that feature. -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock Text="Send edits back" Style="{StaticResource SectionHeaderText}"
-                                           Margin="0,0,0,6"/>
-                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                           Text="Moved a FeatureLink marker or changed its name or remarks? Pick it on the map to send the change to its row in the feature layer. You confirm before anything is sent."/>
-                                <Button Content="Pick an edited marker on the map" Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding PickEditedFeatureCommand}" MinHeight="36"/>
-                            </StackPanel>
-                        </Border>
-
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ── PACKAGE ─────────────────────────────────────────────────────
-                     A four-step workflow: name it, pick the points, review them, send.
-                     The steps are separate cards rather than a wizard dialog so the map stays
-                     visible and clickable throughout — selecting features on the map is the
-                     whole point, and a modal window over it would defeat that. -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding CurrentTabIndex}" Value="2">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel Margin="12">
-
-                      <!-- Create: the four-step workflow. Bound to the workflow view model; the
-                           listing below binds to the dock pane, which is why the DataContext is
-                           set here rather than on the page. -->
-                      <StackPanel DataContext="{Binding Package}">
-
-                        <TextBlock Text="{Binding StepTitle}" Style="{StaticResource SectionHeaderText}"
-                                   Margin="0,0,0,10"/>
-
-                        <!-- Idle: nothing started yet -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap"
-                                           Margin="0,0,0,10"
-                                           Text="Bundle individual features from your downloaded layers into a TAK data package — with the icons this machine generated for them — and send it to contacts."/>
-                                <Button Content="Start a data package" Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding StartCommand}" MinHeight="42"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Step 1: name -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding IsNaming, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Text="Package name" Style="{StaticResource SectionHeaderText}"
-                                           Margin="0,0,0,6"/>
-                                <TextBox Style="{StaticResource FlInput}"
-                                         Text="{Binding PackageName, UpdateSourceTrigger=PropertyChanged}"/>
-                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap"
-                                           Margin="0,6,0,0" Opacity="0.75"
-                                           Text="Named automatically from what you select and the current time. Edit it and it stays as you typed it."/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Step 2: select -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding IsSelecting, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Text="Pick features on the map"
-                                           Style="{StaticResource SectionHeaderText}" Margin="0,0,0,8"/>
-
-                                <UniformGrid Columns="3" Margin="0,0,0,8">
-                                    <Button Content="Click points" Command="{Binding SelectPointsCommand}"
-                                            MinHeight="38" Margin="0,0,4,0"
-                                            ToolTip="Click features on the map to add or remove them">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsPickingPoints}" Value="True">
-                                                        <Setter Property="Background" Value="{StaticResource Success}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                    <Button Content="Draw area" Command="{Binding SelectBoxCommand}"
-                                            MinHeight="38" Margin="2,0,2,0"
-                                            ToolTip="Click two opposite corners; everything inside is added">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsDrawingBox}" Value="True">
-                                                        <Setter Property="Background" Value="{StaticResource Success}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                    <Button Content="Draw radius" Command="{Binding SelectRadiusCommand}"
-                                            MinHeight="38" Margin="4,0,0,0"
-                                            ToolTip="Click the centre, then the edge; everything inside the radius is added">
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsDrawingRadius}" Value="True">
-                                                        <Setter Property="Background" Value="{StaticResource Success}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                </UniformGrid>
-
-                                <TextBlock Text="{Binding ModeHint}" Style="{StaticResource BodyText}"
-                                           TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"/>
-
-                                <Button Content="Stop selecting" Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding StopSelectingCommand}" MinHeight="32" Margin="0,0,0,10"
-                                        Visibility="{Binding IsMapModeActive, Converter={StaticResource BoolToVis}}"/>
-
-                                <TextBlock Text="Or add a whole layer" Style="{StaticResource SectionHeaderText}"
-                                           Margin="0,4,0,6"/>
-                                <ItemsControl ItemsSource="{Binding AvailableLayers}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Content="{Binding Name}"
-                                                    Style="{StaticResource SecondaryButton}"
-                                                    MinHeight="30" Margin="0,0,0,4"
-                                                    HorizontalContentAlignment="Left"
-                                                    Command="{Binding DataContext.SelectAllInLayerCommand,
-                                                              RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    CommandParameter="{Binding}"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource BodyText}"
-                                           TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="Bold"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Step 3: review -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding IsReviewing, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding SelectionSummary}"
-                                               Style="{StaticResource SectionHeaderText}"
-                                               VerticalAlignment="Center" TextWrapping="Wrap"/>
-                                    <Button Grid.Column="1" Content="Clear" Style="{StaticResource SmallButton}"
-                                            Command="{Binding ClearSelectionCommand}"/>
-                                </Grid>
-
-                                <Border Background="{StaticResource BgRoot}" CornerRadius="4" Padding="2">
-                                    <ItemsControl ItemsSource="{Binding SelectedFeatures}" MaxHeight="280">
-                                        <ItemsControl.Template>
-                                            <ControlTemplate TargetType="ItemsControl">
-                                                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                              CanContentScroll="True">
-                                                    <ItemsPresenter/>
-                                                </ScrollViewer>
-                                            </ControlTemplate>
-                                        </ItemsControl.Template>
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <VirtualizingStackPanel/>
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Grid Margin="4,3">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="{Binding DisplayName}"
-                                                                   Foreground="{StaticResource TextPrimary}"
-                                                                   TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Foreground="{StaticResource TextMuted}"
-                                                                   FontSize="10" TextTrimming="CharacterEllipsis">
-                                                            <Run Text="{Binding LayerName, Mode=OneWay}"/>
-                                                            <Run Text=" · "/>
-                                                            <Run Text="{Binding PositionText, Mode=OneWay}"/>
-                                                        </TextBlock>
-                                                    </StackPanel>
-                                                    <Button Grid.Column="1" Content="Find"
-                                                            Style="{StaticResource SmallButton}" Margin="0,0,4,0"
-                                                            ToolTip="Centre the map on this feature"
-                                                            Command="{Binding DataContext.LocateFeatureCommand,
-                                                                      RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}"/>
-                                                    <Button Grid.Column="2" Content="Remove"
-                                                            Style="{StaticResource SmallButton}"
-                                                            Command="{Binding DataContext.RemoveFeatureCommand,
-                                                                      RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Border>
-
-                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap"
-                                           Margin="0,8,0,0" Opacity="0.75"
-                                           Text="Back goes to the selection step with everything here still selected, so drawing again only adds."/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Step 4: contacts -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12"
-                                Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Text="Send to (optional)" Style="{StaticResource SectionHeaderText}"
-                                           Margin="0,0,0,8"/>
-
-                                <ItemsControl ItemsSource="{Binding Contacts}" MaxHeight="220"
-                                              Visibility="{Binding HasContacts, Converter={StaticResource BoolToVis}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox Content="{Binding Name}"
-                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                      Foreground="{StaticResource TextPrimary}"
-                                                      Margin="2,4"/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <!-- Always present, whether or not there are contacts and whether
-                                     or not any are ticked, so an empty tick-list never reads as a
-                                     dead end. -->
-                                <TextBlock Text="{Binding ContactHint}" Style="{StaticResource BodyText}"
-                                           TextWrapping="Wrap" Margin="0,6,0,0" Opacity="0.8"/>
-
-                                <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource BodyText}"
-                                           TextWrapping="Wrap" Margin="0,10,0,0" FontWeight="Bold"/>
-
-                                <!-- Two peers, not a primary and a consolation prize: creating the
-                                     package without sending it is a supported outcome, and on a
-                                     disconnected network it is often the only one available. -->
-                                <Button Content="Send to selected contacts"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding SendCommand}" MinHeight="42" Margin="0,12,0,8"
-                                        IsEnabled="{Binding CanSend}"
-                                        ToolTip="Tick at least one contact above to enable this"/>
-
-                                <Button Content="Create package without sending"
-                                        Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding SaveCommand}" MinHeight="42"
-                                        IsEnabled="{Binding CanSave}"
-                                        ToolTip="Write the package to a file you choose"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Wizard navigation -->
-                        <Grid Margin="0,0,0,12"
-                              Visibility="{Binding IsIdle, Converter={StaticResource InverseBoolToVis}}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="Cancel" Style="{StaticResource SecondaryButton}"
-                                    Command="{Binding CancelCommand}" MinWidth="88" MinHeight="34"/>
-                            <Button Grid.Column="2" Content="{Binding NextLabel}"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Command="{Binding NextCommand}" MinWidth="110" MinHeight="34"
-                                    IsEnabled="{Binding CanGoNext}"
-                                    Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVis}}"/>
-                        </Grid>
-
-                        <Button Content="Back" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding BackCommand}" MinHeight="32" Margin="0,0,0,12"
-                                Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}"/>
-
-                      </StackPanel>
-
-                      <!-- ── Built packages ─────────────────────────────────────────
-                           Read back off disk rather than accumulated as packages are
-                           built, so one deleted from WinTAK's own list, moved, or left
-                           over from a previous run all show correctly. -->
-                      <Border Style="{StaticResource Card}" Margin="0,4,0,12"
-                              DataContext="{Binding PackageLibrary}">
-                          <StackPanel>
-                              <Grid Margin="0,0,0,4">
-                                  <Grid.ColumnDefinitions>
-                                      <ColumnDefinition Width="*"/>
-                                      <ColumnDefinition Width="Auto"/>
-                                  </Grid.ColumnDefinitions>
-                                  <StackPanel Grid.Column="0" Orientation="Horizontal"
-                                              VerticalAlignment="Center">
-                                      <TextBlock Text="Built packages"
-                                                 Style="{StaticResource SectionHeaderText}"/>
-                                      <Border Background="{StaticResource BadgeCountBg}" CornerRadius="8"
-                                              Padding="6,1" Margin="6,0,0,0"
-                                              Visibility="{Binding HasPackages, Converter={StaticResource BoolToVis}}">
-                                          <TextBlock Text="{Binding Packages.Count}"
-                                                     Foreground="{StaticResource BadgeCountText}"
-                                                     FontSize="10" FontWeight="Bold"/>
-                                      </Border>
-                                  </StackPanel>
-                                  <Button Grid.Column="1" Content="Refresh"
-                                          Style="{StaticResource SmallButton}"
-                                          Command="{Binding RefreshCommand}"/>
-                              </Grid>
-
-                              <!-- Where the files actually are: the most common question about
-                                   this feature, so it is on screen rather than in a doc. -->
-                              <TextBlock Text="{Binding FolderText}" Foreground="{StaticResource TextMuted}"
-                                         FontSize="10" TextWrapping="Wrap" Margin="0,0,0,8"
-                                         ToolTip="{Binding FolderText}"/>
-
-                              <TextBlock Text="{Binding EmptyText}" Style="{StaticResource BodyText}"
-                                         TextWrapping="Wrap" Opacity="0.75"
-                                         Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/>
-
-                              <ItemsControl ItemsSource="{Binding Packages}"
-                                            Visibility="{Binding HasPackages, Converter={StaticResource BoolToVis}}">
-                                  <ItemsControl.ItemTemplate>
-                                      <DataTemplate>
-                                          <Border BorderBrush="{StaticResource Divider}"
-                                                  BorderThickness="0,0,0,1" Padding="0,8">
-                                              <Grid>
-                                                  <Grid.ColumnDefinitions>
-                                                      <ColumnDefinition Width="*"/>
-                                                      <ColumnDefinition Width="Auto"/>
-                                                  </Grid.ColumnDefinitions>
-
-                                                  <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                                      <TextBlock Text="{Binding Name}"
-                                                                 Foreground="{StaticResource TextPrimary}"
-                                                                 FontWeight="Bold"
-                                                                 TextTrimming="CharacterEllipsis"
-                                                                 ToolTip="{Binding Path}"/>
-                                                      <TextBlock Text="{Binding Contents}"
-                                                                 Foreground="{StaticResource TextMuted}"
-                                                                 FontSize="11"
-                                                                 TextTrimming="CharacterEllipsis"/>
-                                                      <TextBlock Text="{Binding Detail}"
-                                                                 Foreground="{StaticResource TextMuted}"
-                                                                 FontSize="10"/>
-                                                  </StackPanel>
-
-                                                  <StackPanel Grid.Column="1" Orientation="Horizontal"
-                                                              VerticalAlignment="Center">
-                                                      <Button Content="Send" Style="{StaticResource SmallButton}"
-                                                              Margin="0,0,4,0"
-                                                              ToolTip="Send this package to contacts"
-                                                              Command="{Binding DataContext.SendCommand,
-                                                                        RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                              CommandParameter="{Binding}"/>
-                                                      <Button Content="Show" Style="{StaticResource SmallButton}"
-                                                              Margin="0,0,4,0"
-                                                              ToolTip="Show the file in Explorer"
-                                                              Command="{Binding DataContext.RevealCommand,
-                                                                        RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                              CommandParameter="{Binding}"/>
-                                                      <Button Content="Delete" Style="{StaticResource SmallButton}"
-                                                              ToolTip="Delete this package from disk"
-                                                              Command="{Binding DataContext.DeleteCommand,
-                                                                        RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                              CommandParameter="{Binding}"/>
-                                                  </StackPanel>
-                                              </Grid>
-                                          </Border>
-                                      </DataTemplate>
-                                  </ItemsControl.ItemTemplate>
-                              </ItemsControl>
-                          </StackPanel>
-                      </Border>
-
-                    </StackPanel>
-                </ScrollViewer>
-
-                <!-- ── PLI (page_pli.xml) ──────────────────────────────────────── -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding CurrentTabIndex}" Value="3">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel Margin="12">
-
-                        <TextBlock Text="Sign in on the Home tab to configure PLI."
-                                   TextWrapping="Wrap"
-                                   HorizontalAlignment="Center" Margin="0,24,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource LessThan}, ConverterParameter=390}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsAuthenticated}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Viewbox.Style>
+                    <Canvas Width="40" Height="34">
+                        <Path Fill="#0099CC" Data="M20,34 L0,26 L20,18 L40,26 Z"/>
+                        <Path Fill="#00BBEE" Data="M20,25 L0,17 L20,9 L40,17 Z"/>
+                        <Path Fill="#FFFFFF" Data="M20,16 L0,8 L20,0 L40,8 Z"/>
+                    </Canvas>
+                </Viewbox>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <StackPanel.Resources>
+                        <Style TargetType="RadioButton" BasedOn="{StaticResource Tab}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource LessThan}, ConverterParameter=390}" Value="True">
+                                    <Setter Property="Padding" Value="8,4,8,0"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Resources>
+                        <RadioButton Content="Layers" Command="{Binding NavigateLayersCommand}"
+                                     IsChecked="{Binding CurrentTabIndex, Mode=OneWay, Converter={StaticResource IntEquals}, ConverterParameter=0}"/>
+                        <RadioButton Content="Packages" Command="{Binding NavigatePackageCommand}"
+                                     IsChecked="{Binding CurrentTabIndex, Mode=OneWay, Converter={StaticResource IntEquals}, ConverterParameter=1}"/>
+                        <RadioButton Content="My position" Command="{Binding NavigatePositionCommand}"
+                                     IsChecked="{Binding CurrentTabIndex, Mode=OneWay, Converter={StaticResource IntEquals}, ConverterParameter=2}"/>
+                </StackPanel>
+                <Button Grid.Column="2" Style="{StaticResource IconButton}" Margin="0,0,6,0"
+                        Tag="{StaticResource IcAccount}" Command="{Binding ShowAccountPageCommand}"
+                        AutomationProperties.Name="Account and settings" ToolTip="Account and settings"/>
+            </Grid>
+        </Border>
 
-                        <StackPanel Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
+        <Button Grid.Row="1" Style="{StaticResource RowButton}" Background="{StaticResource Raised}"
+                BorderBrush="{StaticResource RaisedHover}" Margin="10,8,10,0" Command="{Binding OpenUpdateCommand}"
+                Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource Body}" Margin="14,8">
+                <Run Text="{Binding UpdateText, Mode=OneWay}"/>
+                <Run Text="Click to see it." Foreground="{StaticResource LinkText}"/>
+            </TextBlock>
+        </Button>
 
-                            <!-- PLI Feature Layer card (collapsible) -->
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                                <StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="PLI Feature Layer" VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource SectionHeaderText}">
-                                                    <Setter Property="Foreground" Value="{StaticResource Error}"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsPliConnected}" Value="True">
-                                                            <Setter Property="Foreground" Value="{StaticResource Success}"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <Button Grid.Column="1" Style="{StaticResource IconGlyphButton}"
-                                                Command="{Binding TogglePliLayerCommand}"
-                                                ToolTip="Toggle PLI Feature Layer section">
-                                            <Image Width="14" Height="14">
-                                            <Image.Style>
-                                                <Style TargetType="Image">
-                                                    <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_up.png"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding PliLayerExpanded}" Value="False">
-                                                            <Setter Property="Source" Value="pack://application:,,,/FeatureLink;component/Assets/ic_chevron_down.png"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Image.Style>
-                                        </Image>
-                                        </Button>
-                                    </Grid>
+        <Grid Grid.Row="2">
 
-                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding PliLayerExpanded, Converter={StaticResource BoolToVis}}">
+            <!-- ══════════ Layers ═════════════════════════════════════════════════ -->
+            <DockPanel>
+                <DockPanel.Style>
+                    <Style TargetType="DockPanel">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentTabIndex}" Value="0">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </DockPanel.Style>
+                <Border DockPanel.Dock="Top" BorderBrush="{StaticResource RowLine}" BorderThickness="0,0,0,1"
+                        MinHeight="58" Padding="14,0,10,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding LayerCountText}" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Style="{StaticResource IconButton}" Tag="{StaticResource IcUpdate}"
+                                Margin="4,0,8,0" Command="{Binding UpdateAllLayersCommand}"
+                                AutomationProperties.Name="Update all layers" ToolTip="Update all layers"/>
+                        <Button Grid.Column="2" Style="{StaticResource MainButton}" Tag="{StaticResource IcAdd}"
+                                Content="Add layer" Command="{Binding ShowAddLayerPageCommand}"/>
+                    </Grid>
+                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel>
+                        <!-- On this device first, then what the ArcGIS account holds. -->
+                        <ItemsControl ItemsSource="{Binding SharedPrivateLayers}" ItemTemplate="{StaticResource LayerRow}" Focusable="False"/>
+                        <ItemsControl ItemsSource="{Binding PublicLayers}" ItemTemplate="{StaticResource LayerRow}" Focusable="False"/>
+                        <ItemsControl ItemsSource="{Binding PrivateLayers}" ItemTemplate="{StaticResource LayerRow}" Focusable="False"/>
 
-                                        <!-- The configured PLI destination. Found by the C-16
-                                             binding smoke test: PliLayerUrl was a public property
-                                             with no binding anywhere, so an operator could not see
-                                             which layer their position was being sent to (or
-                                             confirm it was the one they meant) — the same class of
-                                             defect as the unbound StatusText, just quieter. -->
-                                        <TextBlock Text="{Binding PliLayerUrl, Mode=OneWay}"
-                                                   Style="{StaticResource HintText}"
-                                                   TextWrapping="Wrap" Margin="0,0,0,8"
-                                                   ToolTip="{Binding PliLayerUrl, Mode=OneWay}"
-                                                   AutomationProperties.Name="Configured PLI feature layer URL"
-                                                   Visibility="{Binding IsPliConfigured, Converter={StaticResource BoolToVis}}"/>
+                        <StackPanel Margin="14,18,14,0" Visibility="{Binding HasNoLayers, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Put an ArcGIS layer on your map" Style="{StaticResource Heading}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                                       Text="Choose Add layer and paste its link."/>
+                            <StackPanel Visibility="{Binding IsAuthenticated, Converter={StaticResource InverseBoolToVis}}">
+                                <TextBlock Style="{StaticResource Note}" Margin="0,4,0,12"
+                                           Text="Or sign in, and the layers in your ArcGIS account are listed here."/>
+                                <Button Style="{StaticResource Button}" Content="Sign in to ArcGIS"
+                                        HorizontalAlignment="Left" Command="{Binding SignInCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
 
-                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                            <RadioButton Content="Create New Layer" GroupName="PliMode"
-                                                         IsChecked="{Binding IsPliCreateMode, Mode=TwoWay}"
-                                                         Foreground="{StaticResource TextSecondary}" Margin="0,0,16,0"/>
-                                            <RadioButton Content="Join Existing Layer" GroupName="PliMode"
-                                                         IsChecked="{Binding IsPliJoinMode, Mode=TwoWay}"
-                                                         Foreground="{StaticResource TextSecondary}"/>
-                                        </StackPanel>
-
-                                        <TextBox Margin="0,0,0,8"
-                                                 Text="{Binding NewPliLayerName, UpdateSourceTrigger=PropertyChanged}"
-                                                 ToolTip="Layer name (e.g. Alpha Team PLI)">
-                                            <TextBox.Style>
-                                                <Style TargetType="TextBox" BasedOn="{StaticResource FlInput}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsPliJoinMode}" Value="True">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBox.Style>
-                                        </TextBox>
-
-                                        <Grid Margin="0,0,0,8">
-                                            <Grid.Style>
-                                                <Style TargetType="Grid">
-                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsPliJoinMode}" Value="True">
-                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Grid.Style>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBox Style="{StaticResource FlInput}"
-                                                     Text="{Binding NewPliJoinUrl, UpdateSourceTrigger=PropertyChanged}"/>
-                                        </Grid>
-
-                                        <Button Content="{Binding PliActionButtonText}" Style="{StaticResource PrimaryButton}"
-                                                Command="{Binding PliActionCommand}" HorizontalAlignment="Left" Margin="0,0,0,8"/>
-
-                                        <TextBlock Text="{Binding PliStatusText}" Style="{StaticResource StatusText}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Auto-Send card -->
-                            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                                <!-- Bound, not a hardcoded "30 seconds" literal: the interval
-                                     lives in FeatureLinkDockPane.PliSendInterval and the label
-                                     silently lied whenever that constant changed. -->
-                                <CheckBox Content="{Binding PliAutoSendLabel, Mode=OneWay}"
-                                          IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
-                                          IsEnabled="{Binding IsPliConfigured}"
-                                          Foreground="{StaticResource TextSecondary}" FontSize="13"/>
-                            </Border>
-
-                            <!-- QR Configuration card — present for layout parity, disabled:
-                                 QR sharing is out of scope for this port (see README). -->
-                            <Border Style="{StaticResource Card}">
-                                <StackPanel>
-                                    <TextBlock Text="QR Configuration" Style="{StaticResource SectionHeaderText}" Margin="0,0,0,8"/>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Content="Share Config QR" Style="{StaticResource SecondaryButton}"
-                                                IsEnabled="False" ToolTip="Deferred in this WinTAK port — see README"/>
-                                        <Button Grid.Column="2" Content="Scan Config QR" Style="{StaticResource SecondaryButton}"
-                                                IsEnabled="False" ToolTip="Deferred in this WinTAK port — see README"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Send Item to Layer — own substitute for ATAK's radial-menu
-                                 "Send to Feature Layer" (SEND_TO_LAYER). No context-menu/map-item
-                                 selection extension point exists in the reviewed WinTAK SDK, so
-                                 instead of right-clicking a map item, pick one from everything
-                                 recently observed going out over the network (via
-                                 ICommunicationService.PreviewCotBroadcast) and send it here. -->
-                            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Send Item to PLI Layer" Style="{StaticResource SectionHeaderText}" Margin="0,0,0,4"/>
-                                    <TextBlock Text="Recently seen map items — pick one to send to the configured PLI layer."
-                                               Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                                    <ItemsControl ItemsSource="{Binding RecentCotItems}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" Padding="0,6">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel Grid.Column="0">
-                                                            <TextBlock Text="{Binding Callsign}" Foreground="{StaticResource TextPrimary}" FontSize="13"/>
-                                                            <TextBlock FontSize="10" Foreground="{StaticResource TextMuted}">
-                                                                <Run Text="{Binding CotType, Mode=OneWay}"/>
-                                                                <Run Text=" · "/>
-                                                                <Run Text="{Binding LastSeenLabel, Mode=OneWay}"/>
-                                                            </TextBlock>
-                                                        </StackPanel>
-                                                        <Button Grid.Column="1" Content="Send" Style="{StaticResource SmallButton}"
-                                                                Command="{Binding DataContext.SendItemToLayerCommand,
-                                                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                CommandParameter="{Binding}"/>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Text="Nothing observed yet."
-                                               HorizontalAlignment="Center" Margin="0,8,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding RecentCotItems.Count}" Value="0">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-
+                        <!-- WinTAK gives plugins no menu on a map item, so an edited marker is picked here. -->
+                        <StackPanel Margin="14,18,14,18" Visibility="{Binding HasNoLayers, Converter={StaticResource InverseBoolToVis}}">
+                            <TextBlock Text="Changed a marker?" Style="{StaticResource Name}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,0,10"
+                                       Text="Send its new place, name or remarks back to the layer. You confirm before anything is sent."/>
+                            <Button Style="{StaticResource Button}" Tag="{StaticResource IcSend}"
+                                    Content="Pick the marker on the map" HorizontalAlignment="Left"
+                                    Command="{Binding PickEditedFeatureCommand}"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+            </DockPanel>
 
-            </Grid>
+            <!-- ══════════ Packages ═══════════════════════════════════════════════
+                 Name it, pick the features, review them, send. The steps are on the tab and not in a
+                 window, so the map stays in sight and clickable while picking. -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentTabIndex}" Value="1">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+                    <StackPanel DataContext="{Binding Package}" Margin="14,14,14,18">
+                        <TextBlock Text="{Binding StepTitle}" Style="{StaticResource Heading}"/>
 
-            <!-- ══════════════ Status strip ═════════════════════════════════════════
-                 C-16 (CRITICAL): StatusText is the plugin's ONLY user-facing error and
-                 progress channel — it is assigned on sign-in failure, session expiry,
-                 layer load, add-layer failure, watcher failure, import failure, share
-                 failure, marker visibility/removal failure, download failure, clear-all
-                 and send-to-layer. It was bound by NOTHING in this file: the only other
-                 "StatusText" here is a Style resource key of the same name (:113), a
-                 coincidence that made the omission easy to miss on review. Every one of
-                 those failures was therefore silently swallowed and the operator saw
-                 nothing at all.
+                        <StackPanel Visibility="{Binding IsIdle, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,14"
+                                       Text="Put features from your layers, with their icons, into a TAK data package and send it to contacts."/>
+                            <Button Style="{StaticResource MainButton}" Tag="{StaticResource IcAdd}" MinHeight="52"
+                                    Content="Start a package" Command="{Binding StartCommand}"/>
+                        </StackPanel>
 
-                 It lives in the root grid rather than on one page so it is visible from
-                 all three tabs, and it sits OUTSIDE the page container so a scrolled
-                 page can never push it off screen. FeatureLink.Tests'
-                 XamlBindingSmokeTests asserts that every public string property on the
-                 view model is referenced by at least one binding in this file, so this
-                 class of defect cannot recur. -->
-            <Border Grid.Row="2" Background="{StaticResource BgSurface}"
-                    BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0"
-                    Padding="12,6" MinHeight="28">
-                <TextBlock x:Name="StatusStripText"
-                           Text="{Binding StatusText, Mode=OneWay}"
-                           Style="{StaticResource StatusText}"
-                           TextWrapping="Wrap" MaxHeight="60"
-                           ToolTip="{Binding StatusText, Mode=OneWay}"
-                           AutomationProperties.Name="FeatureLink status"
-                           AutomationProperties.LiveSetting="Polite"/>
-            </Border>
-        </Grid>
+                        <!-- Step 1 -->
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding IsNaming, Converter={StaticResource BoolToVis}}">
+                            <TextBox Style="{StaticResource Input}" AutomationProperties.Name="Package name"
+                                     Text="{Binding PackageName, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
+                                       Text="Made from what you select and the time. If you change it, it stays as you typed it."/>
+                        </StackPanel>
 
-        <!-- ══════════════ Overlay container — Account / Add Layer pushed pages ══ -->
-        <Border Background="{StaticResource BgRoot}"
-                Visibility="{Binding IsOverlayVisible, Converter={StaticResource BoolToVis}}">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="52"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
+                        <!-- Step 2 -->
+                        <StackPanel Margin="0,12,0,0" Visibility="{Binding IsSelecting, Converter={StaticResource BoolToVis}}">
+                            <WrapPanel>
+                                <Button Content="Click points" Command="{Binding SelectPointsCommand}" Margin="0,0,8,8"
+                                        ToolTip="Click features on the map to add or remove them">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Button}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsPickingPoints}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource InputLine}"/>
+                                                    <Setter Property="Tag" Value="{StaticResource IcCheck}"/>
+                                                    <Setter Property="AutomationProperties.ItemStatus" Value="On"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="Draw area" Command="{Binding SelectBoxCommand}" Margin="0,0,8,8"
+                                        ToolTip="Click two opposite corners. Everything inside is added.">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Button}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDrawingBox}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource InputLine}"/>
+                                                    <Setter Property="Tag" Value="{StaticResource IcCheck}"/>
+                                                    <Setter Property="AutomationProperties.ItemStatus" Value="On"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Content="Draw radius" Command="{Binding SelectRadiusCommand}" Margin="0,0,8,8"
+                                        ToolTip="Click the center, then the edge. Everything inside is added.">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Button}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDrawingRadius}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource InputLine}"/>
+                                                    <Setter Property="Tag" Value="{StaticResource IcCheck}"/>
+                                                    <Setter Property="AutomationProperties.ItemStatus" Value="On"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding ModeHint}" Style="{StaticResource Note}"/>
+                            <Button Style="{StaticResource Button}" Content="Stop selecting" HorizontalAlignment="Left"
+                                    Margin="0,10,0,0" Command="{Binding StopSelectingCommand}"
+                                    Visibility="{Binding IsMapModeActive, Converter={StaticResource BoolToVis}}"/>
 
-                <!-- Overlay header: back button + page title -->
-                <Grid Grid.Row="0" Margin="4,0,12,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Style="{StaticResource IconGlyphButton}" Width="40" Height="40"
-                            Command="{Binding HideOverlayCommand}" ToolTip="Back">
-                        <Image Source="pack://application:,,,/FeatureLink;component/Assets/ic_back.png"
-                               Width="20" Height="20"/>
-                    </Button>
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Or add a whole layer" Style="{StaticResource FieldLabel}" Margin="0,18,0,6"/>
+                            <ItemsControl ItemsSource="{Binding AvailableLayers}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource Button}" Content="{Binding Name}" Margin="0,0,0,8"
+                                                HorizontalContentAlignment="Left" Tag="{StaticResource IcAdd}"
+                                                ToolTip="{Binding Name}"
+                                                Command="{Binding DataContext.SelectAllInLayerCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="No downloaded layers yet. Download one on the Layers tab first.">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding AvailableLayers.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Name}"
+                                       TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        </StackPanel>
+
+                        <!-- Step 3 -->
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding IsReviewing, Converter={StaticResource BoolToVis}}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource LineText}"/>
+                                <Button Grid.Column="1" Style="{StaticResource Button}" Content="Clear"
+                                        Command="{Binding ClearSelectionCommand}"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding SelectedFeatures}" Style="{StaticResource LongList}" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource RowLine}" BorderThickness="0,1,0,0" Padding="0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}" ToolTip="{Binding DisplayName}" Style="{StaticResource Name}"/>
+                                                    <TextBlock Style="{StaticResource Small}">
+                                                        <Run Text="{Binding LayerName, Mode=OneWay}"/><Run Text=", "/><Run Text="{Binding PositionText, Mode=OneWay}"/>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Style="{StaticResource IconButton}" Tag="{StaticResource IcZoom}"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Find {0} on the map'}"
+                                                        ToolTip="Find on the map"
+                                                        Command="{Binding DataContext.LocateFeatureCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                                <Button Grid.Column="2" Style="{StaticResource IconButton}" Tag="{StaticResource IcClose}"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Take {0} out'}"
+                                                        ToolTip="Take out of the package"
+                                                        Command="{Binding DataContext.RemoveFeatureCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0"
+                                       Text="To add more, go back. What is here stays selected."/>
+                        </StackPanel>
+
+                        <!-- Step 4. Saving without sending is always offered: on a cut-off network it is
+                             often the only thing that works. -->
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding SelectionSummary}" Style="{StaticResource Note}"/>
+                            <ItemsControl ItemsSource="{Binding Contacts}" Style="{StaticResource LongList}" Margin="-8,8,0,0"
+                                          Visibility="{Binding HasContacts, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Style="{StaticResource Tick}" Content="{Binding Name}"
+                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding ContactHint}" Style="{StaticResource Note}" Margin="0,8,0,14"/>
+                            <Button Style="{StaticResource MainButton}" Tag="{StaticResource IcSend}" MinHeight="52"
+                                    Content="Send to selected contacts" Command="{Binding SendCommand}"
+                                    IsEnabled="{Binding CanSend}" ToolTip="Tick a contact first"
+                                    ToolTipService.ShowOnDisabled="True"/>
+                            <Button Style="{StaticResource Button}" Tag="{StaticResource IcFile}" MinHeight="48" Margin="0,8,0,0"
+                                    Content="Save without sending" Command="{Binding SaveCommand}"
+                                    IsEnabled="{Binding CanSave}" ToolTip="Write the package to a file you choose"/>
+                        </StackPanel>
+
+                        <DockPanel Margin="0,16,0,0" LastChildFill="False"
+                                   Visibility="{Binding IsIdle, Converter={StaticResource InverseBoolToVis}}">
+                            <Button Style="{StaticResource Button}" Content="Cancel" Command="{Binding CancelCommand}"/>
+                            <Button Style="{StaticResource Button}" Content="Back" Margin="8,0,0,0"
+                                    Command="{Binding BackCommand}"
+                                    Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MainButton}" Content="{Binding NextLabel}"
+                                    MinWidth="96" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}"
+                                    Visibility="{Binding IsSending, Converter={StaticResource InverseBoolToVis}}"/>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <!-- Read from the folder each time, so a package that was deleted or moved outside
+                         FeatureLink is shown right. -->
+                    <Border DataContext="{Binding PackageLibrary}" BorderBrush="{StaticResource RowLine}"
+                            BorderThickness="0,1,0,0" Padding="14,8,10,14">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource LineText}">
+                                    <Run Text="Your packages"/>
+                                    <Run Text="{Binding Packages.Count, Mode=OneWay}" Foreground="{StaticResource Quiet}"/>
+                                </TextBlock>
+                                <Button Grid.Column="1" Style="{StaticResource IconButton}" Tag="{StaticResource IcUpdate}"
+                                        Command="{Binding RefreshCommand}"
+                                        AutomationProperties.Name="Read the folder again" ToolTip="Read the folder again"/>
+                            </Grid>
+                            <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Note}"
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/>
+                            <ItemsControl ItemsSource="{Binding Packages}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,6,4,12">
+                                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" Style="{StaticResource Name}"/>
+                                            <TextBlock Text="{Binding Contents}" ToolTip="{Binding Contents}" Style="{StaticResource Small}"/>
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}"/>
+                                            <UniformGrid Style="{StaticResource SharedRow}" Margin="-4,4,-4,0">
+                                                <Button Style="{StaticResource SharedRowButton}" Tag="{StaticResource IcSend}" Content="Send"
+                                                        ToolTip="Send this package to contacts"
+                                                        Command="{Binding DataContext.SendCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                                <Button Style="{StaticResource SharedRowButton}" Tag="{StaticResource IcFolder}" Content="Show"
+                                                        ToolTip="Show the file in Explorer"
+                                                        Command="{Binding DataContext.RevealCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                                <Button Style="{StaticResource SharedRowButton}" Tag="{StaticResource IcRemove}" Content="Delete"
+                                                        Foreground="{StaticResource Danger}"
+                                                        ToolTip="Delete this package from disk"
+                                                        Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- Where the files are is what people ask most. -->
+                            <TextBlock Text="Folder" Style="{StaticResource Small}" Margin="0,8,0,0"/>
+                            <TextBlock Text="{Binding FolderText}" ToolTip="{Binding FolderText}" Style="{StaticResource Small}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ══════════ My position ════════════════════════════════════════════ -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentTabIndex}" Value="2">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+
+                    <!-- A team is set -->
+                    <StackPanel Visibility="{Binding IsTeamShown, Converter={StaticResource BoolToVis}}">
+                        <Border Style="{StaticResource Line}" Padding="14,10,14,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                    <TextBlock Text="{Binding PositionHeadline}" Style="{StaticResource Heading}"/>
+                                    <TextBlock Text="{Binding PositionDetail}" Style="{StaticResource Note}"/>
+                                </StackPanel>
+                                <ToggleButton Grid.Column="1" Style="{StaticResource Switch}"
+                                              IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanSwitchPosition}"
+                                              AutomationProperties.Name="Send my position" ToolTip="Send my position"/>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Line}" Visibility="{Binding IsAuthenticated, Converter={StaticResource InverseBoolToVis}}">
+                            <Button Style="{StaticResource MainButton}" Content="Sign in to ArcGIS" Command="{Binding SignInCommand}"/>
+                        </Border>
+                        <Border Style="{StaticResource Line}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Invite someone" Style="{StaticResource LineText}"/>
+                                    <Button Grid.Column="1" Style="{StaticResource Button}" Tag="{StaticResource IcCopy}"
+                                            Content="Copy link" Command="{Binding CopyTeamLinkCommand}"/>
+                                </Grid>
+                                <TextBlock Text="{Binding PliLayerUrl}" ToolTip="{Binding PliLayerUrl}"
+                                           Style="{StaticResource Small}" Margin="0,4,0,2"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Line}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Team" Style="{StaticResource LineText}"/>
+                                <Button Grid.Column="1" Style="{StaticResource Button}" Content="Switch" Command="{Binding SwitchTeamCommand}"
+                                        AutomationProperties.Name="Switch team"/>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Line}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Finished for today?" Style="{StaticResource LineText}"/>
+                                <Button Grid.Column="1" Style="{StaticResource Button}" Content="Keep or delete position"
+                                        Command="{Binding KeepOrDeletePositionCommand}"/>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- No team yet, or choosing another one -->
+                    <StackPanel Margin="14,14,14,0" Visibility="{Binding IsTeamShown, Converter={StaticResource InverseBoolToVis}}">
+                        <TextBlock Text="Share your position with a team" Style="{StaticResource Heading}" FontSize="21"/>
+                        <TextBlock Text="Your team sees you on their ArcGIS layer." Style="{StaticResource Note}" Margin="0,4,0,16"/>
+
+                        <StackPanel Visibility="{Binding IsSignInNeeded, Converter={StaticResource BoolToVis}}">
+                            <Button Style="{StaticResource MainButton}" MinHeight="52" Content="Sign in to ArcGIS"
+                                    Command="{Binding SignInCommand}"/>
+                            <TextBlock Text="After that you paste the team's link or start a new team."
+                                       Style="{StaticResource Note}" Margin="0,8,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsChoosingTeam, Converter={StaticResource BoolToVis}}">
+                            <Button Style="{StaticResource MainButton}" MinHeight="52" Tag="{StaticResource IcLink}"
+                                    Content="Paste a link" Command="{Binding PasteTeamLinkCommand}"/>
+                            <Button Style="{StaticResource Button}" MinHeight="48" Tag="{StaticResource IcAdd}" Margin="0,10,0,0"
+                                    Content="Start a new team" Command="{Binding NameTeamCommand}"/>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsPastingTeamLink, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="The team's link" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Style="{StaticResource Input}" AutomationProperties.Name="The team's link"
+                                     Text="{Binding NewPliJoinUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="A teammate copies it on their My position tab, or it is the web address of the team's feature layer."
+                                       Style="{StaticResource Note}" Margin="0,8,0,12"/>
+                            <Button Style="{StaticResource MainButton}" MinHeight="48" Content="Join the team" Command="{Binding JoinTeamCommand}"/>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding IsNamingTeam, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Name of the team" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Style="{StaticResource Input}" AutomationProperties.Name="Name of the team"
+                                     Text="{Binding NewPliLayerName, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Text="This makes a feature layer in your ArcGIS account. You choose there who can use it."
+                                       Style="{StaticResource Note}" Margin="0,8,0,12"/>
+                            <Button Style="{StaticResource MainButton}" MinHeight="48" Content="Start the team" Command="{Binding StartTeamCommand}"/>
+                        </StackPanel>
+
+                        <Button Style="{StaticResource Button}" Content="Back" HorizontalAlignment="Left" Margin="0,10,0,0"
+                                Command="{Binding LeaveTeamFormCommand}"
+                                Visibility="{Binding CanLeaveTeamForm, Converter={StaticResource BoolToVis}}"/>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding PliStatusText}" Margin="14,12,14,0" AutomationProperties.LiveSetting="Polite">
                         <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource TitleText}">
-                                <Setter Property="Text" Value="ArcGIS Account"/>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding OverlayPageIndex}" Value="1">
-                                        <Setter Property="Text" Value="Add Layer"/>
+                                    <DataTrigger Binding="{Binding PliStatusText}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                </Grid>
 
-                <!-- ── Account page (page_account.xml) ─────────────────────────── -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding OverlayPageIndex}" Value="0">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel Margin="12">
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="{Binding AuthStatusText}" Margin="0,0,0,12">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource StatusText}">
-                                            <Setter Property="Foreground" Value="{StaticResource Error}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsAuthenticated}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource Success}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Button Content="Sign in with ArcGIS" Style="{StaticResource PrimaryButton}"
-                                        Command="{Binding SignInCommand}" MinHeight="40"
-                                        Visibility="{Binding IsAuthenticated, Converter={StaticResource InverseBoolToVis}}"/>
-                                <Button Content="Sign Out" Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding SignOutCommand}" MinHeight="40" Margin="0,8,0,0"
-                                        Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}"/>
-                            </StackPanel>
-                        </Border>
+                    <!-- WinTAK gives plugins no menu on a map item, so items seen on the network are listed. -->
+                    <StackPanel Margin="14,18,14,14" Visibility="{Binding IsTeamShown, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="Send a map item to your team" Style="{StaticResource Name}"/>
+                        <TextBlock Text="Items appear here when they are sent on the TAK network." Style="{StaticResource Note}" Margin="0,2,0,8"/>
+                        <ItemsControl ItemsSource="{Binding RecentCotItems}" Style="{StaticResource LongList}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource RowLine}" BorderThickness="0,1,0,0" Padding="0,5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Callsign}" ToolTip="{Binding Callsign}" Style="{StaticResource Name}"/>
+                                                <TextBlock Style="{StaticResource Small}">
+                                                    <Run Text="{Binding CotType, Mode=OneWay}"/><Run Text=", "/><Run Text="{Binding LastSeenLabel, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Style="{StaticResource Button}" Content="Send"
+                                                    AutomationProperties.Name="{Binding Callsign, StringFormat='Send {0} to the team'}"
+                                                    Command="{Binding DataContext.SendItemToLayerCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
-                </ScrollViewer>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
 
-                <!-- ── Add Layer page (page_add_layer.xml) ─────────────────────── -->
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
+        <!-- ══════════════ Status line ════════════════════════════════════════════
+             C-16 (CRITICAL): StatusText is the plugin's only error and progress channel, for sign-in,
+             downloads, imports, sharing and sending. It was once bound by nothing here and every one of
+             those failures went unseen. It has its own row, so it shows on every tab and page and can't
+             be scrolled away; XamlBindingSmokeTests checks both. -->
+        <Border Grid.Row="3" Background="{StaticResource Bar}" Padding="14,2,6,2" MinHeight="48">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding StatusText}" Value="">
                             <Setter Property="Visibility" Value="Collapsed"/>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding OverlayPageIndex}" Value="1">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel Margin="12">
-
-                        <!-- Scan QR card — disabled, deferred (see README) -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock Text="Scan a layer&#8217;s config QR code to add it automatically."
-                                           Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                                <Button Content="Scan Config QR" Style="{StaticResource PrimaryButton}"
-                                        MinHeight="44" IsEnabled="False"
-                                        ToolTip="Deferred in this WinTAK port — see README"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Paste URL card — functional -->
-                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock Text="Or paste a Feature Service URL or a TAK Portal link"
-                                           Style="{StaticResource SectionHeaderText}" Margin="0,0,0,8"/>
-                                <TextBox Style="{StaticResource FlInput}" Margin="0,0,0,8"
-                                         Text="{Binding NewPublicLayerUrl, UpdateSourceTrigger=PropertyChanged}"/>
-                                <Button Content="Add" Style="{StaticResource SecondaryButton}"
-                                        Command="{Binding AddPublicLayerCommand}" MinHeight="40"/>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Upload Display Prefs — same file a Share button/QR export produces
-                             (.featurelinkshare JSON); this is the manual counterpart to the
-                             Mission Package folder watcher's automatic import. -->
-                        <Button Content="Upload Display Prefs (JSON)" Style="{StaticResource SecondaryButton}"
-                                Command="{Binding UploadDisplayPrefsCommand}" MinHeight="40"/>
-
-                    </StackPanel>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto" VerticalAlignment="Center" Focusable="False">
+                    <TextBlock Text="{Binding StatusText, Mode=OneWay}" Style="{StaticResource Body}" Margin="0,4"
+                               AutomationProperties.Name="{Binding StatusText, Mode=OneWay}"
+                               AutomationProperties.LiveSetting="Polite"/>
                 </ScrollViewer>
-
+                <Button Grid.Column="1" Style="{StaticResource IconButton}" Tag="{StaticResource IcClose}" VerticalAlignment="Top"
+                        Command="{Binding ClearStatusCommand}"
+                        AutomationProperties.Name="Clear this message" ToolTip="Clear this message"/>
             </Grid>
         </Border>
 
+        <!-- ══════════════ Overlay container: account, add layer, one layer ═══════ -->
+        <Grid Grid.RowSpan="3" Background="{StaticResource Ground}"
+              Visibility="{Binding IsOverlayVisible, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="54"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Background="{StaticResource Bar}" Padding="4,0,14,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource IconButton}" Tag="{StaticResource IcBack}" Command="{Binding HideOverlayCommand}"
+                            AutomationProperties.Name="Back" ToolTip="Back"/>
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="4,3,10,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Name}">
+                                <Setter Property="FontFamily" Value="{StaticResource Regular}"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                                <Setter Property="FontSize" Value="18"/>
+                                <Setter Property="Text" Value="Account and settings"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding OverlayPageIndex}" Value="1">
+                                        <Setter Property="Text" Value="Add a layer"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding OverlayPageIndex}" Value="2">
+                                        <Setter Property="Text" Value="{Binding SelectedLayer.Name}"/>
+                                        <Setter Property="ToolTip" Value="{Binding SelectedLayer.Name}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl Grid.Column="2" ItemsSource="{Binding SelectedLayer.Symbols}" Style="{StaticResource SymbolStack}"/>
+                </Grid>
+            </Border>
+
+            <!-- ── Account and settings ─────────────────────────────────────────── -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding OverlayPageIndex}" Value="0">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+                    <Border Style="{StaticResource Line}" Padding="14,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="ArcGIS account" Style="{StaticResource Name}"/>
+                                <TextBlock Text="{Binding AuthStatusText}" ToolTip="{Binding AuthStatusText}" Style="{StaticResource Small}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource MainButton}" Content="Sign in" Command="{Binding SignInCommand}"
+                                    Visibility="{Binding IsAuthenticated, Converter={StaticResource InverseBoolToVis}}"/>
+                            <Button Grid.Column="1" Style="{StaticResource Button}" Content="Sign out" Command="{Binding SignOutCommand}"
+                                    Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}"/>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource Line}" Padding="14,8" Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Layers in your account" Style="{StaticResource Name}"/>
+                                    <TextBlock Text="{Binding TotalFeatureCount, StringFormat='{}{0:N0} features in all'}" Style="{StaticResource Small}"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Style="{StaticResource IconButton}" Tag="{StaticResource IcUpdate}"
+                                        Command="{Binding RefreshLayersCommand}"
+                                        AutomationProperties.Name="Read the list again" ToolTip="Read the list again"/>
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding LayerStats}" Style="{StaticResource LongList}" MaxHeight="200" Margin="0,6,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" ToolTip="{Binding}" Style="{StaticResource Small}" Margin="0,3"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Line}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Layers on this device" Style="{StaticResource LineText}"/>
+                            <Button Grid.Column="1" Style="{StaticResource DangerButton}" Tag="{StaticResource IcRemove}"
+                                    Content="Remove all" Command="{Binding ClearAllLayersCommand}"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ── Add a layer ──────────────────────────────────────────────────── -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding OverlayPageIndex}" Value="1">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel Margin="14,14,14,14">
+                    <TextBlock Text="Link to the layer" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Style="{StaticResource Input}" AutomationProperties.Name="Link to the layer"
+                             Text="{Binding NewPublicLayerUrl, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="The web address of an ArcGIS feature layer, or a TAK Portal link."
+                               Style="{StaticResource Note}" Margin="0,8,0,12"/>
+                    <Button Style="{StaticResource MainButton}" MinHeight="48" Tag="{StaticResource IcAdd}" Content="Add layer"
+                            Command="{Binding AddPublicLayerCommand}"/>
+                    <TextBlock Text="Did someone send you a layer?" Style="{StaticResource Name}" TextWrapping="Wrap" Margin="0,26,0,0"/>
+                    <TextBlock Text="Open the FeatureLink file, and the layer comes with its symbols."
+                               Style="{StaticResource Note}" Margin="0,2,0,10"/>
+                    <Button Style="{StaticResource Button}" MinHeight="48" Tag="{StaticResource IcFile}" Content="Open a file"
+                            Command="{Binding UploadDisplayPrefsCommand}"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ── One layer ────────────────────────────────────────────────────── -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding OverlayPageIndex}" Value="2">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel>
+                    <Border Style="{StaticResource Line}" DataContext="{Binding SelectedLayer}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="Show on map" Style="{StaticResource Name}"/>
+                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleButton Grid.Column="1" Style="{StaticResource Switch}" IsChecked="{Binding Visible, Mode=OneWay}"
+                                          Visibility="{Binding CanToggleVisibility, Converter={StaticResource BoolToVis}}"
+                                          AutomationProperties.Name="Show on map"
+                                          Command="{Binding DataContext.ToggleLayerVisibilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          CommandParameter="{Binding}"/>
+                            <Button Grid.Column="1" Style="{StaticResource MainButton}" Tag="{StaticResource IcDownload}" Content="Download"
+                                    Visibility="{Binding CanToggleVisibility, Converter={StaticResource InverseBoolToVis}}"
+                                    Command="{Binding DataContext.DownloadLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Line}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Refresh every" Style="{StaticResource LineText}"/>
+                                <ComboBox Grid.Column="1" Style="{StaticResource Choice}" MinWidth="142"
+                                          ItemsSource="{Binding RefreshChoices}"
+                                          SelectedItem="{Binding SelectedRefreshChoice, Mode=TwoWay}"
+                                          AutomationProperties.Name="Refresh every"/>
+                            </Grid>
+                            <Grid Margin="0,8,0,3" Visibility="{Binding IsTypingRefresh, Converter={StaticResource BoolToVis}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="90"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Seconds" Style="{StaticResource LineText}"/>
+                                <TextBox Grid.Column="1" x:Name="RefreshSeconds" Style="{StaticResource Input}" MaxLength="6"
+                                         AutomationProperties.Name="Seconds between refreshes"/>
+                                <Button Grid.Column="2" Style="{StaticResource Button}" Content="Set" Margin="8,0,0,0"
+                                        Command="{Binding SetRefreshSecondsCommand}"
+                                        CommandParameter="{Binding Text, ElementName=RefreshSeconds}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel DataContext="{Binding SelectedLayer}">
+                        <UniformGrid Style="{StaticResource SharedRow}" Margin="10,6,10,0">
+                            <Button Style="{StaticResource SharedRowButton}" Tag="{StaticResource IcUpdate}" Content="Update"
+                                    Visibility="{Binding CanToggleVisibility, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding DataContext.DownloadLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"/>
+                            <Button Style="{StaticResource SharedRowButton}" Tag="{StaticResource IcShare}" Content="Share"
+                                    ToolTip="Send this layer and its symbols to a contact"
+                                    Command="{Binding DataContext.ShareLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"/>
+                            <Button Style="{StaticResource SharedRowButton}" Tag="{StaticResource IcRemove}" Content="Remove"
+                                    Foreground="{StaticResource Danger}"
+                                    Command="{Binding DataContext.RemoveLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"/>
+                        </UniformGrid>
+                        <WrapPanel Margin="14,8,6,0">
+                            <Button Style="{StaticResource Button}" Margin="0,0,8,8" Tag="{StaticResource IcZoom}" Content="Zoom to layer"
+                                    Visibility="{Binding CanZoomTo, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding DataContext.ZoomToLayerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"/>
+                            <Button Style="{StaticResource Button}" Margin="0,0,8,8" Tag="{StaticResource IcPackage}" Content="Put in a package"
+                                    Command="{Binding DataContext.StartPackageWorkflowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"/>
+                        </WrapPanel>
+                        <TextBlock Margin="14,4,14,14" Text="{Binding SymbolsNote}" Style="{StaticResource Note}"/>
+
+                        <StackPanel Margin="14,0,8,10" Visibility="{Binding HasFeatures, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="On the map" Style="{StaticResource Name}" Margin="0,0,0,4"/>
+                            <ItemsControl ItemsSource="{Binding Features}" Style="{StaticResource LongList}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource RowLine}" BorderThickness="0,1,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Button Style="{StaticResource RowButton}" ToolTip="Show it on the map"
+                                                        AutomationProperties.Name="{Binding Callsign, StringFormat='Show {0} on the map'}"
+                                                        Command="{Binding DataContext.ZoomToFeatureCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}">
+                                                    <StackPanel Margin="0,5,8,5">
+                                                        <TextBlock Text="{Binding Callsign}" Style="{StaticResource Name}" FontSize="16"/>
+                                                        <TextBlock Text="{Binding PositionText}" Style="{StaticResource Small}"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="1" Style="{StaticResource IconButton}" Tag="{StaticResource IcSend}"
+                                                        AutomationProperties.Name="{Binding Callsign, StringFormat='Send the changes of {0} to the layer'}"
+                                                        ToolTip="Send this marker's changes to the layer"
+                                                        Command="{Binding DataContext.SendFeatureEditsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </UserControl>

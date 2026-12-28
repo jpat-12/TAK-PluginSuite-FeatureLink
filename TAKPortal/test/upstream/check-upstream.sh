@@ -43,11 +43,10 @@ for ref in "${REFS[@]}"; do
 const reg = require(process.argv[2] + "/services/permissions.registry.js");
 const need = (p) => JSON.stringify(reg.getRequiredPermissionsForRequest(p, "GET"));
 const want = {
-  "/featurelink": "[]", "/api/featurelink/configs": "[]", "/featurelink-configs/configurator": "[]",
-  "/api/featurelink/admin/datasets": "[]", "/featurelink-configs": '["page.featurelink_configs"]',
+  "/featurelink": "[]", "/featurelink/assets/featurelink-links.js": "[]", "/api/featurelink/configs": "[]",
+  "/featurelink-configs": "[]", "/featurelink-configs/configurator": "[]",
 };
 for (const [p, w] of Object.entries(want)) if (need(p) !== w) throw new Error(`${p} needs ${need(p)}, expected ${w}`);
-if (!reg.isValidPermissionId("page.featurelink_configs")) throw new Error("permission not registered");
 JS
     cp -r "$p" "$WORK/once"
     node "$MODULE/patch-portal.js" "$p" >/dev/null

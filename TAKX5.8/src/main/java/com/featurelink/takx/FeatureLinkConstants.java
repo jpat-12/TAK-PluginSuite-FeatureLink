@@ -10,7 +10,10 @@ public final class FeatureLinkConstants {
     public static final String TYPE = "FeatureLink App";
 
     /** Plugin version, MAJOR.MINOR.PATCH. Keep in step with {@code version} in build.gradle. */
-    public static final String VERSION = "2.12.14";
+    public static final String VERSION = "2.12.17";
+
+    /** This app in the version list of a release: {@code takx5.8 2.12.14}. */
+    public static final String APP = "takx5.8";
 
     private FeatureLinkConstants() {}
 }

@@ -1,0 +1,109 @@
+/* The look both pages share: colors, font, buttons, inputs and dialogs. Loaded before site.css and setup.css. */
+@font-face {
+  font-family: Overpass;
+  src: url(fonts/overpass-latin-wght-normal.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0-B6, U+B8-FFFF; /* its middle dot sits against the next word */
+}
+:root {
+  --ground: #0e2c38;
+  --deep: #091f28;
+  --raised: #1d4757;
+  --raised-hover: #27596c;
+  --line: #28505f;
+  --edge: #3c6a7b;
+  --text: #f4f9f8;
+  --quiet: #a9c6ce;
+  --accent: #00bbee;
+  --accent-hover: #3dcdf5;
+  --on-accent: #04212b;
+  --link: #5fd6f7;
+  --danger: #f2a99b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 17px/1.4 Overpass, "Highway Gothic", Arial, sans-serif;
+}
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+h1 { font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -.2px; text-wrap: balance; }
+h2 { font-size: 21px; line-height: 1.25; font-weight: 700; }
+h3 { font-size: 18px; line-height: 1.25; font-weight: 700; }
+a { color: var(--link); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.hint { color: var(--quiet); font-size: 16px; }
+.error:not(:empty) { margin-top: 12px; color: var(--danger); }
+
+/* Overpass sits high in its line box: 3 px on top puts the letters in the middle of a button. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 3px 20px 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover { background: var(--raised-hover); }
+.btn svg { margin-top: -3px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.quiet { background: none; }
+.btn.quiet:hover { background: var(--raised); }
+.btn.link { padding: 3px 8px 0; background: none; color: var(--link); }
+.btn.link:hover { text-decoration: underline; }
+.btn.danger { color: var(--danger); }
+.btn.wide { display: flex; width: 100%; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.field {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 3px 14px 0;
+  border: 2px solid var(--edge);
+  border-radius: 8px;
+  background: var(--deep);
+  color: var(--text);
+}
+.field::placeholder { color: var(--quiet); opacity: 1; }
+textarea.field { display: block; padding: 12px 14px 9px; line-height: 1.35; resize: vertical; }
+select.field, .field.opens {
+  padding-right: 44px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--deep) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23f4f9f8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-mark { flex: none; display: block; }
+
+dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--ground);
+  color: var(--text);
+}
+dialog::backdrop { background: rgb(4 15 20 / .72); }
+dialog h2 { overflow-wrap: anywhere; margin-bottom: 12px; }
+.dialog-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }

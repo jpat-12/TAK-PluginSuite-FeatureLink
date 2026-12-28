@@ -6,6 +6,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -120,16 +121,18 @@ public class ArcGISRestClient {
     // -------------------------------------------------------------------------
 
     /**
-     * Returns the total feature count of a layer (layer index 0).
+     * Returns the total feature count of a layer.
      */
     public long queryFeatureCount(String serviceUrl, String token) throws Exception {
         token = gate(serviceUrl, token);
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String params = "where=1%3D1&returnCountOnly=true&f=json"
                 + (token != null ? "&token=" + enc(token) : "");
         String response = httpGet(layerUrl + "/query?" + params, null);
-        if (response == null) return 0;
+        if (response == null) throw new IOException("the server did not answer");
         JSONObject json = new JSONObject(response);
+        JSONObject error = json.optJSONObject("error");
+        if (error != null) throw new IOException(error.optString("message", "the server refused"));
         return json.optLong("count", 0);
     }
 
@@ -158,7 +161,12 @@ public class ArcGISRestClient {
      * {@code drawingInfo.renderer}. Returns null when neither exists or neither can be read.
      */
     public JSONObject fetchRenderer(String layerUrl, String token, String portalUrl, String itemId) {
-        String canonical = UrlUtil.ensureLayerIndex(layerUrl);
+        String canonical;
+        try {
+            canonical = layerUrl(layerUrl, token);
+        } catch (CantShowException e) {
+            return null;
+        }
         if (itemId != null && !itemId.isEmpty() && itemId.matches("[0-9a-fA-F]{32}")) {
             int layerId = -1;
             int slash = canonical.lastIndexOf('/');
@@ -198,7 +206,7 @@ public class ArcGISRestClient {
      */
     public ArcGISLayer fetchLayerInfo(String serviceUrl) {
         try {
-            String url = ensureLayerIndex(serviceUrl);
+            String url = layerUrl(serviceUrl, null);
             String response = httpGet(url + "?f=json", null);
             if (response == null) return null;
             JSONObject json = new JSONObject(response);
@@ -245,47 +253,166 @@ public class ArcGISRestClient {
         return nullToEmpty(attrs.optString(fallbackField, null));
     }
 
+    /** A layer that can't be shown however often it is tried; the message says why. */
+    public static final class CantShowException extends IOException {
+        CantShowException(String message) { super(message); }
+    }
+
+    /** What a download brought. */
+    public static final class DownloadResult {
+        public final List<DownloadedFeature> features = new ArrayList<>();
+        /** True when the layer has more than {@link #MAX_FEATURES}. */
+        public boolean truncated;
+        /** Features without a point FeatureLink can show, such as those of a multipoint layer. */
+        public int skipped;
+    }
+
+    /** Most features of one layer. Each is a marker of its own, placed one by one. */
+    public static final int MAX_FEATURES = 10_000;
+    private static final int DEFAULT_PAGE_SIZE = 1000;
+    /** In case a server ignores the offset and keeps sending its first page. */
+    private static final int MAX_PAGES = 200;
+
     /**
-     * Downloads all features from a layer and returns them as a list of
-     * {@link DownloadedFeature} objects ready for direct injection into the ATAK map.
-     * Supports point, polyline, and polygon geometry (polyline/polygon uses first vertex).
+     * Downloads a layer page by page, because a service answers with at most its own
+     * {@code maxRecordCount} features. Supports point, polyline and polygon geometry
+     * (polyline/polygon uses the first vertex).
      *
-     * @param serviceUrl Feature Service URL (with or without /0)
+     * @param serviceUrl Feature Service URL (with or without a layer number)
      * @param token      ArcGIS token, or null for public layers
-     * @return list of downloaded features (never null; empty on failure)
+     * @param mapping    field mapping to use, or null to use the hardcoded defaults for every part
      */
-    public List<DownloadedFeature> downloadLayerAsCoT(String serviceUrl, String token)
+    public DownloadResult downloadLayer(String serviceUrl, String token, CotFieldMapping mapping)
             throws Exception {
-        return downloadLayerAsCoT(serviceUrl, token, null);
+        token = gate(serviceUrl, token);
+        String layerUrl = layerUrl(serviceUrl, token);
+        JSONObject meta = null;
+        try {
+            meta = fetchJson(layerUrl, token);
+        } catch (Exception e) {
+            Log.w(TAG, "Layer description lookup failed: " + e.getClass().getSimpleName());
+        }
+        if (meta == null || meta.has("error")) meta = new JSONObject();
+        String can = meta.optString("capabilities", "");
+        if (!can.isEmpty() && !can.toLowerCase(java.util.Locale.ROOT).contains("query")) {
+            throw new CantShowException("It only takes new entries. Its owner doesn't let anyone read them.");
+        }
+        int pageSize = meta.optInt("maxRecordCount", 0) > 0
+                ? Math.min(meta.optInt("maxRecordCount"), MAX_FEATURES) : DEFAULT_PAGE_SIZE;
+        // A few old services refuse a request that names a page.
+        JSONObject advanced = meta.optJSONObject("advancedQueryCapabilities");
+        boolean pages = advanced == null || advanced.optBoolean("supportsPagination", true);
+
+        DownloadResult result = new DownloadResult();
+        int offset = 0;
+        for (int page = 1; ; page++) {
+            JSONObject json = queryPage(layerUrl, token, pages ? offset : -1, pageSize);
+            JSONArray features = json.getJSONArray("features");
+            addFeatures(result, features, offset, layerUrl, meta, mapping);
+            offset += features.length();
+
+            // At the top on ArcGIS Server, under "properties" on some hosted services. A full page
+            // also counts as "there may be more": some services leave the flag out.
+            JSONObject props = json.optJSONObject("properties");
+            boolean exceeded = json.optBoolean("exceededTransferLimit", false)
+                    || props != null && props.optBoolean("exceededTransferLimit", false);
+            if (!pages) {
+                result.truncated = exceeded;
+                break;
+            }
+            if (features.length() == 0 || !exceeded && features.length() < pageSize) break;
+            // At exactly the most, only the next page tells whether that was all.
+            if (result.features.size() > MAX_FEATURES || exceeded && result.features.size() == MAX_FEATURES
+                    || page >= MAX_PAGES) {
+                result.truncated = true;
+                break;
+            }
+        }
+        if (result.features.size() > MAX_FEATURES) {
+            result.features.subList(MAX_FEATURES, result.features.size()).clear();
+            result.truncated = true;
+        }
+        Log.d(TAG, "downloadLayer: " + result.features.size() + " features" + (result.truncated ? " (truncated)" : "")
+                + ", " + result.skipped + " skipped, from " + redact(serviceUrl));
+        return result;
+    }
+
+    /** One page of features; {@code offset} below 0 asks for whatever the service sends at once. */
+    private JSONObject queryPage(String layerUrl, String token, int offset, int pageSize) throws Exception {
+        String params = "where=1%3D1&outFields=*&outSR=4326&f=json"
+                + (offset < 0 ? "" : "&resultOffset=" + offset + "&resultRecordCount=" + pageSize)
+                + (token != null ? "&token=" + enc(token) : "");
+        String response = httpGet(layerUrl + "/query?" + params, null);
+        // Not an empty list: the caller would take that for "every feature was deleted".
+        if (response == null) throw new IOException("the server did not answer");
+        JSONObject json = new JSONObject(response);
+        if (json.optJSONArray("features") == null) {
+            JSONObject error = json.optJSONObject("error");
+            String message = error == null ? "the server sent no features" : error.optString("message", "the server refused");
+            if (message.startsWith("Invalid URL")) {
+                throw new CantShowException("ArcGIS has no layer at this address. It may have been deleted or moved.");
+            }
+            throw new IOException(message);
+        }
+        return json;
+    }
+
+    /** Name columns to try when a layer's {@code displayField} doesn't help. Same as WinTAK's. */
+    private static final String[] NAME_FIELDS = {"name", "title", "label", "callsign", "description"};
+
+    /**
+     * What to call a feature that has no {@code tak_callsign}: the value of the field ArcGIS
+     * itself labels the layer's features with, then a column that is usually a name, and only
+     * then its place in the list. An object id is no name, so a display field with one is skipped.
+     */
+    static String featureName(JSONObject attrs, String displayField, int index) {
+        if (!displayField.matches("(?i)objectid|fid|oid|globalid")) {
+            String name = valueOf(attrs, displayField);
+            if (!name.isEmpty()) return name;
+        }
+        for (String field : NAME_FIELDS) {
+            String name = valueOf(attrs, field);
+            if (!name.isEmpty()) return name;
+        }
+        return "Feature-" + index;
+    }
+
+    /** The attribute called {@code field}, whatever its case, or "" when there is nothing in it. */
+    private static String valueOf(JSONObject attrs, String field) {
+        for (String key : attrs.keySet()) {
+            if (!key.equalsIgnoreCase(field) || attrs.isNull(key)) continue;
+            String v = attrs.optString(key, "").trim();
+            if (!v.isEmpty() && !v.equalsIgnoreCase("null") && !v.equalsIgnoreCase("<null>")) return v;
+        }
+        return "";
     }
 
     /**
-     * Same as {@link #downloadLayerAsCoT(String, String)}, but lets the caller map CoT
-     * parts to whichever attribute columns the layer actually has (e.g. an existing
-     * FeatureLayer whose asset-ID column isn't named "uid").
-     *
-     * @param mapping field mapping to use, or null to use the hardcoded defaults for every part
+     * An ID for a feature without a {@code uid} column. It stays the same on every refresh, so its
+     * marker is updated instead of made again, and differs between layers that both have a feature 1.
      */
-    public List<DownloadedFeature> downloadLayerAsCoT(String serviceUrl, String token,
-            CotFieldMapping mapping) throws Exception {
-        token = gate(serviceUrl, token);
-        List<DownloadedFeature> results = new ArrayList<>();
-        String layerUrl = ensureLayerIndex(serviceUrl);
-        String params = "where=1%3D1&outFields=*&outSR=4326&f=json"
-                + (token != null ? "&token=" + enc(token) : "");
-        String response = httpGet(layerUrl + "/query?" + params, null);
-        if (response == null) return results;
+    static String featureUid(JSONObject attrs, String layerUrl, String objectIdField, int index) {
+        String layer = "FL-" + Integer.toHexString(layerUrl.hashCode()) + "-";
+        for (String field : new String[] {objectIdField, "objectid", "fid", "globalid"}) {
+            String id = valueOf(attrs, field);
+            if (!id.isEmpty()) return layer + id;
+        }
+        return layer + "idx-" + index;
+    }
 
-        JSONObject json = new JSONObject(response);
-        JSONArray features = json.optJSONArray("features");
-        if (features == null) return results;
-
+    private static void addFeatures(DownloadResult result, JSONArray features, int offset, String layerUrl,
+            JSONObject meta, CotFieldMapping mapping) {
+        String displayField = meta.optString("displayField", "");
+        String objectIdField = meta.optString("objectIdField", "");
         for (int i = 0; i < features.length(); i++) {
             try {
                 JSONObject feat  = features.getJSONObject(i);
                 JSONObject attrs = feat.optJSONObject("attributes");
                 JSONObject geom  = feat.optJSONObject("geometry");
-                if (geom == null) continue;
+                if (geom == null) {
+                    result.skipped++;
+                    continue;
+                }
 
                 double lat = Double.NaN, lon = Double.NaN, hae = Double.NaN;
                 if (geom.has("x") && geom.has("y")) {
@@ -295,11 +422,15 @@ public class ArcGISRestClient {
                     double[] v = extractFirstVertex(geom);
                     if (v != null) { lon = v[0]; lat = v[1]; }
                 }
-                if (Double.isNaN(lat) || Double.isNaN(lon)) continue;
+                if (Double.isNaN(lat) || Double.isNaN(lon)) {
+                    result.skipped++;
+                    continue;
+                }
 
                 // Collect all attributes as strings for display config resolution
                 Map<String, String> attrMap = new LinkedHashMap<>();
                 String uid, cotType, callsign, remarks;
+                int index = offset + i;
                 if (attrs != null) {
                     Iterator<String> keys = attrs.keys();
                     while (keys.hasNext()) {
@@ -317,23 +448,22 @@ public class ArcGISRestClient {
                     callsign = resolveField(attrs, callsignCandidates, "tak_callsign");
                     remarks  = resolveField(attrs, remarksCandidates,  "tak_remarks");
                     hae      = attrs.optDouble("hae", Double.NaN);
-                    if (uid.isEmpty())      uid      = "FL-" + i + "-" + System.currentTimeMillis();
+                    if (uid.isEmpty())      uid      = featureUid(attrs, layerUrl, objectIdField, index);
                     if (cotType.isEmpty())  cotType  = "a-f-G";
-                    if (callsign.isEmpty()) callsign = "Feature-" + i;
+                    if (callsign.isEmpty()) callsign = featureName(attrs, displayField, index);
                 } else {
-                    uid      = "FL-" + i + "-" + System.currentTimeMillis();
+                    uid      = featureUid(new JSONObject(), layerUrl, "", index);
                     cotType  = "a-f-G";
-                    callsign = "Feature-" + i;
+                    callsign = "Feature-" + index;
                     remarks  = "";
                 }
-                results.add(new DownloadedFeature(uid, cotType, callsign, remarks, lat, lon, hae,
+                result.features.add(new DownloadedFeature(uid, cotType, callsign, remarks, lat, lon, hae,
                         attrMap));
             } catch (Exception ex) {
-                Log.w(TAG, "Skipping malformed feature at index " + i, ex);
+                result.skipped++;
+                Log.w(TAG, "Skipping malformed feature at index " + (offset + i), ex);
             }
         }
-        Log.d(TAG, "downloadLayerAsCoT: " + results.size() + " features from " + redact(serviceUrl));
-        return results;
     }
 
     /** Returns the [x, y] of the first vertex of a polyline or polygon geometry, or null. */
@@ -472,7 +602,7 @@ public class ArcGISRestClient {
             String rawCotXml) throws Exception {
         token = gate(serviceUrl, token);
 
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
 
         JSONObject feature = new JSONObject();
         feature.put("geometry", buildPliGeometry(lat, lon));
@@ -500,6 +630,34 @@ public class ArcGISRestClient {
     }
 
     /**
+     * Deletes every row this device wrote to the layer, including ones left behind by a failed send.
+     * Returns how many were deleted. Throws with the reason if the layer refuses.
+     */
+    public int deletePliFeatures(String serviceUrl, String token, String uid) throws Exception {
+        if (uid == null || uid.trim().isEmpty()) throw new IllegalArgumentException("no device ID");
+        token = gate(serviceUrl, token);
+        String where = "uid = '" + uid.replace("'", "''") + "'";
+        String response = httpPost(layerUrl(serviceUrl, token) + "/deleteFeatures", "where=" + enc(where) + "&f=json"
+                + (token != null ? "&token=" + enc(token) : ""), null);
+        if (response == null) throw new java.io.IOException("no answer from ArcGIS");
+        JSONObject json = new JSONObject(response);
+        JSONObject error = json.optJSONObject("error");
+        if (error != null) throw new java.io.IOException(error.optString("message", "ArcGIS refused"));
+        JSONArray results = json.optJSONArray("deleteResults");
+        int deleted = 0;
+        for (int i = 0; results != null && i < results.length(); i++) {
+            JSONObject result = results.getJSONObject(i);
+            if (!result.optBoolean("success", false)) {
+                JSONObject err = result.optJSONObject("error");
+                throw new java.io.IOException(err != null ? err.optString("description", "ArcGIS refused")
+                        : "ArcGIS refused");
+            }
+            deleted++;
+        }
+        return deleted;
+    }
+
+    /**
      * Updates an existing PLI feature (by objectId, from a prior {@link #addPliFeature} call)
      * in place instead of adding a new row every send. Returns false if the server reports the
      * update didn't succeed (e.g. the feature no longer exists) — callers should treat that as
@@ -514,7 +672,7 @@ public class ArcGISRestClient {
             String rawCotXml) throws Exception {
         token = gate(serviceUrl, token);
 
-        String layerUrl = ensureLayerIndex(serviceUrl);
+        String layerUrl = layerUrl(serviceUrl, token);
         String objectIdField = fetchObjectIdField(layerUrl);
 
         JSONObject attributes = buildPliAttributes(uid, cotType, callsign, iconPath, remarks,
@@ -534,13 +692,25 @@ public class ArcGISRestClient {
                 + (token != null ? "&token=" + enc(token) : "");
 
         String response = httpPost(layerUrl + "/applyEdits", body, null);
-        if (response == null) return false;
+        if (response == null) throw new IOException("no answer from ArcGIS");
 
         JSONObject json = new JSONObject(response);
         Log.d(TAG, "applyEdits (update) response: " + json.optString("updateResults", "ok"));
         JSONArray updateResults = json.optJSONArray("updateResults");
-        if (updateResults == null || updateResults.length() == 0) return false;
-        return updateResults.getJSONObject(0).optBoolean("success", false);
+        JSONObject result = updateResults == null ? null : updateResults.optJSONObject(0);
+        if (result != null && result.optBoolean("success", false)) return true;
+        if (json.optJSONObject("error") == null && isRowGone(layerUrl, token, objectIdField, objectId)) return false;
+        JSONObject error = json.optJSONObject("error");
+        if (error == null && result != null) error = result.optJSONObject("error");
+        String why = error == null ? "" : error.optString("message", error.optString("description", ""));
+        throw new IOException(why.isEmpty() ? "ArcGIS refused" : why);
+    }
+
+    /** True only when ArcGIS says so: a row taken for lost would be sent again beside the old one. */
+    private boolean isRowGone(String layerUrl, String token, String objectIdField, long objectId) throws Exception {
+        String response = httpGet(layerUrl + "/query?where=" + enc(objectIdField + "=" + objectId)
+                + "&returnCountOnly=true&f=json" + (token != null ? "&token=" + enc(token) : ""), null);
+        return response != null && new JSONObject(response).optLong("count", -1) == 0;
     }
 
     /** Layer's actual ObjectID field name (usually "OBJECTID", but not guaranteed) — needed to
@@ -912,9 +1082,53 @@ public class ArcGISRestClient {
         return UrlUtil.stripTrailingSlashes(portalUrl.trim());
     }
 
-    /** Ensures URL points to layer index 0 of a FeatureServer. */
-    private static String ensureLayerIndex(String url) {
-        return UrlUtil.ensureLayerIndex(url);
+    /** First layer number of each service looked up since TAKX started, by service address. */
+    private final Map<String, Integer> firstLayerIds = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The address of the layer behind {@code serviceUrl}. A portal search returns the address of
+     * the whole service, and a service's layers don't have to start at 0: asking for a layer 0
+     * that isn't there fails with "Invalid URL".
+     *
+     * @throws CantShowException when the service answers that it has no layers
+     */
+    public String layerUrl(String serviceUrl, String token) throws CantShowException {
+        String fallback = UrlUtil.ensureLayerIndex(serviceUrl);
+        String root = UrlUtil.stripTrailingSlashes(serviceUrl == null ? "" : serviceUrl.trim());
+        if (fallback.equals(root)) return fallback;    // already names a layer
+        Integer id = firstLayerIds.get(root);
+        if (id == null) {
+            try {
+                JSONObject service = fetchJson(root, token);
+                // Not remembered after an error, so the next request looks again.
+                if (service == null || service.has("error")) return fallback;
+                id = firstLayerId(service);
+                if (id >= 0) firstLayerIds.put(root, id);
+            } catch (Exception e) {
+                Log.w(TAG, "Could not list the layers of " + redact(root), e);
+                return fallback;
+            }
+        }
+        if (id < 0) throw new CantShowException("This ArcGIS service has no layers, so there is nothing to show.");
+        return root + "/" + id;
+    }
+
+    /**
+     * Layer 0 when the service has one, otherwise its first layer that holds features, or -1 when
+     * it lists none. A service that doesn't say gets layer 0.
+     */
+    static int firstLayerId(JSONObject service) {
+        JSONArray layers = service.optJSONArray("layers");
+        if (layers == null) return 0;
+        int first = -1;
+        for (int i = 0; i < layers.length(); i++) {
+            JSONObject layer = layers.optJSONObject(i);
+            if (layer == null || layer.has("subLayerIds") && !layer.isNull("subLayerIds")) continue;
+            int id = layer.optInt("id", -1);
+            if (id == 0) return 0;
+            if (first < 0) first = id;
+        }
+        return first;
     }
 
 }

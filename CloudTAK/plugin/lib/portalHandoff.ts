@@ -2,7 +2,7 @@
 //
 // TAK Portal's FeatureLink pages link to
 //     <cloudtak>/#featurelink-import=<base64url(UTF-8 JSON of a plugin-ready display config)>
-// (TAKPortal/assets/featurelink-configurator/featurelink-links.js builds it). The config rides in
+// (ConfigSite/assets/configurator/featurelink-links.js builds it). The config rides in
 // the URL fragment, which browsers never send to a server, so it stays out of access logs and
 // cannot overflow nginx's request-line limit.
 //
@@ -77,15 +77,15 @@ export interface HandoffOffer {
     host: string;
 }
 
-/** Validates a decoded payload: a display config with an https layer URL, nothing else. */
+/** Validates a decoded payload: a display config with an http(s) layer URL, nothing else. */
 export function describeHandoff(text: string): HandoffOffer | null {
     const config = parseDisplayConfig(text);
     if (!config || typeof config.url !== 'string' || !config.url) return null;
     let host: string;
     try {
         const u = new URL(config.url);
-        if (u.protocol !== 'https:') return null;
-        host = u.host;
+        if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+        host = u.protocol === 'http:' ? `${u.host} (plain http://, not encrypted)` : u.host;
     } catch {
         return null;
     }

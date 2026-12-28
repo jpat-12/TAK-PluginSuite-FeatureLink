@@ -49,7 +49,7 @@ Report these only if they behave differently from what is described here.
 | CloudTAK | Sessions no longer survive closing the tab | C-20 — refresh token removed from `localStorage` |
 | CloudTAK | Old markers look stale until you Clear All Layers + re-download **once** | Marker UIDs are now OID-stable |
 | ATAK | **You must `adb uninstall` first**, and you are signed out of ArcGIS once | C-15 deferred so `versionCode` is still 5; the new token store discards the old plaintext refresh token rather than reading it one last time |
-| WinTAK | 5.7 now identifies as `FeatureLink.WinTAK57` / `0.9.0-pre` and warns on Release | C-17 — the identity collision with 5.6 is broken deliberately |
+| WinTAK | 5.7 identifies as `FeatureLink.WinTAK57` and, since 2026-12-23, builds the 5.6 source at the suite version | C-17 — the identity collision with 5.6 is broken deliberately |
 | Portal | SVG is no longer an accepted icon type | C-11 hardening |
 
 ---
@@ -61,7 +61,8 @@ verified mechanically actually are.
 
 ```bash
 # 332 tests that did not exist before this branch
-cd TAKPortal              && npm test     # expect 93/93
+cd ConfigSite             && npm test
+cd TAKPortal              && npm test
 cd CloudTAK/plugin        && npm run check && npm run lint && npm test   # expect exit 0, exit 0, 23/23
 cd WinTAK5.6/Tests/FeatureLink.Tests && dotnet test                      # expect 216/216
 ```
@@ -222,7 +223,7 @@ a single config from TAK Portal through to all three clients.
    otherwise.**
 4. Check `{uid}/{group}/{file}` icon-path identity across platforms for a layer whose name exceeds
    54 characters — the C-39 case. Golden vectors:
-   `TAKPortal/test/fixtures/auto-iconset-golden-vectors.json`.
+   `ConfigSite/test/fixtures/auto-iconset-golden-vectors.json`.
 
 **Known cross-platform hazard:** WinTAK now implements the C-24 precedence rule correctly. ATAK and
 CloudTAK have also landed their C-24 fixes, so all three *should* now agree — but this specific
@@ -239,7 +240,7 @@ confirm in this phase.
 | **C-12 install/uninstall** | TAK Portal half fixed; Infra-TAK half not | Infra-TAK's uninstaller can leave its console broken |
 | **C-17 WinTAK 5.7** | Identity collision broken; port not done | 5.7 is not a shippable product |
 | **C-15 versionCode** | Policy + gate written, code untouched | ATAK still needs `adb uninstall` to upgrade |
-| **C-40 keystore** | Untouched by design | Adjudicated MEDIUM; no history rewrite required |
+| **C-40 keystore** | Removed from the tree; history not rewritten, by design | See `SECURITY.md` |
 | **C-25 / C-28 / C-23 / C-37** | Partial | Detailed per-guide in each "NOT fixed" section |
 | **C-30 / C-31 / C-32** | Untouched | CloudTAK lockfile, install.sh, silent UI failures |
 | **WP6 iconset hot-load** | Not built | The one *new capability* in the checklist. Server-side generation does not exist, which is why trap #3 above still applies |

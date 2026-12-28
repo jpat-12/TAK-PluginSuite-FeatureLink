@@ -44,5 +44,5 @@ Retrieved 2026-08-03. Verify with `sha256sum` before any upgrade, and record the
 Both licences permit redistribution. They must be reflected in the repo-level `NOTICE` /
 `THIRD-PARTY-NOTICES.md` that C-36 requires (owned by the cross-cutting work package).
 
-An identical pair of files is vendored at `TAKPortal/assets/featurelink-configurator/vendor/`;
+An identical pair of files is vendored at `ConfigSite/assets/configurator/vendor/`;
 the two components install independently, so each carries its own copy.

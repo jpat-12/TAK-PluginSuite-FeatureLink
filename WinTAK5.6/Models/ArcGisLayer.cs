@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
+using FeatureLink.Services;
 
 namespace FeatureLink.Models
 {
@@ -12,11 +14,8 @@ namespace FeatureLink.Models
     /// "recurrence interval + unit" auto-refresh model. Persisted to XML by
     /// <see cref="Services.SettingsStore"/> rather than Android SharedPreferences JSON.
     ///
-    /// Implements INotifyPropertyChanged (the Java original didn't need to — Android's
-    /// LayerListAdapter just re-binds views on every list refresh) so the WPF layer-row template
-    /// in FeatureLinkView.xaml — mirroring item_layer.xml's eye-icon/interval/action-button row —
-    /// updates live when the user toggles visibility or edits the refresh interval, without
-    /// requiring a full ObservableCollection reset.
+    /// Implements INotifyPropertyChanged so a layer's row and page in FeatureLinkView.xaml update
+    /// live, without a full ObservableCollection reset.
     /// </summary>
     public class ArcGisLayer : INotifyPropertyChanged
     {
@@ -36,7 +35,7 @@ namespace FeatureLink.Models
         public string Type
         {
             get => _type;
-            set { _type = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(IsPrivate)); }
+            set { _type = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(IsPrivate)); RaiseSummaryChanged(); }
         }
 
         public bool IsPrivate => Type == "private";
@@ -96,7 +95,7 @@ namespace FeatureLink.Models
             set { _features = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(HasFeatures)); }
         }
 
-        /// <summary>Ceiling on the row's feature list. The list is a convenience for finding one
+        /// <summary>Ceiling on the feature list of a layer's page. The list is a convenience for finding one
         /// feature, not a data browser, and realizing thousands of rows inside a scrolling panel
         /// would cost more than it gives.</summary>
         public const int MaxListedFeatures = 500;
@@ -111,26 +110,23 @@ namespace FeatureLink.Models
         /// is inside it, not whichever of the first 500 happen to fall there. Not persisted, for
         /// the same reasons as <see cref="Features"/>.</para>
         /// </summary>
-        public System.Collections.Generic.List<LayerFeature> AllFeatures { get; set; }
+        public System.Collections.Generic.List<LayerFeature> AllFeatures
+        {
+            get => _allFeatures;
+            set { _allFeatures = value; RaiseSummaryChanged(); }
+        }
+        private System.Collections.Generic.List<LayerFeature> _allFeatures
             = new System.Collections.Generic.List<LayerFeature>();
 
         public bool HasFeatures => _features != null && _features.Count > 0;
 
         /// <summary>Call after rebuilding <see cref="Features"/> in place. The collection instance
         /// does not change, so nothing would otherwise re-evaluate the computed members that gate
-        /// the row's disclosure control.</summary>
+        /// the feature list.</summary>
         public void RaiseFeaturesChanged()
         {
             RaisePropertyChanged(nameof(HasFeatures));
             RaisePropertyChanged(nameof(Features));
-        }
-
-        private bool _featuresExpanded;
-        /// <summary>Per-row disclosure state for the feature list.</summary>
-        public bool FeaturesExpanded
-        {
-            get => _featuresExpanded;
-            set { _featuresExpanded = value; RaisePropertyChanged(); }
         }
 
         private string _itemId;
@@ -177,7 +173,11 @@ namespace FeatureLink.Models
         /// see CONFIG-FORMAT.md), kept as-is rather than parsed into a model class. Resolved
         /// per-feature at download time by DisplayStyleResolver.ResolveIconsetPath()/
         /// ResolveColor(). Null when the share carried no icon/color styling.</summary>
-        public string SymJson { get => _symJson; set { _symJson = value; RaisePropertyChanged(); } }
+        public string SymJson
+        {
+            get => _symJson;
+            set { _symJson = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(Symbols)); RaisePropertyChanged(nameof(SymbolsNote)); }
+        }
 
         private string _lblJson;
         /// <summary>Raw compact "lbl" JSON (field/size/color/bold/italic — only "f" is currently
@@ -197,13 +197,42 @@ namespace FeatureLink.Models
         /// C-07 / Appendix F §5: this had no representation at all on WinTAK, so a Portal-authored
         /// config carrying shape styling was silently and completely dropped here. Null when the
         /// share carried none.</summary>
-        public string ShpJson { get => _shpJson; set { _shpJson = value; RaisePropertyChanged(); } }
+        public string ShpJson { get => _shpJson; set { _shpJson = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(SymbolsNote)); } }
 
         /// <summary>Symbology derived on this device from the layer's own
         /// <c>drawingInfo.renderer</c> when no explicit display config is attached. Not persisted:
         /// it is re-derived from live metadata on every download so it can never go stale against
         /// a renderer the layer owner edited.</summary>
         public string AutoSymJson { get; set; }
+
+        private IReadOnlyList<LayerSymbol> _ownSymbols = new List<LayerSymbol>();
+        /// <summary>The symbols of the layer's own renderer. Not persisted, for the same reason as
+        /// <see cref="AutoSymJson"/>, which keeps the colors but not the marker shapes.</summary>
+        public IReadOnlyList<LayerSymbol> OwnSymbols
+        {
+            get => _ownSymbols;
+            set { _ownSymbols = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(Symbols)); }
+        }
+
+        private bool _colorsNeedCalculation;
+        /// <summary>The layer is colored by a calculated number (<see
+        /// cref="AutoSymbology.RangesNeedCalculation"/>), so its own colors are not on the map.</summary>
+        public bool ColorsNeedCalculation
+        {
+            get => _colorsNeedCalculation;
+            set { _colorsNeedCalculation = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(SymbolsNote)); }
+        }
+
+        /// <summary>Whose symbols the layer is drawn with, for its page.</summary>
+        public string SymbolsNote =>
+            !string.IsNullOrEmpty(SymJson) || !string.IsNullOrEmpty(ShpJson) ? "Drawn with the symbols it was shared with."
+            : ColorsNeedCalculation ? "This layer's colors come from a calculation FeatureLink can't do, so its own colors are not shown."
+            : "Drawn with the layer's own symbols.";
+
+        /// <summary>What the panel draws beside the name. A display config wins over the layer's own
+        /// renderer, as it does on the map. Empty until either is known.</summary>
+        public IReadOnlyList<LayerSymbol> Symbols =>
+            string.IsNullOrEmpty(SymJson) ? OwnSymbols : LayerSymbols.FromConfig(SymJson);
 
         /// <summary>Shape styling derived from the layer's own renderer — the auto counterpart of
         /// <see cref="ShpJson"/>. Not persisted, for the same reason.</summary>
@@ -239,7 +268,7 @@ namespace FeatureLink.Models
 
         private long _featureCount;
         /// <summary>Features in the source layer. Assigning also marks the count KNOWN — see
-        /// <see cref="FeatureCountText"/> for why the distinction matters.</summary>
+        /// <see cref="Summary"/> for why the distinction matters.</summary>
         public long FeatureCount
         {
             get => _featureCount;
@@ -248,7 +277,7 @@ namespace FeatureLink.Models
                 _featureCount = value;
                 FeatureCountKnown = true;
                 RaisePropertyChanged();
-                RaisePropertyChanged(nameof(FeatureCountText));
+                RaiseSummaryChanged();
             }
         }
 
@@ -261,20 +290,25 @@ namespace FeatureLink.Models
             {
                 _featureCountKnown = value;
                 RaisePropertyChanged();
-                RaisePropertyChanged(nameof(FeatureCountText));
+                RaiseSummaryChanged();
             }
         }
 
-        /// <summary>What the layer row shows.
-        ///
-        /// <para>"0 features" used to appear for two completely different situations: a layer that
-        /// genuinely holds nothing, and a layer nobody has counted yet. The second is by far the
-        /// common one — a browse-list row that has never been downloaded — and reporting it as
-        /// zero states something false about the source data. An unknown count now reads as a
-        /// dash.</para></summary>
-        public string FeatureCountText => FeatureCountKnown
-            ? FeatureCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " features"
-            : "— features";
+        /// <summary>The line under the layer's name. An unknown count is left out: "0 features" used to
+        /// appear both for an empty layer and for one nobody had counted yet, and the second said
+        /// something false about the source data.</summary>
+        public string Summary => PanelText.LayerSummary(this, DateTime.UtcNow);
+
+        /// <summary>Also called on a timer, because the line says how long ago the layer was updated.</summary>
+        public void RaiseSummaryChanged() => RaisePropertyChanged(nameof(Summary));
+
+        private bool _isUpdating;
+        /// <summary>A download is running. Not persisted.</summary>
+        public bool IsUpdating
+        {
+            get => _isUpdating;
+            set { _isUpdating = value; RaisePropertyChanged(); RaiseSummaryChanged(); }
+        }
 
         private long _lastSyncTicks;
         /// <summary>Last successful download time (UTC ticks), 0 = never synced.</summary>
@@ -285,8 +319,8 @@ namespace FeatureLink.Models
             {
                 _lastSyncTicks = value;
                 RaisePropertyChanged();
-                RaisePropertyChanged(nameof(ActionGlyph));
                 RaisePropertyChanged(nameof(CanToggleVisibility));
+                RaiseSummaryChanged();
             }
         }
 
@@ -294,15 +328,10 @@ namespace FeatureLink.Models
         ///
         /// <para>False until the layer has actually plotted markers. A "My ArcGIS Layers" browse
         /// row is a catalogue entry, not a synced layer — there is nothing on the map to show or
-        /// hide, so offering an eye there is a control that silently does nothing. The same is
+        /// hide, so offering a switch there is a control that silently does nothing. The same is
         /// true of any layer that has not completed a sync yet, which is why this keys on
         /// <see cref="LastSyncTicks"/> rather than on which list the row happens to sit in.</para></summary>
         public bool CanToggleVisibility => LastSyncTicks > 0;
-
-        /// <summary>Text-glyph stand-in for item_layer.xml's ic_download / ic_refresh_circle
-        /// drawable (down-arrow until first sync, then a refresh glyph) — private ("My ArcGIS
-        /// Layers") rows only; public layers keep the static refresh glyph they always had.</summary>
-        public string ActionGlyph => IsPrivate && LastSyncTicks <= 0 ? "⬇" : "↻"; // ⬇ / ↻
 
         private bool _downloadEnabled;
         public bool DownloadEnabled { get => _downloadEnabled; set { _downloadEnabled = value; RaisePropertyChanged(); } }
@@ -359,15 +388,8 @@ namespace FeatureLink.Models
         public bool Visible
         {
             get => _visible;
-            set { _visible = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(EyeIconSource)); }
+            set { _visible = value; RaisePropertyChanged(); RaiseSummaryChanged(); }
         }
-
-        /// <summary>Real icon (ported from item_layer.xml's ic_eye_open/ic_eye_closed) rather than
-        /// the Unicode-glyph placeholder this port started with — see README "Where the WinTAK UI
-        /// diverges from ATAK".</summary>
-        public string EyeIconSource => Visible
-            ? "pack://application:,,,/FeatureLink;component/Assets/ic_eye_open.png"
-            : "pack://application:,,,/FeatureLink;component/Assets/ic_eye_closed.png";
 
         public ArcGisLayer() { }
 
@@ -399,6 +421,24 @@ namespace FeatureLink.Models
                 default: return TimeSpan.FromSeconds(RecurrenceInterval);
             }
         }
+
+        /// <summary>Whether the timer should download this layer now. WinTAK doesn't keep our markers
+        /// when it closes, so every layer on this device is downloaded once after a start, also one
+        /// that never refreshes or isn't due yet, and tried again until that works.</summary>
+        /// <param name="lastTryUtc">When a download last started since WinTAK did, or null.</param>
+        /// <param name="loadedSinceStart">Whether a download has worked since WinTAK started.</param>
+        public bool IsDue(DateTime nowUtc, DateTime? lastTryUtc, bool loadedSinceStart)
+        {
+            if (LastSyncTicks <= 0) return false;
+            if (lastTryUtc == null) return true;
+            var every = RecurrenceTimeSpan();
+            var retry = every > TimeSpan.Zero && every < RetryAfter ? every : RetryAfter;
+            if (nowUtc - lastTryUtc.Value < retry) return false;
+            return !loadedSinceStart || (every > TimeSpan.Zero && nowUtc - LastSync >= every);
+        }
+
+        /// <summary>A layer that failed is tried again after this long, or sooner if it refreshes faster.</summary>
+        private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(3);
 
         public XElement ToXElement()
         {

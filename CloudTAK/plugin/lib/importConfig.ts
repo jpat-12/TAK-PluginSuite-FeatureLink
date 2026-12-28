@@ -10,7 +10,7 @@ import { parseDisplayConfig } from './displayConfig.ts';
 import { addPublicLayer, downloadLayerReporting, findLayer, unexcludeLayer, tokenForUrl } from './layerActions.ts';
 import { isAuthenticated } from './arcgisAuth.ts';
 import { setPliLayerUrl } from './store.ts';
-import { layerQueryUrl } from './arcgisUrl.ts';
+import { isPlainHttp, layerQueryUrl } from './arcgisUrl.ts';
 import type { OperationalPayload } from './types.ts';
 import { freqToSeconds } from './types.ts';
 
@@ -43,6 +43,9 @@ function blockedByRemoval(url: string, source: ImportSource): boolean {
     }
     return store.excludedPrivateUrls.includes(canonical);
 }
+
+/** http:// is fine for reading a layer, but a position report would travel unencrypted. */
+export const PLI_NEEDS_HTTPS = 'Position reports can only go to an https:// layer, so nobody can read them on the way.';
 
 const REMOVED_MESSAGE = 'This layer was removed on this device — not re-adding it automatically.';
 
@@ -159,6 +162,7 @@ export async function applyConfigText(
                         + 'not applied automatically. Import it by hand to review and accept it.',
                 };
             }
+            if (isPlainHttp(payload.url)) return { ok: false, message: PLI_NEEDS_HTTPS };
             const confirm = options.confirmPli ?? defaultPliConfirm;
             if (!(await confirm(payload.url))) {
                 return { ok: false, message: 'PLI layer not changed.' };

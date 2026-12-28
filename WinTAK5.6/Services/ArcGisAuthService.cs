@@ -52,6 +52,10 @@ namespace FeatureLink.Services
         public string Username => _username;
         public string PortalUrl => _portalUrl;
 
+        /// <summary>Raised, on whatever thread was refreshing, when ArcGIS says the saved sign-in
+        /// is no longer valid.</summary>
+        public event Action SessionExpired;
+
         public ArcGisAuthService()
         {
             // Only the ACTIVE account is restored into this session's fields. The rest stay on
@@ -224,12 +228,19 @@ namespace FeatureLink.Services
             }
             catch (Exception ex)
             {
-                Log.Error("Token refresh failed — the ArcGIS session may have been revoked.", ex);
-                if (IsInvalidGrant(ex))
+                if ((ex as OAuthErrorException)?.SessionExpired == true)
                 {
+                    // Forgetting the token is what makes IsAuthenticated false, so the panel stops
+                    // saying "Signed In" and the timers stop retrying a token that can't recover.
+                    Log.Warn("The ArcGIS session has expired; signing out. " + ex.Message);
+                    ForgetActiveAccount();
                     _refreshToken = null;
                     _accessToken = null;
-                    ForgetActiveAccount();
+                    SessionExpired?.Invoke();
+                }
+                else
+                {
+                    Log.Error("Token refresh failed.", ex);
                 }
                 return null;
             }
@@ -238,9 +249,6 @@ namespace FeatureLink.Services
                 _refreshGate.Release();
             }
         }
-
-        private static bool IsInvalidGrant(Exception ex) =>
-            ex?.Message != null && ex.Message.IndexOf("invalid_grant", StringComparison.OrdinalIgnoreCase) >= 0;
 
         public void Logout()
         {

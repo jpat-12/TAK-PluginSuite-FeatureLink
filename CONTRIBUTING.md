@@ -10,23 +10,24 @@ place recording build prerequisites, branch conventions or review requirements.
 
 ## 1. The shape of the repository
 
-Eight components, four languages, two fork pairs:
+Nine components, four languages, one fork pair:
 
 | Directory | Component | Toolchain |
 |---|---|---|
-| `ATAK5.6/`, `ATAK5.7/` | ATAK-CIV plugin | Java 17 / Gradle / Android |
+| `ATAK-shared/`, `ATAK5.6/` to `ATAK5.9/` | ATAK-CIV plugin | Java 17 / Gradle / Android |
 | `WinTAK5.6/`, `WinTAK5.7/` | WinTAK plugin | C# / .NET Framework 4.8 / WPF |
 | `CloudTAK/` | CloudTAK plugin | TypeScript / Vue 3 / Vite |
 | `TAKX5.8/` | TAKX plugin | Java 17 / Gradle / Swing, NSIS for the Windows installer |
-| `TAKPortal/` | TAK Portal module | Node / Express / EJS |
+| `ConfigSite/` | FeatureLink config site (Authentik sign-in) | Node / Express, Docker |
+| `TAKPortal/` | TAK Portal's "add to my device" page | Node / Express / EJS |
 | `Infra-TAK/` | Display Configurator | Python / Flask |
 
-**`ATAK5.7/` is a fork of `ATAK5.6/`, and `WinTAK5.7/` is a fork of `WinTAK5.6/`.** Any fix
-to one MUST be applied to the other unless the divergence is deliberate and documented.
-`WinTAK5.7/` is a *regressed* fork — for that pair, `WinTAK5.6/` is the reference.
+The two ATAK plugins build the same code from `ATAK-shared/`. Each `ATAK5.x/` folder holds only its
+Gradle project and `ShareImportResolver.java`, the one class whose ATAK API differs.
 
-This is the single most common way a change goes wrong here. The pull-request template
-carries a fork-parity checklist for exactly this reason.
+The two WinTAK plugins build the same code from `WinTAK5.6/`. `WinTAK5.7/` holds only its project
+file, `Properties/AssemblyInfo.cs` and `MANIFEST.xml`, so a fix in `WinTAK5.6/` reaches both. Never
+add plugin source to `WinTAK5.7/`: a unit test fails if you do. Build both before a WinTAK release.
 
 ---
 
@@ -58,6 +59,9 @@ git clone <repo> && cd TAK-PluginSuite-FeatureLink
 # CloudTAK
 cd CloudTAK/plugin && npm ci && npm run verify && cd ../..
 
+# Config site
+cd ConfigSite && npm ci && npm run lint && npm test && cd ..
+
 # TAK Portal
 cd TAKPortal && npm ci && npm run lint && npm test && cd ..
 
@@ -71,15 +75,14 @@ cd TAKX5.8 && ./gradlew build && cd ..
 cd ATAK5.6
 cat > local.properties <<'EOF'
 sdk.dir=/path/to/Android/Sdk
-takdev.plugin=<repo>/ATAK5.6/buildtools/atak-gradle-takdev.jar
-atak.sdk.path=/path/to/ATAK-CIV-5.6.0-SDK
+sdk.path=/path/to/ATAK-CIV-5.6.0-SDK
 EOF
 ./gradlew assembleCivDebug
 ```
 
-Note the property name: **`atak.sdk.path`**, which is what `app/build.gradle` reads. The
-old CI wrote `sdk.path`, so `main.jar` never reached the compile classpath. If your ATAK
-build cannot resolve ATAK API symbols, check this line first.
+`sdk.path` is the unpacked ATAK SDK for that ATAK version (`atak.sdk.path` works too). The build
+takes `main.jar`, TAK's Gradle plugin and the development signing key from it. `SECURITY.md`
+explains signing.
 
 `local.properties` is gitignored and must stay that way — it carries absolute developer
 paths and the keystore password.
@@ -94,6 +97,7 @@ Run the same gates CI runs. All four work with no SDK and no network:
 python .github/scripts/check_versions.py        # VERSIONING.md conformance
 python .github/scripts/check_icon_corpora.py    # the two icon corpora must stay identical
 cd CloudTAK/plugin && npm run verify            # vue-tsc + eslint + vitest
+cd ConfigSite && npm run lint && npm test
 cd TAKPortal && npm run lint && npm test
 ruff check Infra-TAK/
 cd TAKX5.8 && ./gradlew build                 # unit tests + jar + zip

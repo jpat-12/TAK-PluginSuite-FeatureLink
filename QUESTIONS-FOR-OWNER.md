@@ -13,7 +13,7 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
 | # | Question | Default taken | How to reverse |
 |---|---|---|---|
 | I-1 | Should remediation land on `dev` directly? | No — a new branch `audit-remediation` was cut from `dev` @ `d5a7ad9` and nothing was pushed. | `git merge audit-remediation` from `dev` when you're satisfied. |
-| I-2 | C-40 keystore: rotate the signing key now? | No key was rotated and **no git history was rewritten** (Appendix F §2.1 adjudicates this MEDIUM and explicitly says no rewrite is required). The build config was changed to read the release password from an environment variable that **fails closed**, so a real key can be substituted without editing tracked source. | Generate a 4096-bit/SHA-256 project key and supply it via CI secrets. |
+| I-2 | C-40 keystore: rotate the signing key now? | No key was rotated and **no git history was rewritten** (Appendix F §2.1 adjudicates this MEDIUM and explicitly says no rewrite is required). The build config was changed to read the release password from an environment variable that **fails closed**, so a real key can be substituted without editing tracked source. | **Answered:** a project key would not help. ATAK only loads plugins signed by TAK Product Center (or by its own key), so releases go through TAK.gov. See `SECURITY.md`. |
 | I-3 | `README.md.bak` / `README2.md.bak` (backup-file rot, Appendix E §3.6) | Deleted. Both are recoverable from git history. | `git checkout d5a7ad9 -- README.md.bak` |
 | I-4 | Infra-TAK is labelled "Deprecated & not supported" yet ships live XSS and a root-privileged installer (Appendix F §5). Archive it out of the repo, or patch it to the same standard? | **Patched, not archived** — deleting a component is a product decision, not an audit fix. The security defects (C-05, C-12, C-38) were fixed in place. The 7,450 duplicate icons were left alone pending your call on I-5. | Deleting `Infra-TAK/` remains a one-commit operation. |
 
@@ -46,18 +46,16 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   **Default taken:** not pinned — Esri rotates its chain without notice and a stale pin bricks
   sign-in in the field with no remote remedy. A `network_security_config.xml` denying cleartext
   and trusting system anchors was added instead.
-- **WP1 (ATAK) — `ImportResolver` in-place semantics on ATAK 5.7 remain unverified.**
-  `ImportInPlaceResolver` (5.6) explicitly does not copy the file; plain `ImportResolver` (5.7)
-  may. If it copies, 5.7 leaves an orphan `.featurelinkshare` in `atak/tools/datapackage/` after
-  every accepted share. Needs a device check — no ATAK SDK on the remediation machine.
+- **WP1 (ATAK) — `ImportResolver` in-place semantics on ATAK 5.7. ANSWERED:** the 5.7 SDK's
+  `ImportResolver` does copy: every accepted share would have been left in the `atak` folder.
+  `ATAK5.7`'s own `ShareImportResolver` now keeps the file where it is. Checked against the SDK's
+  classes, not yet on a device.
 - **WP1 (ATAK) — iconset zip filename collisions left in place.** Two layers whose display names
   sanitise to the same string still overwrite each other's `{group}.zip`. Fixing it requires
   adding a uid discriminator to the filename **and** changing `sendLayerShare()`'s lookup in the
   same commit; under the narrowed scope that was judged too risky to half-apply. **Default
   taken:** leave as-is, documented in `docs/remediation/wp1-atak.md`.
-- **WP1 (ATAK) — C-37 resolution recommendation.** The API-24/26 calls were replaced with
-  plain-Java equivalents, but `build.gradle` was descoped so `minSdkVersion 21` still stands.
-  When resumed we recommend **raising `minSdk` to 26** rather than enabling
+- **WP1 (ATAK) — C-37. ANSWERED 2026-12-23:** `minSdkVersion` is now 26 (Android 8), instead of enabling
   `coreLibraryDesugaring`: ATAK 5.x already requires Android 8 so no real device is lost, and
   desugared library classes interact badly with the plugin classloader and the
   `-repackageclasses` ProGuard step.
@@ -125,10 +123,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   layer supplies no CoT type defaulted to `a-f-G` (friendly ground), i.e. an unclassified feature
   was presented to the operator as a friendly unit on a tactical display. **Default taken:** `a-u-G`
   (unknown). This visibly changes every existing unclassified layer — confirm before fielding.
-- **WP2 (CloudTAK) — plain-HTTP ArcGIS service URLs are now rejected outright.** `http://` is mixed
-  content inside CloudTAK and previously failed with an opaque "Failed to fetch". **Default taken:**
-  refuse with an explanatory message. Confirm no fielded deployment relies on a plain-HTTP ArcGIS
-  Enterprise on a trusted LAN.
+- **WP2 (CloudTAK) — plain-HTTP ArcGIS service URLs. ANSWERED 2026-12-23: allow them.** From an https
+  CloudTAK they go through CloudTAK 14's Plugin Proxy, which an admin must turn on and give the
+  server's address. The ArcGIS token is never sent over http, and position reports still need https.
 - **WP2 (CloudTAK) — minimum auto-refresh interval clamped to 30 s (max 24 h).** An imported config
   could previously install a 1-second refresh loop against the org's ArcGIS service — a
   self-inflicted DoS and a fast route to API-credit exhaustion. **Default taken:** clamp to
@@ -155,37 +152,17 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   might not. Symptom would be: public layers fine, every private layer fails. This is the single
   change most in need of live testing — see `docs/testing/cloudtak.md` §4.1. Fallback if it bites:
   move the token to a POST form field instead.
-- **WP5 (cross-cutting) — the suite version number.** `VERSIONING.md` requires one SemVer number
-  shared by all seven components, anchored in a new root `VERSION` file. The working tree carried
-  `2.7.24`, which is incoherent (a MINOR bump that preserved the PATCH, making `2.6.x` and `2.7.x`
-  indistinguishable in a sorted release list). **Default taken: `2.7.0`**, because the policy
-  requires a MINOR bump to reset PATCH to 0. If you would rather the auto-symbology work be a
-  patch on the 2.6 line, set `VERSION` to `2.6.25` instead — the CI gate follows the file.
-- **WP5 — `CODEOWNERS` owner handles are placeholders and the file is currently inert.**
-  `@featurelink-maintainers`, `@featurelink-security`, `@featurelink-atak`, `@featurelink-wintak`,
-  `@featurelink-cloudtak`, `@featurelink-server` and `@featurelink-contract-owners` do not exist.
-  **GitHub silently ignores an unresolvable code owner**, so the file enforces nothing until real
-  accounts or teams are substituted — and "require review from Code Owners" branch protection will
-  appear satisfied while reviewing nobody. **Default taken:** placeholders committed with a
-  prominent in-file warning, so the intent is recorded and substitution is a one-line edit.
+- **WP5 (cross-cutting) — the version number. ANSWERED 2026-12-23:** all apps share
+  `MAJOR.MINOR` and one release. A bug fix raises the patch number of only the apps it changes
+  (`VERSIONING.md` section 1).
+- **WP5 — `CODEOWNERS`. ANSWERED 2026-12-23:** every line now names `@jpat-12`.
 - **WP5 — `SECURITY.md` has no monitored security contact address.** The document currently routes
   reporters to GitHub private vulnerability reporting only. A public-safety project should publish
   a monitored address. **Default taken:** GitHub PVR as the primary channel, with the gap flagged
   in-file. Register an address and replace the PLACEHOLDER block.
-- **WP5 — PLI retention is unbounded in the implementation, not merely undocumented, and this
-  needs a decision before any operational deployment.** Verified across all three clients: there
-  is **no purge command, no TTL, no delete path and no operator-visible control** over PLI data
-  already written to the hosted ArcGIS layer. `PliHistoryOverlay` caps the *on-device* breadcrumb
-  at 5 markers, which bounds nothing already sent. Normal operation updates one row in place per
-  device, but three things defeat that: ArcGIS editor-tracking/archiving (a per-layer setting
-  FeatureLink neither reads nor sets) retains **every 30-second edit as history**; changing the
-  PLI layer orphans the previous row forever; and an update failure orphans a row and adds a new
-  one. Only an ArcGIS administrator can erase — a responder cannot remove their own data, and a
-  team lead cannot clear an incident. For CAP/SAR this is a records-retention and personal-safety
-  exposure. **Default taken:** documented truthfully in `PRIVACY.md` §6 with interim mitigations
-  (one dedicated PLI layer per incident, delete the layer at incident close, do not enable editor
-  tracking) and the purge capability specified but **not implemented** — it lives in three other
-  work packages' trees. **Decide:** is a purge capability a release blocker for 2.7.0?
+- **WP5 — PLI retention. ANSWERED 2026-12-23:** each person can delete their own position from the PLI
+  layer or choose to keep it, because incident command may need it, for example for an after action
+  review. Built in ATAK, WinTAK, TAKX and CloudTAK; `PRIVACY.md` §6 says what it does and does not remove.
 - **WP5 — there is no config export/backup in any client, and the C-15 fix makes that bite.**
   Giving each ATAK target a distinct `applicationId` (required, or the two builds mutually
   overwrite) means the new package is a *different application* to Android: it installs alongside
@@ -205,13 +182,12 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   depending on whether a consumer uses the flat or the grouped path. Overall the 14,900 tracked
   PNGs represent only **3,659 unique images / 3.45 MB** — a shared corpus would cut ~75%.
   **Decide:** deduplicate to a single shared corpus, and which of each colliding pair is correct?
-- **WP5 — icon provenance and licensing is UNRESOLVED and was not attempted (descoped).** 11
-  third-party iconsets (Default, FalconView, FEMA Icons, Generic Icons, GeoOps, Google, Incident
-  Management Icons, OSM, Public Safety Air, Responder Icons, TAK-UserIcons) totalling 7,461 files
-  per corpus are redistributed under a repository declaring Apache-2.0, with **no attribution, no
-  licence record and no provenance**. Several names (Google, OSM, FEMA, FalconView) strongly imply
-  third-party terms that Apache-2.0 does not grant. **No default could be taken** — this needs the
-  original source of each set established in writing before award.
+- **WP5 — icon provenance: ANSWERED 2026-12-23.** The owner confirmed that the 11 bundled iconsets
+  are the defaults that ship with the TAK apps. Eight sets match ATAK 5.6.0 or WinTAK 5.8.0 image for
+  image, and GeoOps matches except for one icon. Public Safety Air (5 of 50) and TAK-UserIcons (0 of
+  91, from TAK.gov) rest on the owner's word. Details: [docs/ICON-SOURCES.md](docs/ICON-SOURCES.md).
+  **Still open:** no licence text was found for the icons, and the repository's Apache-2.0 licence
+  does not cover them.
 - **WP5 — WinTAK SDK redistribution rights are undocumented.** `WinTAK5.{6,7}/libs/` holds SDK
   assemblies (`TAK.Engine.dll` and friends). They are correctly untracked, but whether the built
   `.wpk` may legally embed them is unaddressed anywhere. Obtain written confirmation before
@@ -221,14 +197,8 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   set, the `secret-scan` job fails with a *licence* error rather than a findings error — easily
   misread as a detected secret. **Default taken:** the workflow passes the secret through and the
   trap is documented in `docs/testing/ci-and-repo.md` §2.4.
-- **WP5 — the keystore `.gitignore` negations were deliberately LEFT IN PLACE.** Appendix F §2.1's
-  remediation calls for deleting `!…featurelink.keystore` from all four ignore files and
-  `git rm --cached`ing both blobs. Removing an ignore rule does **not** untrack an already-tracked
-  file, so doing only my half would have changed nothing except to require `-f` to re-add — while
-  risking another agent's in-flight build. **Default taken:** negations retained, annotated in-file
-  as DEPRECATED-pending-C-40, and both blobs pinned by SHA-256 in `.github/pinned-binaries.sha256`
-  so a substitution is detectable. The `git rm --cached` plus env-var signing passwords in
-  `build.gradle` remain to be done together, in one commit.
+- **WP5 — the keystore `.gitignore` negations. DONE:** the keystore, TAK's Gradle plugin and the
+  lint files are out of the tree, the exceptions are gone, and builds read all three from the SDK.
 - **WP5 — `origin/main` is still at the initial commit while `dev` is 33 commits ahead.** Anyone
   cloning the default branch, and every "view on GitHub" landing, gets an essentially empty
   project. Merge `dev` into `main` or repoint the default branch, then apply the branch protection
@@ -243,15 +213,9 @@ Branch: `audit-remediation`. Baseline: `a8f6f4a`.
   content survives only as Appendices A–D inside `FEATURELINK-AUDIT-CHECKLIST.md`, which the brief
   forbids me to edit. Line ranges are reported to the integrator in
   `docs/remediation/wp5-crosscutting.md` for re-tagging to `TEST` / `REMEDIATION`.
-- **WP3 — ship WinTAK 5.7 at all?** A full re-fork of 5.7 from current 5.6 (C-17) was descoped as
-  too large; the gap is ~6–7 engineer-days, laid out phase by phase in
-  `docs/remediation/wp3-wintak-57-parity.md`. The tree **cannot compile as delivered** (`libs/` is
-  empty on disk while the csproj references nine assemblies by `HintPath`), so it is not usable
-  today regardless. **Default taken:** kept, given a distinct identity
-  (`FeatureLink.WinTAK57` / `0.9.0-pre`, was `FeatureLink` / `2.6.9` — *byte-identical to 5.6*),
-  and marked "INCOMPLETE PORT — not for release" in the manifest, the assembly description and an
-  MSBuild warning on every Release build. **Decide:** fund the port, or state in writing that
-  WinTAK 5.7 is out of scope for this delivery.
+- **WP3 — ship WinTAK 5.7 at all?** **Answered 2026-12-23: yes, keep working on it, and point people to
+  TAKX 5.8.** WinTAK is in long-term support, not end of life. `WinTAK5.7/` now builds the source in
+  `WinTAK5.6/` and carries the suite version. Left: load it once in a real WinTAK 5.7.
 - **WP3 — the `shp` wire-format key names need ratifying in `CONFIG-FORMAT.md`.** WinTAK now reads
   and writes a compact shape-styling block — `{"f":field,"s":{…},"bv":{value:{…}}}` with style keys
   `sc`/`sw`/`sd`/`fc`/`fs` and colours as `#aarrggbb`. It is the **only** implementation that

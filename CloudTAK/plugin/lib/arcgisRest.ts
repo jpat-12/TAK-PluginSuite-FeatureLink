@@ -566,6 +566,7 @@ interface EditResultEntry {
 interface EditResponse {
     addResults?: EditResultEntry[];
     updateResults?: EditResultEntry[];
+    deleteResults?: EditResultEntry[];
 }
 
 function readEditResult(entry: EditResultEntry | undefined): PliEditResult {
@@ -604,6 +605,19 @@ export async function updatePliFeature(
         token, portalUrl: getPortalUrl(),
     });
     return readEditResult(json.updateResults?.[0]);
+}
+
+/** Deletes every row with this `uid`, including ones left behind by a failed send. Returns how many. */
+export async function deletePliFeatures(serviceUrl: string, token: string | null, uid: string): Promise<number> {
+    const json = await arcgisJson<EditResponse>(`${layerQueryUrl(serviceUrl)}/deleteFeatures`, {
+        method: 'POST',
+        form: { where: `uid = '${uid.replace(/'/g, "''")}'`, f: 'json' },
+        token, portalUrl: getPortalUrl(),
+    });
+    const results = json.deleteResults ?? [];
+    const refused = results.map(readEditResult).find(r => !r.ok);
+    if (refused) throw new Error(refused.error ?? 'ArcGIS refused the delete');
+    return results.length;
 }
 
 /**

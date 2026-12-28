@@ -72,6 +72,7 @@ public class FeatureLinkAppPlugin extends AAppPlugin {
         controller = new FeatureLinkController(store, new ArcGISAuthManager(store), new ArcGISRestClient(), mapBridge);
         setupUI();
         controller.start();
+        panel.checkForUpdate();
         logger.info("FeatureLink started; settings in {}", store.getDirectory());
     }
 

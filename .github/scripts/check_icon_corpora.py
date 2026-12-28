@@ -5,7 +5,7 @@ corpus's internal duplication and orphan statistics.
 
 WHY THIS EXISTS
 ---------------
-`TAKPortal/assets/featurelink-configurator/icons/` and
+`ConfigSite/assets/configurator/icons/` and
 `Infra-TAK/featurelink_displayconfig_assets/icons/` are two complete copies of the same
 7,461-file icon corpus (7,450 PNGs + manifest.json + 10 iconset.xml).
 
@@ -36,7 +36,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 CORPORA = {
-    "TAKPortal": "TAKPortal/assets/featurelink-configurator/icons",
+    "ConfigSite": "ConfigSite/assets/configurator/icons",
     "Infra-TAK": "Infra-TAK/featurelink_displayconfig_assets/icons",
 }
 
@@ -108,7 +108,7 @@ def parity() -> int:
 
 
 def report() -> None:
-    base = os.path.join(ROOT, CORPORA["TAKPortal"])
+    base = os.path.join(ROOT, CORPORA["ConfigSite"])
     manifest_path = os.path.join(base, "manifest.json")
     with open(manifest_path, encoding="utf-8") as fh:
         manifest = json.load(fh)

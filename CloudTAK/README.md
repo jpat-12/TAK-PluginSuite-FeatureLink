@@ -113,9 +113,11 @@ file next to CloudTAK's `docker-compose.yml`:
 services:
   api:
     environment:
-      NGINX_CSP_CONNECT_SRC: "https://www.arcgis.com,https://*.arcgis.com"
+      NGINX_CSP_CONNECT_SRC: "https://www.arcgis.com,https://*.arcgis.com,https://api.github.com"
 ```
 
+- `https://api.github.com` is only for the message that a newer FeatureLink is out. Leave it out and
+  that message never shows.
 - Setting it in CloudTAK's `.env` alone does nothing: CloudTAK's `docker-compose.yml` doesn't pass
   it to the container.
 - Separate hosts with commas, not spaces, and leave out `'self'` (CloudTAK adds it). A value with
@@ -137,6 +139,18 @@ curl -sI https://<your-cloudtak-host>/ | grep -i content-security-policy
 
 If you're pointing this at an ArcGIS **Enterprise** portal instead of ArcGIS Online, add that
 portal's own domain to the same comma-separated list too.
+
+### Layers on a plain `http://` server
+
+A browser won't load an `http://` address from an `https://` page, so FeatureLink sends those requests
+through CloudTAK's own Plugin Proxy (CloudTAK 14). Until an admin sets it up, adding the layer shows a
+message that names the address to allow:
+
+1. In CloudTAK, open **Admin > Config** and find **Plugin Proxy**.
+2. Turn it on and add the server under **Allowed Origins**, for example `http://gis.example.com:6080`.
+
+Nothing on an `http://` layer is encrypted between CloudTAK and that server. FeatureLink never sends your
+ArcGIS sign-in there, so only public layers work, and it refuses to send position reports to one.
 
 ## UI parity with the ATAK version
 

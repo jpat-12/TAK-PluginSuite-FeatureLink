@@ -79,9 +79,9 @@ layout. If so they have the same divergence item 2 just closed between ATAK and 
 same silent failure mode: a modern renderer looks like a renderer with no categories, and every
 feature gets one symbol with nothing logged.
 
-Start at `TAKPortal/services/featurelinkArcgisIconset.service.js` and
+Start at `ConfigSite/services/featurelinkArcgisIconset.service.js` and
 `CloudTAK/plugin/lib/autoSymbology.ts`. The shared golden vectors at
-`TAKPortal/test/fixtures/auto-iconset-golden-vectors.json` are the conformance harness; consider
+`ConfigSite/test/fixtures/auto-iconset-golden-vectors.json` are the conformance harness; consider
 adding modern-layout cases to them so all four platforms are pinned by one fixture.
 
 ---

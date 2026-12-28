@@ -143,6 +143,7 @@
     <Compile Include="Models\PliSettings.cs" />
     <Compile Include="Models\RecentCotItem.cs" />
     <Compile Include="Services\ArcGisAccountKey.cs" />
+    <Compile Include="Services\UpdateCheck.cs" />
     <Compile Include="Services\ArcGisOAuth.cs" />
     <Compile Include="Services\ArcGisAuthService.cs" />
     <Compile Include="Services\ArcGisFeatureService.cs" />
@@ -162,7 +163,10 @@
     <Compile Include="Services\DisplayStyleResolver.cs" />
     <Compile Include="Services\ErrorText.cs" />
     <Compile Include="Services\IconsetInstaller.cs" />
+    <Compile Include="Services\LayerSymbols.cs" />
     <Compile Include="Services\Log.cs" />
+    <Compile Include="Services\MarkerType.cs" />
+    <Compile Include="Services\PanelText.cs" />
     <Compile Include="Services\SafeJson.cs" />
     <Compile Include="Services\TokenBlobFormat.cs" />
     <Compile Include="Services\SettingsStore.cs" />
@@ -174,6 +178,7 @@
     <Compile Include="ViewModels\FeatureLinkDockPane.cs" />
     <Compile Include="ViewModels\FeatureLinkDockPane.FeatureEdits.cs" />
     <Compile Include="ViewModels\FeatureLinkDockPane.Handoff.cs" />
+    <Compile Include="ViewModels\FeatureLinkDockPane.Panel.cs" />
     <Compile Include="Views\Converters.cs" />
     <Compile Include="Views\FeatureLinkView.xaml.cs">
       <DependentUpon>FeatureLinkView.xaml</DependentUpon>
@@ -181,8 +186,8 @@
     <Compile Include="Views\ContactPickerWindow.xaml.cs">
       <DependentUpon>ContactPickerWindow.xaml</DependentUpon>
     </Compile>
-    <Compile Include="Views\DataPackageWindow.xaml.cs">
-      <DependentUpon>DataPackageWindow.xaml</DependentUpon>
+    <Compile Include="Views\MessageWindow.xaml.cs">
+      <DependentUpon>MessageWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\ContactMultiPickerWindow.xaml.cs">
       <DependentUpon>ContactMultiPickerWindow.xaml</DependentUpon>
@@ -193,6 +198,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Page Include="Views\Icons.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\Look.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Views\FeatureLinkView.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -201,7 +214,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
-    <Page Include="Views\DataPackageWindow.xaml">
+    <Page Include="Views\MessageWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -228,14 +241,10 @@
   <ItemGroup>
     <Resource Include="Assets\Large.png" />
     <Resource Include="Assets\Small.png" />
-    <Resource Include="Assets\Account.png" />
-    <Resource Include="Assets\ic_eye_open.png" />
-    <Resource Include="Assets\ic_eye_closed.png" />
-    <Resource Include="Assets\ic_chevron_up.png" />
-    <Resource Include="Assets\ic_chevron_down.png" />
-    <Resource Include="Assets\ic_share.png" />
-    <Resource Include="Assets\ic_back.png" />
-    <Resource Include="Assets\ic_delete.png" />
+    <Resource Include="Assets\Fonts\overpass_regular.ttf" />
+    <Resource Include="Assets\Fonts\overpass_semibold.ttf" />
+    <Resource Include="Assets\Fonts\overpass_bold.ttf" />
+    <Resource Include="Assets\Fonts\OFL.txt" />
   </ItemGroup>
 
   <!--
@@ -278,11 +287,11 @@
     <!-- Single source of the SDK target string; it used to be a literal repeated in WpkName and
          in the Exec command line, so a release needed four separate edits to stay consistent. -->
     <TakSdkVersion>5.6.0.151</TakSdkVersion>
-    <!-- Read from the repo-root VERSION file rather than declared here. This was a tenth
+    <!-- Read from versions/wintak5.6 rather than declared here. This was a tenth
          version declaration that check_versions.py does not police, so the .wpk filename could
-         silently disagree with VERSION and every other component: the artifact an operator
+         silently disagree with the package: the artifact an operator
          installs would announce a version the build was not. Deriving it removes the class. -->
-    <WpkVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\VERSION').Trim())</WpkVersion>
+    <WpkVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\versions\wintak5.6').Trim())</WpkVersion>
     <WpkName>FeatureLink-$(WpkVersion)-$(TakSdkVersion)</WpkName>
     <WpkOut>$(OutputPath)$(WpkName).wpk</WpkOut>
     <!-- Prefer the py launcher: bare `python` may be the Windows Store stub, or Python 2. -->

@@ -36,15 +36,35 @@ The version in the file name must match your app's version, or the plugin won't 
 
 | Your app | What to do |
 |---|---|
-| ATAK 5.6 or 5.7 | Download the APK with `ATAK-5.6` or `ATAK-5.7` in its name, then follow [ATAK Plugin](#atak-plugin) |
-| WinTAK 5.6 | **Don't use the 2.6.9 `.wpk`:** a file is missing from it, so it probably won't load. Use a newer one if the Releases page has it, or [build it](WinTAK5.6/README.md#releasing-a-new-version). Import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is end of life, so use TAKX for new desktop set-ups |
+| ATAK 5.6 to 5.9 | Download the APK with your ATAK version in its name (such as `ATAK-5.7`), then follow [ATAK Plugin](#atak-plugin) |
+| WinTAK 5.6 | **Don't use the 2.6.9 `.wpk`:** a file is missing from it, so it probably won't load. Use a newer one if the Releases page has it, or [build it](WinTAK5.6/README.md#releasing-a-new-version). Import it in WinTAK's Plugin Manager and restart WinTAK. WinTAK is in long-term support: FeatureLink still gets updates there, but use TAKX 5.8 for new desktop set-ups |
 | TAKX 5.8 | No download on the Releases page yet. Build the installer from [`TAKX5.8/`](TAKX5.8/README.md) |
 | CloudTAK | Your server's administrator installs it: see [CloudTAK Plugin](#cloudtak-plugin) |
 
 The source code here is newer than the latest release, so some features described below aren't in the downloads yet.
 
-**Your first layer in ATAK:** open FeatureLink, tap the account button, tap **Sign in with ArcGIS**, then open the
-**Layers** tab. Your layers are listed there. For a public layer, tap **Add Layer** and paste its link instead.
+**Your first layer in ATAK:** open FeatureLink, tap the person icon, tap **Sign in to ArcGIS**, then go back to
+**Layers**. Your layers are listed there. For a public layer, tap **Add layer** and paste its link instead.
+
+## What It Looks Like
+
+**The setup page:** give each kind of point its own symbol, and see it on the map before you send it to TAK.
+
+![The FeatureLink setup page on step 3, Symbols: a list of point types with their symbols beside a map of 48 points](docs/images/setup-page.png)
+
+*The real page with a made-up layer on a made-up map.*
+
+**In ATAK:** your layers, one layer's page, and sharing your position with a team.
+
+![Four FeatureLink pages in ATAK: Layers, one layer, joining a team, and sending a position to a team](docs/images/atak-pages.png)
+
+*The real ATAK pages, drawn on a computer with made-up layers. The first is shown with large text.*
+
+**In TAKX:** the same layers, adding one, and sharing one.
+
+![Three FeatureLink pages in TAKX: Layers, Add layer and Share](docs/images/takx-pages.png)
+
+*The real TAKX pages, drawn outside TAKX with made-up layers. WinTAK has the same look. CloudTAK and WebTAK still look different.*
 
 ## How It All Fits Together
 
@@ -109,12 +129,15 @@ or when each user needs a different set of layers without an admin in the loop.
 |---|---|---|
 | [`ATAK5.6/`](ATAK5.6/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.6.0 | Available - see [`ATAK5.6/README.md`](ATAK5.6/README.md) |
 | [`ATAK5.7/`](ATAK5.7/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.7.0 | Available - see [`ATAK5.7/README.md`](ATAK5.7/README.md) |
+| [`ATAK5.8/`](ATAK5.8/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.8.0 | New, not yet run in ATAK - see [`ATAK5.8/README.md`](ATAK5.8/README.md) |
+| [`ATAK5.9/`](ATAK5.9/) | FeatureLink ATAK plugin, built against ATAK-CIV 5.9.0 | New, not yet run in ATAK - see [`ATAK5.9/README.md`](ATAK5.9/README.md) |
 | [`CloudTAK/`](CloudTAK/) | FeatureLink CloudTAK plugin | In development - see [`CloudTAK/README.md`](CloudTAK/README.md) |
-| [`TAKPortal/`](TAKPortal/) | FeatureLink Configs - TAK Portal module: full Display Configurator (ported from Infra-TAK) for admins, any logged-in field user browses/downloads the results | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
+| [`ConfigSite/`](ConfigSite/) | FeatureLink's own website at `featurelink.<your domain>`: sign in with Authentik, make your own layer configs, and share them if you're an admin | New, not yet run on a live server - see [`ConfigSite/README.md`](ConfigSite/README.md) |
+| [`TAKPortal/`](TAKPortal/) | The TAK Portal page where people add configs to their device | Available - see [`TAKPortal/README.md`](TAKPortal/README.md) |
 | [`WinTAK5.6/`](WinTAK5.6/) | FeatureLink WinTAK plugin, WinTAK 5.6.x port | In development - see [`WinTAK5.6/README.md`](WinTAK5.6/README.md) |
-| [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | In development, build it yourself - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
+| [`WinTAK5.7/`](WinTAK5.7/) | FeatureLink WinTAK plugin, WinTAK 5.7.x port | Same code and features as 5.6, not yet loaded in a real WinTAK 5.7. New set-ups: use TAKX 5.8 - see [`WinTAK5.7/README.md`](WinTAK5.7/README.md) |
 | [`TAKX5.8/`](TAKX5.8/) | FeatureLink TAKX plugin, built against the TAKX 5.8.0 plugin API, with a Windows installer | Available - confirmed in TAKX 5.8. See [`TAKX5.8/README.md`](TAKX5.8/README.md) |
-| [`WebTAK/`](WebTAK/) | FeatureLink viewer for WebTAK: see one layer in a side panel, read-only | Small viewer, kept for teams that only have WebTAK. Not yet run in a real WebTAK. For daily work use CloudTAK - see [`WebTAK/README.md`](WebTAK/README.md) |
+| [`WebTAK/`](WebTAK/) | FeatureLink for WebTAK: layers on the map, editing, sending TAK items and positions | Built, not yet run in a real WebTAK. CloudTAK is the more proven choice in a browser |
 | [`Infra-TAK/`](Infra-TAK/) | Display Configurator - infra-TAK console module for building FeatureLink display configs (symbology/labels/popups) with QR export | **Deprecated & not supported** - see [`Infra-TAK/README.md`](Infra-TAK/README.md) |
 
 ## Configuration & Install
@@ -132,8 +155,8 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 | # | Method | How it works | Notes |
 |---|---|---|---|
 | 1 | **Sign into ArcGIS** | Sign into your ArcGIS Portal account in the plugin - every layer you own, public or private, shows up automatically on the **Layers** page. | Simplest option - no config building required. |
-| 2 | **QR Code Config** | Build a styled config in TAK Portal or an Infra-TAK module, then scan the QR from **Layers > + Add Layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
-| 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Needs an admin to set up the FeatureLayer config once - after that it's the same for every field user. WinTAK is end of life: TAKX is the recommended desktop client, and **Open in WinTAK (legacy)** is there for computers that haven't moved yet. |
+| 2 | **QR Code Config** | Build a styled config on the FeatureLink site, then scan the code from **Layers > Add layer**. | Doesn't work for layers needing a large styling palette - the QR payload has a size limit. |
+| 3 | **TAK Portal Link** | From TAK Portal's sidebar: **Onboarding > FeatureLink > Open in ATAK**. On a desktop, **Open in TAKX** downloads the config for **+ Add Layer > Open file…** in the plugin. | Shows your own configs and the ones an admin shared with you. Make them on the FeatureLink site first. TAKX 5.8 is the recommended desktop client. **Open in WinTAK** is there for computers that still use it (WinTAK is in long-term support). |
 | 4 | **Map-Based Config** | Styling is read directly from a saved Web Map. | |
 | 5 | **Single FeatureLayer Import** | Styling is read directly from the feature layer, or the user is prompted for it. | Picture-marker (`esriPMS`) icons in the layer's renderer are auto-generated into a matching ATAK iconset **on-device, no server round-trip** — so custom marker icons render without any manual icon work, and match across platforms. *New; not yet field-tested. See [AUTO-ICONSET-SPEC.md](AUTO-ICONSET-SPEC.md).* On **TAKX** the layer's symbols are drawn on the markers directly, no iconset needed. |
 
@@ -148,40 +171,21 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
 > resolution and CloudTAK/WinTAK are pending). Not yet validated on live hardware.
 
 > <details>
-> <summary><strong>TAK Portal vs. Infra-TAK - which config source should you use?</strong></summary>
+> <summary><strong>FeatureLink site and TAK Portal setup</strong></summary>
 >
-> | | [TAK Portal](https://github.com/AdventureSeeker423/TAK-Portal) | [infra-TAK](https://github.com/jpat-12/infra-TAK) |
-> |---|---|---|
-> | **Who builds configs** | Any admin | Console admin only |
-> | **Who can grab a config** | Any logged-in TAK Portal user, via their own session | Whoever has the console admin password |
-> | **Login needed by field users** | Just their existing TAK Portal account | None - configs are pulled via QR/link, no separate account |
-> | **Best for** | Teams already running TAK Portal - field users self-serve configs without bugging an admin | Teams running infra-TAK without TAK Portal, or who want config-building kept behind the console's admin gate |
->
-> Both run the same Display Configurator under the hood - the only difference is
-> who can reach it and how a field user gets the result onto their device. See
-> [CONFIG-FORMAT.md](CONFIG-FORMAT.md) if you need the payload details.
->
-> </details>
-
-> <details>
-> <summary><strong>TAK Portal Setup</strong></summary>
->
-> Adds the full **FeatureLink Configs** Display Configurator (Administration) and
-> a **FeatureLink** browse/download page (Onboarding) to an existing
-> [TAK Portal](https://github.com/AdventureSeeker423/TAK-Portal) install (as
-> deployed by infra-TAK, default `~/TAK-Portal`):
+> On a server with Docker, Caddy and Authentik, as
+> [infra-TAK](https://github.com/jpat-12/infra-TAK) sets up:
 >
 > ```bash
 > git clone https://github.com/jpat-12/TAK-PluginSuite-FeatureLink.git
-> cd TAK-PluginSuite-FeatureLink/TAKPortal
-> bash install.sh
+> cd TAK-PluginSuite-FeatureLink
+> sudo bash ConfigSite/install.sh     # the site, at featurelink.<your domain>
+> sudo bash TAKPortal/install.sh      # the "add to my device" page in TAK Portal
 > ```
 >
-> Patches TAK Portal's `server.js`, `permissions.registry.js`,
-> `portalAuth.middleware.js`, and sidebar idempotently (safe to re-run,
-> including after pulling a newer TAK Portal `main` from upstream) rather than
-> forking it - see [`TAKPortal/README.md`](TAKPortal/README.md) for details,
-> updating, and uninstalling.
+> Both are safe to run again, and that is also how you update. Saved configs from the older TAK
+> Portal module are brought over. See [`ConfigSite/README.md`](ConfigSite/README.md) for who can do
+> what, settings and backups.
 >
 > </details>
 
@@ -227,18 +231,17 @@ Personal recommendation - TAK Portal Link & Map-Based Config are the easiest, es
    install. If Android asks, allow your browser or file manager to install apps.
 2. Open ATAK. If it asks whether to load the new plugin, accept. If not, open **Settings > Manage Plugins**
    and enable **FeatureLink**.
-3. **Sign into ArcGIS** - tap the account button in the FeatureLink header, then tap
-   **Sign in with ArcGIS** to sign in via ArcGIS's own hosted login page (OAuth).
-   Your hosted feature layers populate the Layers tab automatically.
-4. **Set up PLI** - on the PLI tab, use **Create New Layer** or **Join Existing
-   Layer** (via QR scan) to set up a shared position layer, then enable
-   **Auto-Send PLI** to start streaming your position to it.
-5. **Import a config** - on the Layers tab, tap **Add Layer**, then either
-   **Scan Config QR** or paste a Feature Service URL directly. Pasting a URL now also
+3. **Sign into ArcGIS** - tap the person icon in the FeatureLink header, then tap
+   **Sign in to ArcGIS** to sign in on ArcGIS's own login page (OAuth).
+   Your hosted feature layers then show up in **Layers**.
+4. **Share your position (PLI)** - on **My position**, tap **Scan the team's code**,
+   **Paste a link** or **Start a new team**, then turn the switch on to start
+   sending your position to the team's layer.
+5. **Add a layer** - in **Layers**, tap **Add layer**, then either
+   **Scan code** or paste a Feature Service URL directly. Pasting a URL now also
    auto-generates the layer's custom marker icons on-device (no manual icon work).
-6. **Scan a QR code** - any scan entry point (Add Layer page, PLI layer URL
-   field, PLI's Scan Config QR button) accepts all FeatureLink QR types and
-   routes automatically to the right tab.
+6. **Scan a QR code** - both scan buttons (on Add layer and on My position) accept
+   all FeatureLink QR types and open the right page for them.
 
 See [`ATAK5.6/README.md`](ATAK5.6/README.md) for the full QR code schema
 reference and building from source.
@@ -288,7 +291,8 @@ sync pass - ArcGIS OAuth2 PKCE sign-in, layer browse/download-as-CoT, and PLI au
 implemented, with the 3-tab UI laid out to match the ATAK plugin. QR sharing, radial-menu
 "send to layer", deep-link import, and display-config symbology mapping are deferred - see
 [`WinTAK5.6/README.md`](WinTAK5.6/README.md) for what's included, what's
-deferred, and build/deploy instructions. WinTAK 5.7.x port planned after 5.6.x stabilizes.
+deferred, and build/deploy instructions. WinTAK 5.7 has its own package, built from the same code: see
+[`WinTAK5.7/README.md`](WinTAK5.7/README.md). For new desktop set-ups use [TAKX 5.8](TAKX5.8/README.md).
 
 </details>
 

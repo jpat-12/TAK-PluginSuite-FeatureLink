@@ -1,37 +1,71 @@
 using System;
 using System.Windows;
+using FeatureLink.Views;
 
 namespace FeatureLink.Services
 {
     /// <summary>
     /// The plugin's modal-dialog boundary.
     ///
-    /// Two reasons this exists rather than <c>MessageBox.Show</c> calls scattered through the view
-    /// model: (1) a direct <c>MessageBox.Show</c> from a view model blocks any headless test run
-    /// outright, which is part of why the WinTAK tree had zero tests; (2) C-02 needs one auditable
+    /// Two reasons this exists rather than windows opened all over the view model: (1) a modal window
+    /// opened from a view model blocks any headless test run outright; (2) C-02 needs one auditable
     /// place where a network peer's layer share is accepted or refused.
     ///
     /// The hooks are settable so a test can drive the accept/decline branches deterministically.
-    /// In production they are the real WPF dialogs.
+    /// In production they are FeatureLink's own message window.
     /// </summary>
     public static class DialogService
     {
-        /// <summary>Yes/No confirmation. Replaceable for tests.</summary>
-        public static Func<string, string, bool> ConfirmHandler { get; set; } = DefaultConfirm;
+        /// <summary>One question. The answers are named after what they do, never Yes and No.</summary>
+        public sealed class Question
+        {
+            public string Title { get; set; }
+            public string Message { get; set; }
+            /// <summary>Button that answers true.</summary>
+            public string Accept { get; set; }
+            /// <summary>Button that answers false, or null when the only other choice is Cancel.</summary>
+            public string Decline { get; set; }
+            /// <summary>Which button does something that can't be undone or that needs care, so that
+            /// Enter never presses it.</summary>
+            public bool AcceptIsRisky { get; set; }
+            public bool DeclineIsRisky { get; set; }
+        }
 
-        /// <summary>Informational notice — no question, one button. Replaceable for tests.</summary>
-        public static Action<string, string> InformHandler { get; set; } = DefaultInform;
+        /// <summary>True, false, or null for Cancel. Replaceable for tests.</summary>
+        public static Func<Question, bool?> AskHandler { get; set; } = ShowMessageWindow;
 
         /// <summary>Accept/decline prompt for an inbound layer share. Replaceable for tests.</summary>
         public static Func<ShareImportRequest, bool> ShareImportHandler { get; set; } = DefaultShareImport;
 
-        public static bool Confirm(string message, string caption) => ConfirmHandler(message, caption);
+        public static bool Confirm(string message, string title, string accept) =>
+            AskHandler(new Question { Title = title, Message = message, Accept = accept }) == true;
 
-        /// <summary>Tells the operator something and offers no choice. Distinct from
-        /// <see cref="Confirm"/> because a refusal ("this layer is too large to plot") is not a
-        /// question, and putting Yes/No buttons on a statement invites the operator to answer one
-        /// that was never asked.</summary>
-        public static void Inform(string message, string caption) => InformHandler(message, caption);
+        /// <summary>As <see cref="Confirm"/>, for something that removes or deletes.</summary>
+        public static bool ConfirmDestructive(string message, string title, string accept) =>
+            AskHandler(new Question { Title = title, Message = message, Accept = accept, AcceptIsRisky = true }) == true;
+
+        /// <summary>Two named answers, of which the second destroys something, and Cancel.</summary>
+        public static bool? Choose(string message, string title, string accept, string destructive) =>
+            AskHandler(new Question
+            {
+                Title = title,
+                Message = message,
+                Accept = accept,
+                Decline = destructive,
+                DeclineIsRisky = true,
+            });
+
+        private static bool? ShowMessageWindow(Question question)
+        {
+            var owner = Application.Current?.MainWindow;
+            if (owner != null && !owner.Dispatcher.CheckAccess())
+                return owner.Dispatcher.Invoke(() => ShowMessageWindow(question));
+
+            var window = new MessageWindow(question);
+            if (owner != null) window.Owner = owner;
+            window.ShowDialog();
+            return window.Answer;
+        }
 
         /// <summary>Describes an inbound ".featurelinkshare" for the consent prompt.</summary>
         public sealed class ShareImportRequest
@@ -95,17 +129,6 @@ namespace FeatureLink.Services
                 + request.TokenHost + " could use your sign-in to act as you in ArcGIS.";
         }
 
-        private static bool DefaultConfirm(string message, string caption)
-        {
-            return MessageBox.Show(message, caption, MessageBoxButton.YesNo, MessageBoxImage.Question)
-                == MessageBoxResult.Yes;
-        }
-
-        private static void DefaultInform(string message, string caption)
-        {
-            MessageBox.Show(message, caption, MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
         private static bool DefaultShareImport(ShareImportRequest request)
         {
             string message =
@@ -121,10 +144,14 @@ namespace FeatureLink.Services
                     ? "Add this layer and send your ArcGIS sign-in to " + request.TokenHost + "?"
                     : "Add this layer?");
 
-            // MessageBoxResult.No is the default button so a distracted Enter/space press declines
-            // rather than accepts.
-            return MessageBox.Show(message, "Accept shared FeatureLink layer?",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            // Accepting counts as risky, so a distracted Enter or space declines.
+            return AskHandler(new Question
+            {
+                Title = "Add this shared layer?",
+                Message = message,
+                Accept = "Add layer",
+                AcceptIsRisky = true,
+            }) == true;
         }
     }
 }

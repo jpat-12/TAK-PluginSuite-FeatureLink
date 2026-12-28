@@ -288,6 +288,9 @@ pane. ~700 lines. **Test this hardest.**
    ones, matching what ArcGIS Online shows for the same layer.
 3. **Expected in the log:** no `carries polyline/polygon shape styling` line (this is a point layer).
 4. **Before:** every marker was WinTAK's default. This is the owner's original field defect.
+5. **In WinTAK's Overlay Manager** these dots are under *Spot Map*. Features without a color of
+   their own are still under *Unknown Markers*. A row with a valid `cot_type` keeps that type's
+   standard symbol, which WinTAK doesn't color.
 
 ### 4.2 Auto-symbology — a single-symbol renderer
 
@@ -295,7 +298,7 @@ pane. ~700 lines. **Test this hardest.**
 colour (e.g. magenta) and a non-circle shape.
 
 1. Add and download.
-2. **Expected:** every marker takes the renderer's colour.
+2. **Expected:** every marker is a dot in the renderer's colour.
 3. **Known limitation to confirm, not a bug:** the *shape* (`square`/`diamond`/…) is extracted and
    carried in the config but WinTAK's marker API exposes only colour, so shape is not rendered.
    Note what you observe.
@@ -311,8 +314,8 @@ outline, translucent red fill; default = grey thin outline).
    `Layer "<name>" carries polyline/polygon shape styling (esriSLS/esriSFS); applying it to first-vertex markers.`
 3. **Expected in the status strip:** the download summary includes a shape-styled count, e.g.
    `Downloaded: Zones (37 features, 37 shape-styled)`.
-4. **Expected on the map:** one marker per feature at its **first vertex**, coloured by the
-   resolved **stroke** colour — red for `HOT`, grey otherwise.
+4. **Expected on the map:** one marker per feature at its **first vertex**, coloured by its
+   **fill** when it has one, otherwise by its line — red for `HOT`, grey otherwise.
 5. **Before:** markers appeared in the default colour and **nothing** was logged or shown. That
    silence is the defect; the visible acknowledgement is the fix.
 
@@ -572,7 +575,8 @@ allowlist includes the loopback URI. The code's own comments admit that was neve
 
 1. **Invalid CoT type.** Add a layer whose `cot_type` column contains junk (`hello`, or a 4 KB
    blob). Download and capture the broadcast CoT.
-   **Expected:** the event type is `a-u-G` (**unknown**). **Before:** the junk was emitted onto the
+   **Expected:** the event type is `a-u-G` (**unknown**), or `b-m-p-s-m` (a plain spot marker) when
+   the layer gives the feature a color and no picture icon. **Before:** the junk was emitted onto the
    network, and an empty value fell back to `a-f-G` — asserting a **friendly** affiliation the
    source data never claimed, which is an operational-safety problem in its own right.
 2. **XML escaping — resolve this before delivery.** Set a feature's `tak_callsign` to:
@@ -633,7 +637,7 @@ so **it will fail if you move or rename those files** — that is intentional.
 
 | Item | Status |
 |---|---|
-| **WinTAK 5.7** | Still a regressed fork. See `docs/remediation/wp3-wintak-57-parity.md`. Only the version/`<id>` collision and the `.wpk` packaging were fixed. **Do not ship 5.7.** |
+| **WinTAK 5.7** | Builds the same source as 5.6 since 2026-12-23. Not yet loaded in a real WinTAK 5.7: run this guide there with the 5.7 `.wpk` before shipping it. |
 | `FeatureLinkDockPane` unit tests | Impossible without the SDK, and blocked on the DI refactor (`new ArcGisAuthService()` in a field initialiser). |
 | CoT emission tests | Same. §11.2 is the manual substitute and it is the one that must be settled before delivery. |
 | WPF converters, virtualization, accessibility, localization | Not addressed. `AutomationProperties` count is still ~2 (the two added here). Section 508 remains a compliance gap. |

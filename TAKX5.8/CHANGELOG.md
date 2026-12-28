@@ -1,6 +1,29 @@
 # FeatureLink for TAKX — changelog
 
-Versions follow the suite `VERSION` file (see [`../VERSIONING.md`](../VERSIONING.md)).
+Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md)).
+
+## 2.12.17
+
+- New look: tabs Layers and My position (was PLI), one page for each layer, and one page for the
+  account and settings. The Home tab is gone; its counts are in the layer rows and on the account page.
+- Each layer shows the symbols its markers have on the map, and when it was last updated.
+- One button updates all layers.
+- When an update fails, the markers already on the map now stay. Before, FeatureLink took them all off.
+- A problem stays on screen until you close it or do something else.
+- Layers of an ArcGIS service that doesn't start at layer 0 can be counted and downloaded.
+- When ArcGIS refuses to count a layer, the last known number stays instead of 0.
+- Layers with more features than ArcGIS sends at once are loaded completely, up to 10,000 features.
+  Before, FeatureLink stopped at the first page and called it complete.
+- Points are named after the layer's display field or name column instead of "Feature-0".
+- Markers stay in place on a refresh instead of being removed and made again.
+- Your position carries your callsign, team and role. Before, it was called "Self Location Marker".
+- A position update that fails no longer leaves a second position behind on the team's layer.
+- The time of the last sent position says that it is UTC, and remarks keep their line breaks.
+- A layer that can't be shown says why: no layers in the service, only takes new entries, deleted
+  or moved, or a kind of feature FeatureLink can't show.
+- A problem with a layer goes away once that layer has updated again.
+- Layers come back by themselves when TAKX started without a connection, also those that never refresh.
+- A layer's page keeps saying when some of its features can't be drawn.
 
 ## 2.12.14
 

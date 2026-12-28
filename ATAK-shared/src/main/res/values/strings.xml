@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FeatureLink</string>
+    <string name="app_desc">Shows ArcGIS layers on the map, and shares your position with your team on an ArcGIS layer.</string>
+
+    <!-- C-02: signature-level permission guarding the plugin's internal broadcasts. -->
+    <string name="perm_internal_broadcast_label">FeatureLink internal messaging</string>
+    <string name="perm_internal_broadcast_desc">Allows FeatureLink components signed with the same key to deliver configuration and sign-in results to the plugin.</string>
+
+    <!-- Externally-sourced config consent prompt (C-02). -->
+    <string name="import_config_title">Apply external configuration?</string>
+    <string name="import_config_accept">Apply</string>
+    <string name="import_config_reject">Reject</string>
+
+    <!-- 1: new version, 2: ATAK version, 3: installed version -->
+    <string name="update_available">FeatureLink %1$s is out for ATAK %2$s. You have %3$s. Tap to see it.</string>
+</resources>

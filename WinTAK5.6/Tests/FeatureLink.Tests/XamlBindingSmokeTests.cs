@@ -168,14 +168,14 @@ namespace FeatureLink.Tests
             var itemMembers = new HashSet<string>(StringComparer.Ordinal)
             {
                 // ArcGisLayer
-                "Name", "Url", "Type", "IsPrivate", "Access", "HasDisplayConfig",
-                "FeatureCount", "FeatureCountKnown", "FeatureCountText",
-                "CanZoomTo", "Features", "HasFeatures", "FeaturesExpanded", "Extent",
+                "Name", "Url", "Type", "IsPrivate", "Access", "HasDisplayConfig", "SymbolsNote",
+                "FeatureCount", "FeatureCountKnown", "Summary", "Symbols",
+                "CanZoomTo", "Features", "HasFeatures", "Extent",
                 "CanToggleVisibility",
                 // LayerFeature (the per-layer feature list rows)
                 "PositionText",
-                "LastSyncTicks", "ActionGlyph", "DownloadEnabled",
-                "RecurrenceInterval", "RecurrenceUnit", "IsPliLayer", "Visible", "EyeIconSource",
+                "LastSyncTicks", "DownloadEnabled",
+                "RecurrenceInterval", "RecurrenceUnit", "IsPliLayer", "Visible",
                 // RecentCotItem
                 "Uid", "Callsign", "CotType", "LastSeen", "LastSeenLabel",
                 // SelectableFeature and ContactChoice rows in the PACKAGES tab
@@ -184,6 +184,7 @@ namespace FeatureLink.Tests
                 "Contents", "Detail", "Path",
                 // WPF/BCL intrinsics reached via RelativeSource, PlacementTarget or a collection
                 "DataContext", "PlacementTarget", "IsChecked", "SelectedItem", "Count",
+                "ActualWidth", "Text",
             };
 
             var vmMembers = new HashSet<string>(
@@ -220,7 +221,7 @@ namespace FeatureLink.Tests
             int overlay = xaml.IndexOf("Overlay container", StringComparison.Ordinal);
             Assert.True(strip > 0, "status strip binding not found");
             Assert.True(strip < overlay, "the status strip must sit in the main grid, before the overlay");
-            Assert.Contains("Grid.Row=\"2\"", xaml.Substring(Math.Max(0, strip - 400), 400));
+            Assert.Contains("Grid.Row=\"3\"", xaml.Substring(Math.Max(0, strip - 400), 400));
         }
     }
 }

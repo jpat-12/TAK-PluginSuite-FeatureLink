@@ -30,6 +30,10 @@
             <button :class='{ active: tab === "pli" }' @click='tab = "pli"'>PLI</button>
         </div>
 
+        <a v-if='update' class='fl-update' :href='update.url' target='_blank' rel='noopener noreferrer'>
+            FeatureLink {{ update.newer }} is out for CloudTAK. You have {{ update.installed }}. Your CloudTAK admin can install it.
+        </a>
+
         <div class='fl-body'>
             <HomeTab v-if='tab === "home"' @open-account='showAccount = true' @go-pli='tab = "pli"' @open-send='showSend = true' @open-edits='showEdits = true' />
             <LayersTab v-else-if='tab === "layers"' @open-add-layer='showAddLayer = true' />
@@ -45,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import PluginIcon from './PluginIcon.vue';
 import HomeTab from './tabs/HomeTab.vue';
 import LayersTab from './tabs/LayersTab.vue';
@@ -57,6 +61,7 @@ import SendEditsView from './SendEditsView.vue';
 import { authState, isAuthenticated, getUsername } from '../lib/arcgisAuth.ts';
 import { clearAllLayers } from '../lib/layerActions.ts';
 import { checkForSharedConfigsNow } from '../lib/importIngest.ts';
+import { checkForUpdate, type Update } from '../lib/updateCheck.ts';
 
 const tab = ref<'home' | 'layers' | 'pli'>('home');
 const showAccount = ref(false);
@@ -65,6 +70,8 @@ const showSend = ref(false);
 const showEdits = ref(false);
 const showSettingsMenu = ref(false);
 const checkingNow = ref(false);
+const update = ref<Update | null>(null);
+onMounted(async () => { update.value = await checkForUpdate(); });
 
 const isAuthed = computed(() => { void authState.username; return isAuthenticated(); });
 const username = computed(() => getUsername());
@@ -126,5 +133,6 @@ async function onCheckForSharedConfigs(): Promise<void> {
     cursor: pointer; font-size: 12px;
 }
 .fl-tabs button.active { border-bottom-color: #4caf50; font-weight: 600; }
+.fl-update { display: block; padding: 8px 12px; background: #1a3a44; color: #fff; font-size: 12px; flex-shrink: 0; }
 .fl-body { flex: 1 1 0; overflow-y: auto; min-height: 0; }
 </style>
