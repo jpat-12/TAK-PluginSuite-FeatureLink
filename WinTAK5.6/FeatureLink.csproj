@@ -165,6 +165,7 @@
     <Compile Include="Services\IconsetInstaller.cs" />
     <Compile Include="Services\LayerSymbols.cs" />
     <Compile Include="Services\Log.cs" />
+    <Compile Include="Services\MarkerType.cs" />
     <Compile Include="Services\PanelText.cs" />
     <Compile Include="Services\SafeJson.cs" />
     <Compile Include="Services\TokenBlobFormat.cs" />
