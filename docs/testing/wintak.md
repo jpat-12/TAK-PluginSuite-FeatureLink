@@ -311,8 +311,8 @@ outline, translucent red fill; default = grey thin outline).
    `Layer "<name>" carries polyline/polygon shape styling (esriSLS/esriSFS); applying it to first-vertex markers.`
 3. **Expected in the status strip:** the download summary includes a shape-styled count, e.g.
    `Downloaded: Zones (37 features, 37 shape-styled)`.
-4. **Expected on the map:** one marker per feature at its **first vertex**, coloured by the
-   resolved **stroke** colour — red for `HOT`, grey otherwise.
+4. **Expected on the map:** one marker per feature at its **first vertex**, coloured by its
+   **fill** when it has one, otherwise by its line — red for `HOT`, grey otherwise.
 5. **Before:** markers appeared in the default colour and **nothing** was logged or shown. That
    silence is the defect; the visible acknowledgement is the fix.
 

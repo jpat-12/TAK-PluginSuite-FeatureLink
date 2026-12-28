@@ -2330,11 +2330,11 @@ namespace FeatureLink.ViewModels
                             // WinTAK's plugin SDK exposes no verified polyline/polygon map-item
                             // API, so a line/area feature is still plotted as a marker at its
                             // first vertex (the same simplification ATAK's downloader makes) and
-                            // the resolved stroke colour is applied to that marker. This is a
+                            // its fill or line colour is applied to that marker. This is a
                             // deliberate, documented partial: what it is NOT is the previous
                             // behaviour, where the styling was discarded with no warning and no
                             // log line anywhere (Appendix F §5).
-                            if (!color.HasValue) color = shape.StrokeColor;
+                            if (!color.HasValue) color = shape.MarkerColor;
                         }
                     }
 

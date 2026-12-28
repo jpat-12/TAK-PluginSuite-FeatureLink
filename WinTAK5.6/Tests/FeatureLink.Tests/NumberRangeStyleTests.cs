@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -69,6 +70,26 @@ namespace FeatureLink.Tests
             Assert.Equal(4f, area.StrokeWidthPx);
             Assert.Equal(128, area.FillColor.A);
             Assert.Equal(1f, DisplayStyleResolver.ResolveShapeStyle(shp, N("50")).StrokeWidthPx);
+        }
+
+        [Fact]
+        public void Areas_with_one_outline_are_told_apart_by_their_fill()
+        {
+            const string Area = @"{ 'type':'esriSFS', 'style':'STYLE', 'color':FILL,
+                'outline':{ 'type':'esriSLS', 'color':[250,250,250,255], 'width':1 } }";
+            Func<string, string, string> area = (style, fill) => Area.Replace("STYLE", style).Replace("FILL", fill);
+            var renderer = J(@"{ 'type':'classBreaks', 'field':'N', 'minValue':0, 'classBreakInfos':[
+                { 'classMaxValue':5, 'symbol':" + area("esriSFSSolid", "[255,240,200,128]") + @" },
+                { 'classMaxValue':9, 'symbol':" + area("esriSFSSolid", "[90,20,120,255]") + @" },
+                { 'classMaxValue':12, 'symbol':" + area("esriSFSNull", "[1,1,1,255]") + " } ] }");
+
+            var shp = Kept(DisplayStyleResolver.BuildShapeConfigJson(AutoSymbology.Extract(renderer)));
+            Func<string, Color> marker = n => DisplayStyleResolver.ResolveShapeStyle(shp, N(n)).MarkerColor;
+            Assert.Equal(Color.FromArgb(255, 255, 240, 200), marker("2"));
+            Assert.Equal(Color.FromArgb(255, 90, 20, 120), marker("7"));
+            Assert.Equal(Color.FromArgb(255, 250, 250, 250), marker("11"));
+            Assert.Equal(new[] { "#FFF0C8", "#5A1478", "#FAFAFA" },
+                LayerSymbols.FromRenderer(renderer, null).Select(s => s.Fill));
         }
 
         [Fact]

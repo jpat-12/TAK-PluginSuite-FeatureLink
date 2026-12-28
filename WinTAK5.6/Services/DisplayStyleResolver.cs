@@ -21,6 +21,11 @@ namespace FeatureLink.Services
         /// <summary>"solid" | "none"</summary>
         public string FillStyle { get; }
 
+        /// <summary>The color of the one marker WinTAK draws for a line or an area: an area's fill,
+        /// because that is what tells its classes apart, otherwise the line. Never see-through.</summary>
+        public Color MarkerColor =>
+            Color.FromArgb(255, FillStyle == "solid" && FillColor.A > 0 ? FillColor : StrokeColor);
+
         public ShapeStyle(Color strokeColor, float strokeWidthPx, string strokeDash,
             Color fillColor, string fillStyle)
         {
