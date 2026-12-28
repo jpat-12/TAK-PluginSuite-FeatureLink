@@ -46,9 +46,8 @@ namespace FeatureLink.Services
             {
                 var entries = sym[key] as JArray;
                 if (entries == null) continue;
-                foreach (var entry in entries.OfType<JObject>())
-                    if (Text(entry, "m") != "icon")
-                        AddShape(found, Text(entry, "sh") ?? shape, Text(entry, "c"));
+                foreach (var entry in entries.OfType<JObject>().Where(e => Text(e, "m") != "icon"))
+                    AddShape(found, Text(entry, "sh") ?? shape, Text(entry, "c"));
             }
 
             string type = Text(sym, "t") ?? "s";

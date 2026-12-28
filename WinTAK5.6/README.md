@@ -111,7 +111,7 @@ intentionally left out of this pass, and "The panel" for how it looks and where 
   `Icons.xaml`).
 - The symbols beside a layer's name come from its display config, or else from the renderer ArcGIS
   publishes (`Services/LayerSymbols.cs`). They are not saved, so after a restart they appear once the
-  layer has been updated. "On map" is likewise only said for markers plotted since WinTAK started
+  layer has been updated, which happens by itself within about 15 seconds of the panel loading. "On map" is likewise only said for markers plotted since WinTAK started
   (`Services/PanelText.cs`).
 - Questions are asked in FeatureLink's own window (`Views/MessageWindow.xaml`, opened only by
   `DialogService`). Enter never presses a button that removes something or accepts a received layer.

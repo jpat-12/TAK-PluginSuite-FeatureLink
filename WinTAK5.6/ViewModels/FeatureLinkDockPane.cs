@@ -272,6 +272,8 @@ namespace FeatureLink.ViewModels
         /// tick landing on a layer whose previous download is still running, used to start two
         /// concurrent downloads that both wrote <c>_layerMarkerUids[url]</c>.</summary>
         private readonly HashSet<string> _downloadsInFlight = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Layers downloaded, or tried, since WinTAK started. See <see cref="ArcGisLayer.IsDue"/>.</summary>
+        private readonly HashSet<string> _triedSinceStart = new HashSet<string>(StringComparer.Ordinal);
         private readonly object _downloadLock = new object();
 
         /// <summary>Re-entrancy guards for the two timers (C-26/C-27).</summary>
@@ -2176,6 +2178,11 @@ namespace FeatureLink.ViewModels
             SaveSettings();
         }
 
+        private bool TriedSinceStart(string url)
+        {
+            lock (_downloadLock) return url != null && _triedSinceStart.Contains(url);
+        }
+
         private async Task DownloadLayerAsync(ArcGisLayer layer, bool interactive = true)
         {
             if (layer == null || string.IsNullOrEmpty(layer.Url)) return;
@@ -2190,6 +2197,7 @@ namespace FeatureLink.ViewModels
                     Log.Info("Skipping a download for " + Log.Redact(layer.Url) + " — one is already running.");
                     return;
                 }
+                _triedSinceStart.Add(layer.Url);
             }
 
             CancellationTokenSource cts = null;
@@ -3518,9 +3526,7 @@ namespace FeatureLink.ViewModels
                 var now = DateTime.UtcNow;
                 // Snapshot on the dispatcher; ObservableCollection is not thread-safe.
                 var due = await RunOnUiAsync(() => SharedPrivateLayers.Concat(PublicLayers)
-                    .Where(l => l.LastSyncTicks > 0
-                        && l.RecurrenceTimeSpan() > TimeSpan.Zero
-                        && (now - l.LastSync) >= l.RecurrenceTimeSpan())
+                    .Where(l => l.IsDue(now, TriedSinceStart(l.Url)))
                     .ToList()).ConfigureAwait(false);
 
                 foreach (var layer in due)

@@ -407,6 +407,17 @@ namespace FeatureLink.Models
             }
         }
 
+        /// <summary>Whether the timer should download this layer now. WinTAK doesn't keep our markers
+        /// when it closes, so every layer on this device is downloaded once after a start, also one
+        /// that never refreshes or isn't due yet.</summary>
+        public bool IsDue(DateTime nowUtc, bool triedSinceStart)
+        {
+            if (LastSyncTicks <= 0) return false;
+            if (!triedSinceStart) return true;
+            var every = RecurrenceTimeSpan();
+            return every > TimeSpan.Zero && nowUtc - LastSync >= every;
+        }
+
         public XElement ToXElement()
         {
             return new XElement("Layer",
