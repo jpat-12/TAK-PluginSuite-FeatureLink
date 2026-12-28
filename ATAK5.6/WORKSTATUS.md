@@ -30,7 +30,7 @@ Online / Enterprise Feature Layers.  Key capabilities:
 
 ```
 app/src/main/java/com/atakmap/android/featurelink/
-├── FeatureLinkDropDownReceiver.java   — All UI logic (3 tabs, QR, PLI, radial handler)
+├── FeatureLinkDropDownReceiver.java   — All UI logic (tabs, pages, QR, PLI, radial handler)
 ├── FeatureLinkMapComponent.java       — Plugin entry point; registers receivers & menu factory
 ├── QrHelper.java                      — ZXing QR generation + JSON payload encode/decode
 ├── QrScanActivity.java                — Full-screen camera Activity using Camera2 + ZXing
@@ -45,24 +45,19 @@ app/src/main/java/com/atakmap/android/featurelink/
 
 app/src/main/res/
 ├── layout/
-│   ├── main_layout.xml       — App header (icon/title/account btn) + tab bar (Home/Layers/PLI)
-│   │                           + page container + overlay_container (pushed pages) + OAuth overlay
-│   ├── page_home.xml         — Feature statistics card only (collapsible); account moved out
-│   ├── page_account.xml      — Pushed page: ArcGIS sign-in/out, opened via header account button
-│   ├── page_layers.xml       — "My ArcGIS Layers" + "Public Layers" cards, no sub-tabs
-│   ├── page_add_layer.xml    — Pushed page: scan-QR (primary) or paste-URL (fallback) + upload prefs
-│   ├── page_pli.xml          — PLI feature layer / auto-send / QR config cards
-│   └── item_layer.xml        — Single layer row (eye icon, name, interval spinners, action btn)
-├── values/
-│   ├── colors.xml            — fl_* design-system colors (surfaces, text, accent, status)
-│   ├── dimens.xml            — fl_* spacing/radius/text-size scale
-│   └── styles.xml            — FL.Text.*, FL.Button.*, FL.Input, FL.Card styles
-└── drawable/
-    ├── bg_card.xml           — Rounded card surface (used by FL.Card)
-    ├── bg_input.xml          — Rounded input bg w/ focused-state border
-    ├── bg_button_primary.xml / bg_button_secondary.xml — Filled/outline button states
-    ├── ic_account.xml / ic_back.xml / ic_add.xml — Header/overlay-page icons
-    └── ic_qr_scan.xml        — Vector drawable (4 corner brackets + centre square)
+│   ├── main_layout.xml       — Tab bar (Layers, My position, account button), page container,
+│   │                           pages that open over a tab, OAuth overlay
+│   ├── page_layers.xml       — Layers on this device, then the ones in the ArcGIS account
+│   ├── page_layer.xml        — One layer: show, refresh, show only, update, share, remove
+│   ├── page_add_layer.xml    — Scan a code, paste a link, or open a settings file
+│   ├── page_position.xml     — Sending to a team, or picking one
+│   ├── page_team.xml         — Paste a team's link, or start a new team
+│   ├── page_account.xml      — ArcGIS sign-in/out, feature count, remove all layers
+│   ├── item_layer.xml        — Single layer row
+│   └── dialog_*.xml          — Parts of PanelDialog
+├── font/                     — Overpass (licence in assets/licenses/)
+├── values/                   — fl_* colors and dimens, FL.* styles
+└── drawable/                 — bg_* surfaces and buttons, ic_* line icons, switch_* parts
 
 app/src/main/AndroidManifest.xml      — Permissions (INTERNET, CAMERA) + QrScanActivity
 app/build.gradle                      — Dependencies: ZXing 3.5.2; compileSdk 36, targetSdk 34
@@ -73,7 +68,7 @@ app/build.gradle                      — Dependencies: ZXing 3.5.2; compileSdk 
 ## 3. ArcGIS Integration Details
 
 ### Auth Flow (`ArcGISAuthManager`)
-1. User enters portal URL + username + password on the **Private** tab.
+1. User enters portal URL + username + password on the ArcGIS sign-in page.
 2. `authenticate()` calls `ArcGISRestClient.generateToken()` → stores token in
    `AtakAuthenticationDatabase` (ATAK's encrypted credential store).
 3. Token is refreshed automatically on expiry — stored with key `"featurelink_arcgis"`.
