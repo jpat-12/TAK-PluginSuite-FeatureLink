@@ -21,6 +21,8 @@ public class ArcGISLayer {
     public long featureCount = 0;
     /** Markers actually placed by the last download in this session; -1 = not downloaded yet. Not persisted. */
     public transient long onMapCount = -1;
+    /** Features of the last download that are of a kind we can't show. Not persisted. */
+    public transient int cantShowCount = 0;
     public long lastSync = 0;
     /** When a download last started, also if it failed. Not persisted. */
     public transient long lastTry = 0;
@@ -42,6 +44,22 @@ public class ArcGISLayer {
         this.name = name;
         this.url  = url;
         this.type = type;
+    }
+
+    /** A layer that isn't back on the map since TAKX started is tried again after this long. */
+    static final long RETRY_MILLIS = 180_000;
+
+    /**
+     * Whether the timer should download this layer now: on its interval, and until the first
+     * download since TAKX started works, also for a layer that never refreshes.
+     */
+    public boolean isRefreshDue(long now, boolean signedIn) {
+        if (!downloadEnabled) return false;
+        long period = recurrenceMillis();
+        if (onMapCount < 0 && (signedIn || !"private".equals(type))) {
+            return now - lastTry >= (period > 0 ? Math.min(period, RETRY_MILLIS) : RETRY_MILLIS);
+        }
+        return period > 0 && now - Math.max(lastSync, lastTry) >= period;
     }
 
     /** Returns the auto-refresh period in milliseconds, or 0 if disabled. */

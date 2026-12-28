@@ -485,6 +485,7 @@ public final class FeatureLinkController {
             layer.featureCount = result.truncated ? countOr(layer, token, features.size())
                     : features.size() + result.skipped;
             layer.onMapCount = current.size();
+            layer.cantShowCount = result.skipped;
             layer.lastSync = System.currentTimeMillis();
             layer.downloadEnabled = true;
             store.save();
@@ -642,13 +643,10 @@ public final class FeatureLinkController {
         });
     }
 
-    private void checkLayerRecurrence() {
+    void checkLayerRecurrence() {
         long now = System.currentTimeMillis();
-        downloadLayersNow(layersSnapshot().stream().filter(layer -> {
-            long period = layer.recurrenceMillis();
-            return layer.downloadEnabled && period > 0
-                    && now - Math.max(layer.lastSync, layer.lastTry) >= period;
-        }).toList());
+        boolean signedIn = auth.isAuthenticated();
+        downloadLayersNow(layersSnapshot().stream().filter(l -> l.isRefreshDue(now, signedIn)).toList());
     }
 
     public void goTo(double lat, double lon) {

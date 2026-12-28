@@ -114,9 +114,16 @@ public class ArcGISLayer {
     /** A layer that failed is tried again after this long, or sooner if it refreshes faster. */
     static final long RETRY_MILLIS = 180_000L;
 
-    /** Whether its own refresh interval says this layer should be downloaded now. */
+    /**
+     * Whether this layer should be downloaded now. What it drew is gone when ATAK closes, so a
+     * layer that was on this device is downloaded once after a start, also when it never refreshes
+     * or isn't due yet, and tried again until that works.
+     */
     public boolean isRefreshDue(long now) {
         long period = recurrenceMillis();
+        if (onMapCount < 0 && lastSync > 0) {
+            return now - lastTry >= (period > 0 ? Math.min(period, RETRY_MILLIS) : RETRY_MILLIS);
+        }
         if (period <= 0 || now - lastSync < period) return false;
         return now - lastTry >= (problem.isEmpty() ? period : Math.min(period, RETRY_MILLIS));
     }

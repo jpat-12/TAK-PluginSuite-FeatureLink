@@ -409,14 +409,21 @@ namespace FeatureLink.Models
 
         /// <summary>Whether the timer should download this layer now. WinTAK doesn't keep our markers
         /// when it closes, so every layer on this device is downloaded once after a start, also one
-        /// that never refreshes or isn't due yet.</summary>
-        public bool IsDue(DateTime nowUtc, bool triedSinceStart)
+        /// that never refreshes or isn't due yet, and tried again until that works.</summary>
+        /// <param name="lastTryUtc">When a download last started since WinTAK did, or null.</param>
+        /// <param name="loadedSinceStart">Whether a download has worked since WinTAK started.</param>
+        public bool IsDue(DateTime nowUtc, DateTime? lastTryUtc, bool loadedSinceStart)
         {
             if (LastSyncTicks <= 0) return false;
-            if (!triedSinceStart) return true;
+            if (lastTryUtc == null) return true;
             var every = RecurrenceTimeSpan();
-            return every > TimeSpan.Zero && nowUtc - LastSync >= every;
+            var retry = every > TimeSpan.Zero && every < RetryAfter ? every : RetryAfter;
+            if (nowUtc - lastTryUtc.Value < retry) return false;
+            return !loadedSinceStart || (every > TimeSpan.Zero && nowUtc - LastSync >= every);
         }
+
+        /// <summary>A layer that failed is tried again after this long, or sooner if it refreshes faster.</summary>
+        private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(3);
 
         public XElement ToXElement()
         {

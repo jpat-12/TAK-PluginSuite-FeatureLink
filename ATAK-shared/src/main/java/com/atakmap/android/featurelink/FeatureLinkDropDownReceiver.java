@@ -2168,7 +2168,8 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 final String cantShow = e instanceof ArcGISRestClient.ArcGisException
                         ? ((ArcGISRestClient.ArcGisException) e).cantShowReason() : null;
                 postToUi(() -> {
-                    boolean firstFailure = layer.problem.isEmpty();
+                    // One note, also when every layer fails at once without a connection.
+                    boolean firstFailure = noneFailed(publicLayers) && noneFailed(sharedPrivateLayers);
                     layer.problem = detail;
                     if (outcome != null) {
                         outcome.onFinished(layerName, false, false, detail);
@@ -3350,6 +3351,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         } catch (Exception e) {
             Log.e(TAG, "Failed to restore layer prefs", e);
         }
+    }
+
+    private static boolean noneFailed(List<ArcGISLayer> layers) {
+        for (ArcGISLayer layer : layers) if (!layer.problem.isEmpty()) return false;
+        return true;
     }
 
     private void checkLayerRecurrence() {

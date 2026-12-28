@@ -56,7 +56,7 @@ class DownloadTest {
     }
 
     private String page(String query) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("resultOffset=(\\d+)").matcher(query);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("resultOffset=(\\d{1,9})").matcher(query);
         int from = m.find() ? Integer.parseInt(m.group(1)) : 0;
         int to = Math.min(total, from + 1000);
         JSONArray features = new JSONArray();

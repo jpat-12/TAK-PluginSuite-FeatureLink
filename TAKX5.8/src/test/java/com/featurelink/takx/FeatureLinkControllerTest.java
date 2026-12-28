@@ -46,6 +46,39 @@ class FeatureLinkControllerTest {
     }
 
     @Test
+    void aLayerThatNeverRefreshesComesBackAfterAStartWithoutAConnection() throws Exception {
+        controller.addLayerByUrl(server.layerUrl());
+        controller.awaitIdle();
+        ArcGISLayer added = controller.layersSnapshot().get(0);
+        controller.setRecurrenceSeconds(added, 0);
+        controller.awaitIdle();
+        controller.stop();
+
+        map = new FakeMapBridge();
+        server.featuresJson = "{\"error\":{\"code\":500,\"message\":\"busy\"}}";
+        store = new SettingsStore(dir);
+        controller = new FeatureLinkController(store, new ArcGISAuthManager(store), new ArcGISRestClient(), map);
+        controller.start();
+        controller.awaitIdle();
+        ArcGISLayer layer = controller.layersSnapshot().get(0);
+        assertTrue(map.markers.isEmpty());
+
+        server.featuresJson = TWO_FEATURES;
+        controller.checkLayerRecurrence();
+        assertTrue(map.markers.isEmpty(), "not on every tick");
+        layer.lastTry -= 180_000;
+        controller.checkLayerRecurrence();
+        assertEquals(2, map.markers.size());
+
+        layer.lastTry = 0;
+        assertFalse(layer.isRefreshDue(System.currentTimeMillis(), false), "back, and it never refreshes");
+        layer.onMapCount = -1;
+        layer.type = "private";
+        assertFalse(layer.isRefreshDue(System.currentTimeMillis(), false), "needs a sign-in first");
+        assertTrue(layer.isRefreshDue(System.currentTimeMillis(), true));
+    }
+
+    @Test
     void addLayerByUrlPutsFeaturesOnTheMap() throws Exception {
         controller.addLayerByUrl(server.layerUrl());
         controller.awaitIdle();

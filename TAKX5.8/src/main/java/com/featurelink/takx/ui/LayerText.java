@@ -53,6 +53,14 @@ final class LayerText {
         return new String[] {full, isPrivate(l) || ago == null ? who + placed : placed + ", " + ago, placed};
     }
 
+    /** The same line on the layer's own page, which has room to say why features are missing. */
+    static String onPage(ArcGISLayer l, long now) {
+        String text = detail(l, now)[0];
+        if (!l.downloadEnabled || l.onMapCount < 0 || l.cantShowCount <= 0) return text;
+        return text + ". " + plural(l.cantShowCount, "feature")
+                + (l.cantShowCount == 1 ? " is" : " are") + " of a kind FeatureLink can't show.";
+    }
+
     static String ago(long ms) {
         long minutes = ms / 60_000;
         if (minutes < 1) return "just now";

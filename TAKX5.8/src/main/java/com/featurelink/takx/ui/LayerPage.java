@@ -43,7 +43,7 @@ final class LayerPage extends Page {
         }
         shown.setSelected(layer.visible);
         every.setValue(LayerText.interval(seconds()));
-        detail.setText(LayerText.detail(layer, System.currentTimeMillis())[0]);
+        detail.setText(LayerText.onPage(layer, System.currentTimeMillis()));
         body.revalidate();
     }
 
