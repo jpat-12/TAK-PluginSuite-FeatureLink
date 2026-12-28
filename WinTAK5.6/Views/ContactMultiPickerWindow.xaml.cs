@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 
@@ -15,8 +16,37 @@ namespace FeatureLink.Views
     /// </summary>
     public partial class ContactMultiPickerWindow : Window
     {
-        private readonly ObservableCollection<DataPackageWindow.SelectableRow> _contacts =
-            new ObservableCollection<DataPackageWindow.SelectableRow>();
+        /// <summary>A contact with a tick box.</summary>
+        public sealed class SelectableRow : INotifyPropertyChanged
+        {
+            private bool _isSelected;
+
+            public SelectableRow(string key, string name)
+            {
+                Key = key;
+                Name = name;
+            }
+
+            /// <summary>The contact's uid.</summary>
+            public string Key { get; }
+            public string Name { get; }
+
+            public bool IsSelected
+            {
+                get { return _isSelected; }
+                set
+                {
+                    if (_isSelected == value) return;
+                    _isSelected = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+                }
+            }
+
+            public event PropertyChangedEventHandler PropertyChanged;
+        }
+
+        private readonly ObservableCollection<SelectableRow> _contacts =
+            new ObservableCollection<SelectableRow>();
 
         /// <param name="packageName">Named in the heading, so the operator can see which package
         /// they are about to send when several are listed.</param>
@@ -24,23 +54,22 @@ namespace FeatureLink.Views
         /// <param name="hiddenCount">How many contacts were left out for having no route, so the
         /// absence of a familiar name is explained rather than mysterious.</param>
         public ContactMultiPickerWindow(string packageName,
-            IEnumerable<DataPackageWindow.SelectableRow> contacts, int hiddenCount = 0)
+            IEnumerable<SelectableRow> contacts, int hiddenCount = 0)
         {
             InitializeComponent();
 
             HeadingText.Text = string.IsNullOrEmpty(packageName)
                 ? "Send package" : "Send “" + packageName + "”";
 
-            foreach (var row in contacts ?? Enumerable.Empty<DataPackageWindow.SelectableRow>())
+            foreach (var row in contacts ?? Enumerable.Empty<SelectableRow>())
                 _contacts.Add(row);
 
             ContactList.ItemsSource = _contacts;
 
-            HintText.Text = hiddenCount > 0
-                ? hiddenCount + (hiddenCount == 1
-                    ? " contact is hidden because there is no route to it."
-                    : " contacts are hidden because there is no route to them.")
-                : string.Empty;
+            HintText.Text = hiddenCount == 1
+                ? "1 contact is not listed because it can't be reached now."
+                : hiddenCount + " contacts are not listed because they can't be reached now.";
+            HintText.Visibility = hiddenCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             UpdateSendButton();
         }

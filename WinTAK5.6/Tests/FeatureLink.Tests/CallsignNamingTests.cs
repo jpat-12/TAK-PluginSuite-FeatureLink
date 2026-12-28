@@ -127,7 +127,7 @@ namespace FeatureLink.Tests
             var layer = new ArcGisLayer("L", "https://h/a/rest/services/X/FeatureServer/0", "private");
 
             Assert.False(layer.FeatureCountKnown);
-            Assert.Equal("— features", layer.FeatureCountText);
+            Assert.Equal("Private, not on this device", layer.Summary);
         }
 
         [Fact]
@@ -137,10 +137,10 @@ namespace FeatureLink.Tests
 
             layer.FeatureCount = 29;
             Assert.True(layer.FeatureCountKnown);
-            Assert.Equal("29 features", layer.FeatureCountText);
+            Assert.Equal("Private, 29 features, not on this device", layer.Summary);
 
             layer.FeatureCount = 0;
-            Assert.Equal("0 features", layer.FeatureCountText);
+            Assert.Equal("Private, 0 features, not on this device", layer.Summary);
         }
 
         [Fact]
@@ -152,7 +152,7 @@ namespace FeatureLink.Tests
             var restored = ArcGisLayer.FromXElement(layer.ToXElement());
 
             Assert.True(restored.FeatureCountKnown);
-            Assert.Equal("0 features", restored.FeatureCountText);
+            Assert.Equal("Private, 0 features, not on this device", restored.Summary);
         }
 
         [Fact]

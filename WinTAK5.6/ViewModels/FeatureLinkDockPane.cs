@@ -30,11 +30,9 @@ using Newtonsoft.Json.Linq;
 namespace FeatureLink.ViewModels
 {
     /// <summary>
-    /// Dock-pane view model for FeatureLink — ported from FeatureLinkDropDownReceiver.java's
-    /// Home / Layers / PLI 3-tab state machine, including its "pushed full-panel overlay" pattern
-    /// for the Account and Add Layer pages (main_layout.xml's overlay_container) and each card's
-    /// collapse/expand chevron (page_home.xml's stats_content, page_layers.xml's
-    /// private/public_layers_content, page_pli.xml's pli_layer_content).
+    /// Dock-pane view model for FeatureLink: three tabs (Layers, Packages, My position) and the pages
+    /// that open over them (account and settings, add layer, one layer). The state only the new panel
+    /// needs is in FeatureLinkDockPane.Panel.cs.
     ///
     /// Display-config symbology (icons, colours, labels, popups <b>and</b> polyline/polygon shape
     /// styling), Mission Package layer share, and "send item to PLI layer" are all implemented —
@@ -274,6 +272,8 @@ namespace FeatureLink.ViewModels
         /// tick landing on a layer whose previous download is still running, used to start two
         /// concurrent downloads that both wrote <c>_layerMarkerUids[url]</c>.</summary>
         private readonly HashSet<string> _downloadsInFlight = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>Layers downloaded, or tried, since WinTAK started. See <see cref="ArcGisLayer.IsDue"/>.</summary>
+        private readonly HashSet<string> _triedSinceStart = new HashSet<string>(StringComparer.Ordinal);
         private readonly object _downloadLock = new object();
 
         /// <summary>Re-entrancy guards for the two timers (C-26/C-27).</summary>
@@ -285,31 +285,32 @@ namespace FeatureLink.ViewModels
         // -------------------------------------------------------------------------
 
         private int _currentTabIndex;
-        /// <summary>0 = Home, 1 = Layers, 2 = PLI.</summary>
+        /// <summary>0 = Layers, 1 = Packages, 2 = My position.</summary>
         public int CurrentTabIndex
         {
             get => _currentTabIndex;
             private set { _currentTabIndex = value; RaisePropertyChanged(nameof(CurrentTabIndex)); }
         }
 
-        public ICommand NavigateHomeCommand { get; }
         public ICommand NavigateLayersCommand { get; }
         public ICommand NavigatePackageCommand { get; }
-        public ICommand NavigatePliCommand { get; }
+        public ICommand NavigatePositionCommand { get; }
 
         private void NavigatePage(int page)
         {
-            if (page < 0 || page > 3) return;   // HOME, LAYERS, PACKAGES, PLI
+            if (page < 0 || page > 2) return;
+            // A page open over the tabs would hide the tab that was just asked for.
+            HideOverlay();
             CurrentTabIndex = page;
 
             // Read the folder when the tab is opened rather than on a timer: packages can be
             // deleted from WinTAK's own list or from Explorer, and a stale listing offering a Send
             // button for a file that is gone is worse than a moment's work here.
-            if (page == 2) Guard(() => PackageLibrary.Refresh(), "list built packages");
+            if (page == 1) Guard(() => PackageLibrary.Refresh(), "list built packages");
         }
 
         // -------------------------------------------------------------------------
-        // Overlay pages (Account, Add Layer)
+        // Overlay pages (account and settings, add layer, one layer)
         // -------------------------------------------------------------------------
 
         private bool _isOverlayVisible;
@@ -319,7 +320,7 @@ namespace FeatureLink.ViewModels
             private set { _isOverlayVisible = value; RaisePropertyChanged(nameof(IsOverlayVisible)); }
         }
 
-        private int _overlayPageIndex; // 0 = Account, 1 = Add Layer
+        private int _overlayPageIndex; // 0 = account and settings, 1 = add layer, 2 = one layer
         public int OverlayPageIndex
         {
             get => _overlayPageIndex;
@@ -329,60 +330,31 @@ namespace FeatureLink.ViewModels
         public ICommand ShowAccountPageCommand { get; }
         public ICommand ShowAddLayerPageCommand { get; }
         public ICommand HideOverlayCommand { get; }
-        public ICommand SetPliEndpointCommand { get; }
 
         private void ShowAccountPage() { OverlayPageIndex = 0; IsOverlayVisible = true; }
         private void ShowAddLayerPage() { OverlayPageIndex = 1; IsOverlayVisible = true; }
-        private void HideOverlay() { IsOverlayVisible = false; OverlayPageIndex = 0; }
+        private void HideOverlay()
+        {
+            IsOverlayVisible = false;
+            OverlayPageIndex = 0;
+            SelectedLayer = null;
+        }
 
         // -------------------------------------------------------------------------
-        // Home tab
+        // Account, status line and layer counts
         // -------------------------------------------------------------------------
 
         public bool IsAuthenticated => _authService.IsAuthenticated;
         public string AuthStatusText => IsAuthenticated
-            ? $"Signed in as: {_authService.Username}"
+            ? $"Signed in as {_authService.Username}"
             : "Not signed in";
 
-        public string StatusAccountText => IsAuthenticated ? "Signed In" : "Not Signed In";
-
-        /// <summary>A PLI destination is "connected" once a send has actually succeeded recently —
-        /// not merely because a URL was typed. The old definition
-        /// (<c>IsPliConfigured &amp;&amp; IsAuthenticated</c>) showed a green "Connected" badge
-        /// indefinitely for a dead, deleted or permission-denied layer.</summary>
-        public bool IsPliConnected =>
-            IsPliConfigured && IsAuthenticated && _consecutivePliFailures == 0 && _lastPliSuccessUtc != DateTime.MinValue;
-        public string StatusPliText
-        {
-            get
-            {
-                if (!IsPliConfigured) return "Not Configured";
-                if (!IsAuthenticated) return "Signed Out";
-                if (_lastPliSuccessUtc == DateTime.MinValue) return "Not Yet Sent";
-                if (_consecutivePliFailures > 0) return $"Failing ({_consecutivePliFailures})";
-                return "Connected";
-            }
-        }
-        public string StatusAutoSendText => PliAutoSendEnabled ? "On" : "Off";
-        public string StatusLayersText => $"{SharedPrivateLayers.Count} private, {PublicLayers.Count} public";
-
-        public bool ShowSetPliEndpointButton => !IsPliConfigured;
-
-        private bool _statsExpanded = true;
-        public bool StatsExpanded
-        {
-            get => _statsExpanded;
-            private set { _statsExpanded = value; RaisePropertyChanged(nameof(StatsExpanded)); }
-        }
-        public ICommand ToggleStatsCommand { get; }
-        private void ToggleStats() => StatsExpanded = !StatsExpanded;
-
-        private string _statusText = "Ready.";
+        private string _statusText = string.Empty;
         /// <summary>The plugin's only user-facing error/progress channel. <b>C-16</b>: this was
         /// assigned in 20+ places and bound by <b>nothing</b> in FeatureLinkView.xaml — the only
         /// "StatusText" in the XAML was a Style resource key of the same name, so every network,
         /// auth, import, share and download failure was silently swallowed. It is now bound to a
-        /// persistent status strip in the root grid (visible on all three tabs), and
+        /// status strip in the root grid (visible on every tab and page), and
         /// <c>FeatureLink.Tests</c>' binding smoke test asserts every public string property on
         /// this type is referenced by at least one binding so the class of defect cannot recur.</summary>
         public string StatusText
@@ -439,34 +411,9 @@ namespace FeatureLink.ViewModels
         public ObservableCollection<ArcGisLayer> PublicLayers { get; } = new ObservableCollection<ArcGisLayer>();
         public ObservableCollection<ArcGisLayer> SharedPrivateLayers { get; } = new ObservableCollection<ArcGisLayer>();
 
-        private bool _privateLayersExpanded = true;
-        public bool PrivateLayersExpanded
-        {
-            get => _privateLayersExpanded;
-            private set { _privateLayersExpanded = value; RaisePropertyChanged(nameof(PrivateLayersExpanded)); }
-        }
-        public ICommand TogglePrivateLayersCommand { get; }
-        private void TogglePrivateLayers() => PrivateLayersExpanded = !PrivateLayersExpanded;
 
-        private bool _sharedPrivateLayersExpanded = true;
-        public bool SharedPrivateLayersExpanded
-        {
-            get => _sharedPrivateLayersExpanded;
-            private set { _sharedPrivateLayersExpanded = value; RaisePropertyChanged(nameof(SharedPrivateLayersExpanded)); }
-        }
-        public ICommand ToggleSharedPrivateLayersCommand { get; }
-        private void ToggleSharedPrivateLayers() => SharedPrivateLayersExpanded = !SharedPrivateLayersExpanded;
 
-        public bool ShowSharedPrivateLayersCard => SharedPrivateLayers.Count > 0;
 
-        private bool _publicLayersExpanded = true;
-        public bool PublicLayersExpanded
-        {
-            get => _publicLayersExpanded;
-            private set { _publicLayersExpanded = value; RaisePropertyChanged(nameof(PublicLayersExpanded)); }
-        }
-        public ICommand TogglePublicLayersCommand { get; }
-        private void TogglePublicLayers() => PublicLayersExpanded = !PublicLayersExpanded;
 
         public ICommand ClearAllLayersCommand { get; }
 
@@ -480,7 +427,7 @@ namespace FeatureLink.ViewModels
         private readonly HashSet<string> _excludedPrivateLayerUrls = new HashSet<string>(StringComparer.Ordinal);
 
         // -------------------------------------------------------------------------
-        // PLI tab
+        // My position tab
         // -------------------------------------------------------------------------
 
         private string _pliLayerUrl;
@@ -492,9 +439,7 @@ namespace FeatureLink.ViewModels
                 _pliLayerUrl = value;
                 RaisePropertyChanged(nameof(PliLayerUrl));
                 RaisePropertyChanged(nameof(IsPliConfigured));
-                RaisePropertyChanged(nameof(IsPliConnected));
-                RaisePropertyChanged(nameof(StatusPliText));
-                RaisePropertyChanged(nameof(ShowSetPliEndpointButton));
+                RaisePositionChanged();
             }
         }
 
@@ -514,50 +459,13 @@ namespace FeatureLink.ViewModels
                 if (_pliAutoSendEnabled == value) return;
                 _pliAutoSendEnabled = value;
                 RaisePropertyChanged(nameof(PliAutoSendEnabled));
-                RaisePropertyChanged(nameof(StatusAutoSendText));
+                RaisePositionChanged();
                 if (value) StartPliTimer(); else StopPliTimer();
                 SaveSettings();
             }
         }
 
-        private bool _pliLayerExpanded = true;
-        public bool PliLayerExpanded
-        {
-            get => _pliLayerExpanded;
-            private set { _pliLayerExpanded = value; RaisePropertyChanged(nameof(PliLayerExpanded)); }
-        }
-        public ICommand TogglePliLayerCommand { get; }
         public ICommand KeepOrDeletePositionCommand { get; }
-        private void TogglePliLayer() => PliLayerExpanded = !PliLayerExpanded;
-        private bool _pliAutoCollapseDone;
-
-        private void MaybeAutoCollapsePliLayerSection()
-        {
-            if (_pliAutoCollapseDone || !IsPliConfigured) return;
-            _pliAutoCollapseDone = true;
-            PliLayerExpanded = false;
-        }
-
-        private bool _isPliJoinMode;
-        public bool IsPliJoinMode
-        {
-            get => _isPliJoinMode;
-            set
-            {
-                if (_isPliJoinMode == value) return;
-                _isPliJoinMode = value;
-                RaisePropertyChanged(nameof(IsPliJoinMode));
-                RaisePropertyChanged(nameof(IsPliCreateMode));
-                RaisePropertyChanged(nameof(PliActionButtonText));
-            }
-        }
-        public bool IsPliCreateMode
-        {
-            get => !IsPliJoinMode;
-            set => IsPliJoinMode = !value;
-        }
-        public string PliActionButtonText => IsPliJoinMode ? "Join Layer" : "Create Layer";
-
         private string _newPliLayerName = string.Empty;
         public string NewPliLayerName
         {
@@ -579,12 +487,6 @@ namespace FeatureLink.ViewModels
             private set { _pliStatusText = value; RaisePropertyChanged(nameof(PliStatusText)); }
         }
 
-        /// <summary>Label for the auto-send row, derived from <see cref="PliSendInterval"/> rather
-        /// than a hardcoded "30 seconds" literal in the XAML that silently lied whenever the
-        /// constant changed.</summary>
-        public string PliAutoSendLabel => string.Format(CultureInfo.CurrentCulture,
-            "Auto-send PLI every {0:0} seconds", PliSendInterval.TotalSeconds);
-
         // ── Commands ─────────────────────────────────────────────────────────────
 
         /// <summary>Frames a layer's plotted features on the map.</summary>
@@ -592,9 +494,6 @@ namespace FeatureLink.ViewModels
 
         /// <summary>Centres the map on one feature from a layer's list.</summary>
         public ICommand ZoomToFeatureCommand { get; }
-
-        /// <summary>Expands or collapses a layer row's feature list.</summary>
-        public ICommand ToggleFeaturesCommand { get; }
 
         public ICommand SignInCommand { get; }
         public ICommand SignOutCommand { get; }
@@ -606,11 +505,12 @@ namespace FeatureLink.ViewModels
         public ICommand ShareLayerCommand { get; }
 
 
-        /// <summary>Opens the PACKAGE tab and begins the workflow. A non-null layer pre-selects
+        /// <summary>Opens the Packages tab and begins the workflow. A non-null layer pre-selects
         /// everything in it, which is what the per-layer button does.</summary>
         public ICommand StartPackageWorkflowCommand { get; }
         public ICommand ToggleLayerVisibilityCommand { get; }
-        public ICommand PliActionCommand { get; }
+        public ICommand JoinTeamCommand { get; }
+        public ICommand StartTeamCommand { get; }
 
         private readonly DelegateCommand _signInCommand;
         private readonly DelegateCommand _signOutCommand;
@@ -634,24 +534,14 @@ namespace FeatureLink.ViewModels
             Package = CreatePackageWorkflow();
             PackageLibrary = CreatePackageLibrary();
 
-            NavigateHomeCommand = new DelegateCommand(() => NavigatePage(0));
-            NavigateLayersCommand = new DelegateCommand(() => NavigatePage(1));
-            NavigatePackageCommand = new DelegateCommand(() => NavigatePage(2));
-            NavigatePliCommand = new DelegateCommand(() => NavigatePage(3));
+            NavigateLayersCommand = new DelegateCommand(() => NavigatePage(0));
+            NavigatePackageCommand = new DelegateCommand(() => NavigatePage(1));
+            NavigatePositionCommand = new DelegateCommand(() => NavigatePage(2));
 
             ShowAccountPageCommand = new DelegateCommand(ShowAccountPage);
             ShowAddLayerPageCommand = new DelegateCommand(ShowAddLayerPage);
             HideOverlayCommand = new DelegateCommand(HideOverlay);
-            // Also closes an open overlay: the button lives on the Home tab, and switching tabs
-            // behind a visible overlay looked like the button did nothing at all.
-            SetPliEndpointCommand = new DelegateCommand(() => { HideOverlay(); NavigatePage(2); });
-
-            ToggleStatsCommand = new DelegateCommand(ToggleStats);
-            TogglePrivateLayersCommand = new DelegateCommand(TogglePrivateLayers);
-            ToggleSharedPrivateLayersCommand = new DelegateCommand(ToggleSharedPrivateLayers);
-            TogglePublicLayersCommand = new DelegateCommand(TogglePublicLayers);
             ClearAllLayersCommand = new DelegateCommand(() => Guard(OnClearAllLayers, "clear all layers"));
-            TogglePliLayerCommand = new DelegateCommand(TogglePliLayer);
             KeepOrDeletePositionCommand = new DelegateCommand(
                 () => RunGuarded(KeepOrDeletePositionAsync(), "keep or delete position"));
 
@@ -668,10 +558,6 @@ namespace FeatureLink.ViewModels
                 layer => Guard(() => OnZoomToLayer(layer), "zoom to layer"));
             ZoomToFeatureCommand = new DelegateCommand<LayerFeature>(
                 feature => Guard(() => OnZoomToFeature(feature), "zoom to feature"));
-            ToggleFeaturesCommand = new DelegateCommand<ArcGisLayer>(
-                layer => Guard(() => { if (layer != null) layer.FeaturesExpanded = !layer.FeaturesExpanded; },
-                    "toggle feature list"));
-
             SignInCommand = _signInCommand;
             SignOutCommand = _signOutCommand;
 
@@ -680,7 +566,7 @@ namespace FeatureLink.ViewModels
             AddPublicLayerCommand = new DelegateCommand(
                 () => RunGuarded(OnAddPublicLayerAsync(), "add layer"));
             UploadDisplayPrefsCommand = new DelegateCommand(
-                () => Guard(OnUploadDisplayPrefs, "upload display prefs"));
+                () => Guard(OnUploadDisplayPrefs, "add a layer from a file"));
             SendItemToLayerCommand = new DelegateCommand<RecentCotItem>(
                 item => RunGuarded(OnSendItemToLayerAsync(item), "send item to layer"));
             DownloadLayerCommand = new DelegateCommand<ArcGisLayer>(
@@ -691,19 +577,17 @@ namespace FeatureLink.ViewModels
                 layer => Guard(() => OnShareLayer(layer), "share layer"));
             ToggleLayerVisibilityCommand = new DelegateCommand<ArcGisLayer>(
                 layer => Guard(() => OnToggleLayerVisibility(layer), "toggle layer visibility"));
-            PliActionCommand = new DelegateCommand(() =>
-            {
-                if (IsPliJoinMode) Guard(OnJoinPliLayer, "join PLI layer");
-                else RunGuarded(OnCreatePliLayerAsync(), "create PLI layer");
-            });
+            JoinTeamCommand = new DelegateCommand(() => Guard(OnJoinPliLayer, "join team"));
+            StartTeamCommand = new DelegateCommand(() => RunGuarded(OnCreatePliLayerAsync(), "start team"));
 
             StartPackageWorkflowCommand = new DelegateCommand<ArcGisLayer>(
-                layer => Guard(() => { NavigatePage(2); Package.Start(layer); }, "start data package"));
+                layer => Guard(() => { NavigatePage(1); Package.Start(layer); }, "start data package"));
 
             OpenUpdateCommand = new DelegateCommand(() => Guard(() =>
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_update.ReleaseUrl)
                     { UseShellExecute = true }), "open the update page"));
 
+            StartPanel();
             LoadSettings();
             StartRecurrenceTimer();
             if (_pliAutoSendEnabled) StartPliTimer();
@@ -831,10 +715,7 @@ namespace FeatureLink.ViewModels
         {
             RaisePropertyChanged(nameof(IsAuthenticated));
             RaisePropertyChanged(nameof(AuthStatusText));
-            RaisePropertyChanged(nameof(StatusAccountText));
-            RaisePropertyChanged(nameof(IsPliConnected));
-            RaisePropertyChanged(nameof(StatusPliText));
-            RaisePropertyChanged(nameof(StatusLayersText));
+            RaisePositionChanged();
             // Without this the Sign In button stayed enabled after signing in (and Sign Out stayed
             // disabled) until an unrelated CommandManager requery, so a user could start a second
             // HttpListener and a second browser tab by double-clicking.
@@ -857,7 +738,7 @@ namespace FeatureLink.ViewModels
                 string token = await _authService.GetTokenAsync(ct).ConfigureAwait(false);
                 if (token == null)
                 {
-                    SetStatus("Session expired — please sign in again.");
+                    SetStatus("Your ArcGIS sign-in has expired. Sign in again.");
                     return;
                 }
 
@@ -881,6 +762,8 @@ namespace FeatureLink.ViewModels
                         SharedPrivateLayers.Select(l => l.Url).Concat(PublicLayers.Select(l => l.Url)),
                         StringComparer.Ordinal);
 
+                    string openUrl = PrivateLayers.Contains(SelectedLayer) ? SelectedLayer.Url : null;
+
                     PrivateLayers.Clear();
                     foreach (var layer in search.Layers)
                     {
@@ -891,10 +774,13 @@ namespace FeatureLink.ViewModels
                             MergePreservedFields(old, layer);
                         PrivateLayers.Add(layer);
                     }
+                    // The rows were rebuilt, so an open page would otherwise act on a row that is gone.
+                    if (openUrl != null)
+                        SelectedLayer = PrivateLayers.FirstOrDefault(l => l.Url == openUrl) ?? SelectedLayer;
+
                     StatusText = search.Truncated
-                        ? $"Loaded {PrivateLayers.Count} private layer(s) — truncated, more exist in your account."
-                        : $"Loaded {PrivateLayers.Count} private layer(s).";
-                    RaisePropertyChanged(nameof(StatusLayersText));
+                        ? $"Layers in your ArcGIS account that are not on this device: {PrivateLayers.Count}. There are others that did not fit in the list."
+                        : $"Layers in your ArcGIS account that are not on this device: {PrivateLayers.Count}.";
                     SaveSettings();
                 });
 
@@ -926,8 +812,9 @@ namespace FeatureLink.ViewModels
             to.PopupJson = from.PopupJson;
             to.ShpJson = from.ShpJson;
             to.AutoSymJson = from.AutoSymJson;
+            to.OwnSymbols = from.OwnSymbols;
             to.AutoShpJson = from.AutoShpJson;
-            to.FeatureCount = from.FeatureCount;
+            if (from.FeatureCountKnown) to.FeatureCount = from.FeatureCount;
             to.IsPliLayer = from.IsPliLayer;
         }
 
@@ -946,7 +833,7 @@ namespace FeatureLink.ViewModels
                 cancellationToken.ThrowIfCancellationRequested();
                 if (layer.IsPrivate && token == null)
                 {
-                    stats.Add($"{layer.Name}  [{layer.Type}]  —  signed out");
+                    stats.Add($"{layer.Name}: sign in to count");
                     continue;
                 }
                 try
@@ -956,20 +843,19 @@ namespace FeatureLink.ViewModels
                         .ConfigureAwait(false);
                     counts.Add(Tuple.Create(layer, count));
                     total += count;
-                    stats.Add(string.Format(CultureInfo.InvariantCulture, "{0}  [{1}]  —  {2} features",
-                        layer.Name, layer.Type, count));
+                    stats.Add($"{layer.Name}: {count:N0}");
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (ArcGisServiceException ex)
                 {
                     // A 401, a 404 and a DNS failure used to be indistinguishable "— error" rows.
                     Log.Warn($"Feature count failed for {layer.Name}: {ex.Message}");
-                    stats.Add($"{layer.Name}  [{layer.Type}]  —  {ex.Message}");
+                    stats.Add($"{layer.Name}: {ex.Message}");
                 }
                 catch (Exception ex)
                 {
                     Log.Warn($"Feature count failed for {layer.Name}: {ex.Message}");
-                    stats.Add($"{layer.Name}  [{layer.Type}]  —  {Describe(ex)}");
+                    stats.Add($"{layer.Name}: {Describe(ex)}");
                 }
             }
 
@@ -1101,7 +987,7 @@ namespace FeatureLink.ViewModels
 
             var picked = await RunOnUiAsync(() =>
             {
-                var dialog = new SubLayerPickerWindow(ServiceNameFor(url), layers);
+                var dialog = new SubLayerPickerWindow(PanelText.ServiceName(url), layers);
                 var owner = Application.Current?.MainWindow;
                 if (owner != null) dialog.Owner = owner;
                 return dialog.ShowDialog() == true ? dialog.Selected : null;
@@ -1140,36 +1026,13 @@ namespace FeatureLink.ViewModels
             RunOnUi(() =>
             {
                 NewPublicLayerUrl = string.Empty;
-                RaisePropertyChanged(nameof(StatusLayersText));
+                if (added > 0) NavigatePage(0);
             });
 
             SetStatus(failed.Count == 0
                 ? $"Added {added} layer(s) from the service."
                 : $"Added {added} of {layers.Count} layers; {failed.Count} could not be added "
                   + $"({string.Join(", ", failed.Take(3))}{(failed.Count > 3 ? ", …" : "")}).");
-        }
-
-        /// <summary>The service's own name, for the picker heading. Best-effort: the heading falls
-        /// back to a plain count when the URL is not shaped as expected.</summary>
-        private static string ServiceNameFor(string url)
-        {
-            try
-            {
-                string canonical = (url ?? string.Empty).Trim().TrimEnd('/');
-                int query = canonical.IndexOf('?');
-                if (query >= 0) canonical = canonical.Substring(0, query).TrimEnd('/');
-
-                var parts = canonical.Split('/');
-                // ".../services/<Name>/FeatureServer" — the name sits before the server segment.
-                for (int i = parts.Length - 1; i > 0; i--)
-                {
-                    if (parts[i].Equals("FeatureServer", StringComparison.OrdinalIgnoreCase)
-                        || parts[i].Equals("MapServer", StringComparison.OrdinalIgnoreCase))
-                        return parts[i - 1];
-                }
-            }
-            catch (Exception ex) { Log.Info("Could not derive a service name: " + ex.Message); }
-            return null;
         }
 
         private async Task OnAddPublicLayerAsync()
@@ -1224,9 +1087,7 @@ namespace FeatureLink.ViewModels
                 RunOnUi(() =>
                 {
                     NewPublicLayerUrl = string.Empty;
-                    RaisePropertyChanged(nameof(StatusLayersText));
-                    HideOverlay();
-                    NavigatePage(1);
+                    NavigatePage(0);
                     SaveSettings();
                 });
             }
@@ -1244,14 +1105,14 @@ namespace FeatureLink.ViewModels
             using (var dialog = new System.Windows.Forms.OpenFileDialog
             {
                 Filter = "FeatureLink share (*.featurelinkshare;*.json)|*.featurelinkshare;*.json|All files (*.*)|*.*",
-                Title = "Upload Display Prefs",
+                Title = "Add a layer from a file",
             })
             {
                 if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
                 // A file the operator picked themselves is trusted enough to skip the consent
                 // prompt a Mission Package gets, but it is still bounded and validated.
                 RunGuarded(ImportFeatureLinkShareAsync(dialog.FileName, requireConsent: false),
-                    "display prefs import");
+                    "layer file import");
             }
         }
 
@@ -1402,9 +1263,7 @@ namespace FeatureLink.ViewModels
                 {
                     if (isPrivate) SharedPrivateLayers.Add(layer); else PublicLayers.Add(layer);
                     StatusText = $"Received shared layer: {layer.Name}";
-                    RaisePropertyChanged(nameof(StatusLayersText));
-                    RaisePropertyChanged(nameof(ShowSharedPrivateLayersCard));
-                    NavigatePage(1);
+                    NavigatePage(0);
                     SaveSettings();
                 });
 
@@ -1602,9 +1461,9 @@ namespace FeatureLink.ViewModels
                 return;
             }
 
-            var contacts = new List<DataPackageWindow.SelectableRow>();
+            var contacts = new List<ContactMultiPickerWindow.SelectableRow>();
             foreach (var row in ContactRows())
-                contacts.Add(new DataPackageWindow.SelectableRow(row.Item1, row.Item2));
+                contacts.Add(new ContactMultiPickerWindow.SelectableRow(row.Item1, row.Item2));
 
             if (contacts.Count == 0)
             {
@@ -1668,10 +1527,10 @@ namespace FeatureLink.ViewModels
 
             // Deleting removes the file AND the only record of what went into it, so it is
             // confirmed rather than instant.
-            bool confirmed = DialogService.Confirm(
-                $"Delete the data package \"{package.Name}\"?\n\n{package.Contents}\n{package.Path}"
+            bool confirmed = DialogService.ConfirmDestructive(
+                $"\"{package.Name}\" ({package.Contents}) will be deleted from this computer:\n{package.Path}"
                 + "\n\nThis cannot be undone.",
-                "Delete data package");
+                "Delete this package?", "Delete");
             if (!confirmed) return false;
 
             try
@@ -2056,17 +1915,15 @@ namespace FeatureLink.ViewModels
             string displayName = UrlGuard.SanitizeDisplayName(layer.Name, 80);
             string message;
             if (returnsToBrowseList)
-                message = $"Remove \"{displayName}\" from the map? Its markers will be removed and it "
-                        + "will move back to My ArcGIS Layers, so you can download it again later.";
+                message = $"\"{displayName}\" and its markers leave this device. The layer stays in the "
+                        + "list, so you can download it again later.";
             else if (isMyArcGis || isSharedPrivate)
-                message = $"Remove \"{displayName}\" from your layer list here? It stays in your ArcGIS "
-                        + "account — this only hides it on this device. Any markers it added to the map "
-                        + "will also be removed.";
+                message = $"\"{displayName}\" and its markers leave this device. The layer stays in your "
+                        + "ArcGIS account.";
             else
-                message = $"Remove \"{displayName}\" from your layer list? Any markers it added to the "
-                        + "map will also be removed.";
+                message = $"\"{displayName}\" and its markers leave this device.";
 
-            if (!DialogService.Confirm(message, "Remove Layer?")) return;
+            if (!DialogService.ConfirmDestructive(message, "Remove this layer?", "Remove")) return;
 
             if (isMyArcGis)
             {
@@ -2080,11 +1937,12 @@ namespace FeatureLink.ViewModels
 
                 // Back to the state a never-downloaded browse row is in, so the list is honest
                 // about what is on the map: no extent to zoom to, no feature list, no sync time,
-                // and the row's action glyph returns to the download arrow. The feature COUNT is
+                // and the row offers a download again. The feature COUNT is
                 // kept — it is still true of the source layer and is useful before re-downloading.
                 layer.Type = "private";
                 layer.LastSyncTicks = 0;
                 layer.Extent = null;
+                layer.AllFeatures = new List<LayerFeature>();
                 layer.Features.Clear();
                 layer.RaiseFeaturesChanged();
                 layer.Visible = true;
@@ -2095,7 +1953,7 @@ namespace FeatureLink.ViewModels
                 _excludedPrivateLayerUrls.Remove(layer.Url);
                 PrivateLayers.Add(layer);
 
-                SetStatus($"\"{layer.Name}\" moved back to My ArcGIS Layers.");
+                SetStatus($"\"{layer.Name}\" is off this device. You can download it again from the list.");
             }
             else if (isSharedPrivate)
             {
@@ -2107,18 +1965,15 @@ namespace FeatureLink.ViewModels
             }
 
             RemoveLayerMarkers(layer.Url);
-            RaisePropertyChanged(nameof(StatusLayersText));
-            RaisePropertyChanged(nameof(ShowSharedPrivateLayersCard));
+            if (SelectedLayer == layer) HideOverlay();
             SaveSettings();
         }
 
         private void OnClearAllLayers()
         {
-            if (!DialogService.Confirm(
-                "Remove every layer from My ArcGIS Layers, Private Layers, and Public Layers, and "
-                    + "clear their markers from the map? This only affects this device — nothing "
-                    + "in your ArcGIS account is deleted.",
-                "Clear All Layers?")) return;
+            if (!DialogService.ConfirmDestructive(
+                "Every layer and its markers leave this device. Nothing in your ArcGIS account is deleted.",
+                "Remove all layers?", "Remove all")) return;
 
             List<string> urls;
             lock (_markerLock) urls = _layerMarkerUids.Keys.ToList();
@@ -2129,9 +1984,7 @@ namespace FeatureLink.ViewModels
             PublicLayers.Clear();
             _excludedPrivateLayerUrls.Clear();
 
-            RaisePropertyChanged(nameof(StatusLayersText));
-            RaisePropertyChanged(nameof(ShowSharedPrivateLayersCard));
-            StatusText = "Cleared all layers.";
+            StatusText = "All layers are off this device.";
             SaveSettings();
         }
 
@@ -2139,7 +1992,7 @@ namespace FeatureLink.ViewModels
         // Visibility
         // -------------------------------------------------------------------------
 
-        /// <summary>item_layer.xml's layer_eye_icon toggle. Flips already-posted markers live via
+        /// <summary>The layer's on/off switch. Flips already-posted markers live via
         /// WinTak.Graphics.MapItem.Visible (found reflecting the SDK assemblies for the
         /// marker-removal fix — see RemoveLayerMarkers), rather than only gating whether a feature
         /// gets re-posted on the next download.</summary>
@@ -2147,6 +2000,7 @@ namespace FeatureLink.ViewModels
         {
             if (layer == null) return;
             layer.Visible = !layer.Visible;
+            RaiseLayersChanged();
             SetLayerMarkersVisible(layer.Url, layer.Visible);
             SaveSettings();
         }
@@ -2299,8 +2153,6 @@ namespace FeatureLink.ViewModels
 
             RunOnUi(() =>
             {
-                RaisePropertyChanged(nameof(StatusLayersText));
-                RaisePropertyChanged(nameof(ShowSharedPrivateLayersCard));
                 SaveSettings();
             });
 
@@ -2323,9 +2175,12 @@ namespace FeatureLink.ViewModels
                 layer.Type = "private";
                 SharedPrivateLayers.Add(layer);
             }
-            RaisePropertyChanged(nameof(StatusLayersText));
-            RaisePropertyChanged(nameof(ShowSharedPrivateLayersCard));
             SaveSettings();
+        }
+
+        private bool TriedSinceStart(string url)
+        {
+            lock (_downloadLock) return url != null && _triedSinceStart.Contains(url);
         }
 
         private async Task DownloadLayerAsync(ArcGisLayer layer, bool interactive = true)
@@ -2342,17 +2197,19 @@ namespace FeatureLink.ViewModels
                     Log.Info("Skipping a download for " + Log.Redact(layer.Url) + " — one is already running.");
                     return;
                 }
+                _triedSinceStart.Add(layer.Url);
             }
 
             CancellationTokenSource cts = null;
             try
             {
+                RunOnUi(() => layer.IsUpdating = true);
                 var ct = LinkedToken(OperationTimeout, out cts);
                 string token = layer.IsPrivate
                     ? await _authService.GetTokenAsync(ct).ConfigureAwait(false) : null;
                 if (layer.IsPrivate && token == null)
                 {
-                    SetStatus($"Cannot sync \"{layer.Name}\" — session expired, please sign in again.");
+                    SetStatus($"\"{layer.Name}\" was not updated: your ArcGIS sign-in has expired. Sign in again.");
                     return;
                 }
 
@@ -2473,12 +2330,12 @@ namespace FeatureLink.ViewModels
                 layer.LastSync = DateTime.UtcNow;
 
                 // The download is the authoritative count and it was never recorded: FeatureCount
-                // was written in exactly one place, the Home-tab stats refresh, which only runs on
-                // an explicit layer refresh and skips the browse list entirely. So a layer could
+                // was written in exactly one place, the layer-count refresh, which only runs on
+                // an explicit refresh and skips the browse list entirely. So a layer could
                 // plot 29 markers and still show "0 features" in its own row indefinitely.
                 RunOnUi(() => layer.FeatureCount = download.Features.Count);
 
-                // What was actually plotted, for "zoom to layer" and the row's feature list.
+                // What was actually plotted, for "zoom to layer" and the layer page's feature list.
                 // Built from the downloaded features rather than the service's published extent:
                 // these are already WGS84 (the query asks outSR=4326) and they describe what is on
                 // the operator's map, which is what zooming to the layer should frame.
@@ -2533,13 +2390,13 @@ namespace FeatureLink.ViewModels
                     layer.RaiseFeaturesChanged();
                 });
 
-                string summary = $"Downloaded: {layer.Name} ({download.Features.Count} features";
+                string summary = $"Updated \"{layer.Name}\" ({download.Features.Count:N0} features";
                 if (shapeStyled > 0) summary += $", {shapeStyled} shape-styled";
                 if (download.SkippedFeatures > 0) summary += $", {download.SkippedFeatures} skipped";
                 if (download.OutOfRangeCoordinates > 0)
                     summary += $", {download.OutOfRangeCoordinates} out of range";
                 summary += ")";
-                if (download.Truncated) summary += " — TRUNCATED, not all features were downloaded.";
+                if (download.Truncated) summary += ". Not all of its features fit, so some are missing.";
 
                 Log.Info(summary);
 
@@ -2555,17 +2412,18 @@ namespace FeatureLink.ViewModels
             }
             catch (OperationCanceledException)
             {
-                SetStatus($"Sync of \"{layer.Name}\" was cancelled or timed out.");
+                SetStatus($"\"{layer.Name}\" was not updated: it took too long or was stopped.");
             }
             catch (Exception ex)
             {
                 Log.Error($"Download failed for {layer.Name}.", ex);
-                SetStatus($"Download failed for {layer.Name}: {Describe(ex)}");
+                SetStatus($"\"{layer.Name}\" was not updated. {Describe(ex)}");
             }
             finally
             {
                 cts?.Dispose();
                 lock (_downloadLock) _downloadsInFlight.Remove(layer.Url);
+                RunOnUi(() => { layer.IsUpdating = false; RaiseLayersChanged(); });
             }
         }
 
@@ -2609,6 +2467,13 @@ namespace FeatureLink.ViewModels
                                  + $"'{(string)meta.Renderer?["type"] ?? "absent"}').");
                         meta.Renderer = overrideRenderer;
                     }
+                }
+
+                if (string.IsNullOrEmpty(layer.SymJson) && meta.Renderer != null)
+                {
+                    var own = LayerSymbols.FromRenderer(meta.Renderer,
+                        AutoIconset.ExtractPictureSymbols(meta.Renderer));
+                    RunOnUi(() => layer.OwnSymbols = own);
                 }
 
                 if (configured || meta.Renderer == null)
@@ -2658,9 +2523,9 @@ namespace FeatureLink.ViewModels
                     layer.AutoSymJson = sym?.ToString(Newtonsoft.Json.Formatting.None);
                 }
 
-                // The Config/No Config badge binds to HasDisplayConfig, which was only ever set on
+                // The layer page says whose symbols are used from HasDisplayConfig, which was only set on
                 // the share-import path — so a layer whose styling we derived from its OWN
-                // renderer still reported "No Config". The badge is the operator's only signal
+                // renderer still reported none. That line is the operator's only signal
                 // that symbology resolved, so it has to reflect auto-derived config too.
                 if (!string.IsNullOrEmpty(layer.AutoSymJson))
                     RunOnUi(() => layer.HasDisplayConfig = true);
@@ -2776,12 +2641,12 @@ namespace FeatureLink.ViewModels
             var extent = layer.Extent;
             if (extent == null || !extent.IsValid)
             {
-                SetStatus($"\"{layer.Name}\" has no plotted features to zoom to — sync it first.");
+                SetStatus($"\"{layer.Name}\" has nothing on the map yet. Update it first.");
                 return;
             }
 
             LookAt(extent.CenterLat, extent.CenterLon, extent.ResolutionMetresPerPixel(),
-                $"\"{layer.Name}\" ({extent.LatSpan:0.###}° x {extent.LonSpan:0.###}°)");
+                $"\"{layer.Name}\"");
         }
 
         private void OnZoomToFeature(LayerFeature feature)
@@ -2802,7 +2667,7 @@ namespace FeatureLink.ViewModels
             {
                 // See the MapViewController import: absence is tolerated by design.
                 Log.Warn("WinTAK did not provide a map controller; zoom-to-layer is unavailable.");
-                SetStatus("This WinTAK build does not expose map control to plugins — cannot zoom.");
+                SetStatus("This version of WinTAK does not let plugins move the map.");
                 return;
             }
 
@@ -2810,7 +2675,7 @@ namespace FeatureLink.ViewModels
             {
                 var point = new GeoPoint(lat, lon);
                 RunOnUi(() => controller.LookAt(point, metresPerPixel, true));
-                SetStatus($"Zoomed to {what}.");
+                SetStatus($"The map now shows {what}.");
                 Log.Info($"Zoom to {what}: {lat:0.#####}, {lon:0.#####} at {metresPerPixel:0.#} m/px.");
             }
             catch (Exception ex)
@@ -2912,16 +2777,17 @@ namespace FeatureLink.ViewModels
                     + (interactive
                         ? "Download it anyway?"
                         : "This layer is due for its scheduled refresh. Download it now?")
-                    + "\n\nYes is remembered for this layer. No will not be asked again until "
-                    + "WinTAK restarts.";
+                    + "\n\nIf you download it, FeatureLink will not ask again for this layer. If not, it "
+                    + "asks again after WinTAK restarts.";
 
-                bool proceed = await RunOnUiAsync(() => DialogService.Confirm(question, "Large layer"))
+                bool proceed = await RunOnUiAsync(() => DialogService.Confirm(question,
+                        "This is a large layer", "Download"))
                     .ConfigureAwait(false);
                 if (!proceed)
                 {
                     Log.Info($"Operator declined the {count}-feature download of \"{layer.Name}\"; "
                              + "not asking again this session.");
-                    SetStatus($"Sync of \"{layer.Name}\" ({count:N0} features) was cancelled.");
+                    SetStatus($"\"{layer.Name}\" ({count:N0} features) was not downloaded.");
                     return false;
                 }
 
@@ -3240,18 +3106,18 @@ namespace FeatureLink.ViewModels
                 string token = await _authService.GetTokenAsync(ct).ConfigureAwait(false);
                 if (token == null)
                 {
-                    SetPliStatus("Sign in to your ArcGIS account before creating a PLI layer.");
+                    SetPliStatus("Sign in to ArcGIS before you start a team.");
                     return;
                 }
 
                 string name = (NewPliLayerName ?? string.Empty).Trim();
                 if (name.Length > 200)
                 {
-                    SetPliStatus("Layer name is too long (200 characters maximum).");
+                    SetPliStatus("That name is too long. Use at most 200 characters.");
                     return;
                 }
 
-                SetPliStatus("Creating feature service…");
+                SetPliStatus("Starting the team. This can take a minute.");
                 string serviceUrl = await _restClient.CreatePliFeatureServiceAsync(
                     _authService.PortalUrl, _authService.Username, token,
                     string.IsNullOrWhiteSpace(name) ? null : name, ct).ConfigureAwait(false);
@@ -3260,14 +3126,14 @@ namespace FeatureLink.ViewModels
                 {
                     SetPliLayerUrl(serviceUrl);
                     NewPliJoinUrl = serviceUrl;
-                    PliStatusText = $"Created: {serviceUrl}";
+                    PliStatusText = "The team is ready. Switch on to send your position.";
                 });
             }
-            catch (OperationCanceledException) { SetPliStatus("Creating the feature service timed out."); }
+            catch (OperationCanceledException) { SetPliStatus("ArcGIS took too long to start the team. Try again."); }
             catch (Exception ex)
             {
                 Log.Error("PLI feature-service creation failed.", ex);
-                SetPliStatus("Failed to create service: " + Describe(ex));
+                SetPliStatus("Could not start the team. " + Describe(ex));
             }
             finally { cts?.Dispose(); }
         }
@@ -3278,11 +3144,11 @@ namespace FeatureLink.ViewModels
             var check = UrlGuard.ValidateServiceUrl(url);
             if (!check.Ok)
             {
-                PliStatusText = "Cannot join: " + check.Reason;
+                PliStatusText = "That link does not work: " + check.Reason;
                 return;
             }
             SetPliLayerUrl(url);
-            PliStatusText = $"Joined: {url}";
+            PliStatusText = "You joined the team. Switch on to send your position.";
         }
 
         private void SetPliLayerUrl(string url)
@@ -3292,9 +3158,8 @@ namespace FeatureLink.ViewModels
             lock (_pliObjectIdLock) _pliObjectId = -1;
             _consecutivePliFailures = 0;
             _lastPliSuccessUtc = DateTime.MinValue;
-            RaisePropertyChanged(nameof(IsPliConnected));
-            RaisePropertyChanged(nameof(StatusPliText));
-            MaybeAutoCollapsePliLayerSection();
+            RaisePositionChanged();
+            CloseTeamForm();
             SaveSettings();
             // Restart the timer so a switched layer starts reporting immediately rather than
             // waiting out the remainder of the previous tick against the old objectId.
@@ -3452,11 +3317,10 @@ namespace FeatureLink.ViewModels
         private async Task KeepOrDeletePositionAsync()
         {
             bool? keep = DialogService.Choose(
-                "Keep your last position on the layer?\n\n"
-                + "Yes: it stays, so incident command can still see it or use it in the after action review.\n\n"
-                + "No: every position this device sent to the current layer is deleted. This can't be undone.\n\n"
+                "Keep it so incident command can still see where you were, now or in the after action review.\n\n"
+                + "Delete it to remove every position this device sent to this team. This can't be undone.\n\n"
                 + "Both stop sending your position.",
-                "Keep or delete your position?");
+                "Keep or delete your position?", "Keep position", "Delete position");
             if (keep == null) return;
             PliAutoSendEnabled = false;
             if (keep.Value)
@@ -3505,8 +3369,7 @@ namespace FeatureLink.ViewModels
             {
                 PliStatusText = string.Format(CultureInfo.CurrentCulture,
                     "Last position sent {0:HH:mm:ss} UTC", _lastPliSuccessUtc);
-                RaisePropertyChanged(nameof(IsPliConnected));
-                RaisePropertyChanged(nameof(StatusPliText));
+                RaisePositionChanged();
             });
         }
 
@@ -3516,9 +3379,9 @@ namespace FeatureLink.ViewModels
             Log.Warn($"PLI send failed ({failures} consecutive): {reason}");
             RunOnUi(() =>
             {
-                PliStatusText = $"Position not sent ({failures} consecutive failures): {reason}";
-                RaisePropertyChanged(nameof(IsPliConnected));
-                RaisePropertyChanged(nameof(StatusPliText));
+                PliStatusText = failures == 1 ? $"Position not sent: {reason}"
+                    : $"Position not sent {failures} times in a row: {reason}";
+                RaisePositionChanged();
             });
         }
 
@@ -3599,7 +3462,7 @@ namespace FeatureLink.ViewModels
             if (item?.LastEvent == null) return;
             if (string.IsNullOrEmpty(PliLayerUrl))
             {
-                SetStatus("Configure a PLI Feature Layer on the Home tab first.");
+                SetStatus("Join or start a team on the My position tab first.");
                 return;
             }
 
@@ -3629,14 +3492,14 @@ namespace FeatureLink.ViewModels
                     now, now, stale, string.Empty, ct).ConfigureAwait(false);
 
                 SetStatus(objectId >= 0
-                    ? $"Sent to Feature Layer: {item.Callsign}"
-                    : "The feature layer rejected that item.");
+                    ? $"Sent \"{item.Callsign}\" to your team."
+                    : "Your team's layer did not accept that item.");
             }
-            catch (OperationCanceledException) { SetStatus("Sending to the feature layer timed out."); }
+            catch (OperationCanceledException) { SetStatus("Sending took too long. Try again."); }
             catch (Exception ex)
             {
                 Log.Error("Send-to-layer failed.", ex);
-                SetStatus($"Failed to send to Feature Layer: {Describe(ex)}");
+                SetStatus($"The item was not sent. {Describe(ex)}");
             }
             finally { cts?.Dispose(); }
         }
@@ -3663,9 +3526,7 @@ namespace FeatureLink.ViewModels
                 var now = DateTime.UtcNow;
                 // Snapshot on the dispatcher; ObservableCollection is not thread-safe.
                 var due = await RunOnUiAsync(() => SharedPrivateLayers.Concat(PublicLayers)
-                    .Where(l => l.LastSyncTicks > 0
-                        && l.RecurrenceTimeSpan() > TimeSpan.Zero
-                        && (now - l.LastSync) >= l.RecurrenceTimeSpan())
+                    .Where(l => l.IsDue(now, TriedSinceStart(l.Url)))
                     .ToList()).ConfigureAwait(false);
 
                 foreach (var layer in due)
@@ -3708,19 +3569,10 @@ namespace FeatureLink.ViewModels
             _pliAutoSendEnabled = settings.Pli.AutoSendEnabled;
             if (!string.IsNullOrEmpty(_pliLayerUrl)) NewPliJoinUrl = _pliLayerUrl;
 
-            // Also collapse when the layer came from persisted settings rather than only from a
-            // fresh Join/Create, which is what ATAK's parity target does.
-            MaybeAutoCollapsePliLayerSection();
-
             RaisePropertyChanged(nameof(PliLayerUrl));
             RaisePropertyChanged(nameof(IsPliConfigured));
-            RaisePropertyChanged(nameof(IsPliConnected));
             RaisePropertyChanged(nameof(PliAutoSendEnabled));
-            RaisePropertyChanged(nameof(StatusPliText));
-            RaisePropertyChanged(nameof(StatusAutoSendText));
-            RaisePropertyChanged(nameof(StatusLayersText));
-            RaisePropertyChanged(nameof(ShowSharedPrivateLayersCard));
-            RaisePropertyChanged(nameof(ShowSetPliEndpointButton));
+            RaisePositionChanged();
         }
 
         private void SaveSettings()
@@ -3809,6 +3661,7 @@ namespace FeatureLink.ViewModels
 
             StopHandoffWatcher();
             StopFeatureEditPicker();
+            StopPanel();
 
             _lifetime.Dispose();
             Log.Info("FeatureLink dock pane disposed.");

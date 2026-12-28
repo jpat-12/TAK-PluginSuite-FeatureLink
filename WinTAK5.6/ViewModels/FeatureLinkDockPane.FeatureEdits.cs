@@ -15,8 +15,8 @@ namespace FeatureLink.ViewModels
     /// WinTAK counterpart of an ATAK radial action on the marker.
     ///
     /// <para>WinTAK gives plugins no per-item context menu (README, "Radial-menu send to
-    /// layer"), so the action is reached two ways instead: an arrow on each row of a layer's
-    /// feature list, and "Pick an edited marker on the map", which puts the map into the same
+    /// layer"), so the action is reached two ways instead: a button on each row of a layer's
+    /// feature list, and "Pick on map" on the Layers tab, which puts the map into the same
     /// click-to-pick mode the data-package selection uses and acts on the marker clicked.</para>
     ///
     /// <para>The decision of what to send is in <see cref="FeatureEdits"/> and unit-tested; this
@@ -29,7 +29,7 @@ namespace FeatureLink.ViewModels
         private MapAreaSelector _editPicker;
         private int _featureEditInFlight;
 
-        /// <summary>Row arrow in a layer's feature list.</summary>
+        /// <summary>Send button in a layer's feature list.</summary>
         public ICommand SendFeatureEditsCommand => _sendFeatureEditsCommand
             ?? (_sendFeatureEditsCommand = new DelegateCommand<LayerFeature>(
                 feature => RunGuarded(SendFeatureEditsAsync(feature), "send feature edits")));
@@ -59,11 +59,11 @@ namespace FeatureLink.ViewModels
 
             if (!_editPicker.Start(MapAreaSelector.Mode.Points))
             {
-                SetStatus("This WinTAK build does not let plugins pick map items; use the arrow "
-                          + "beside the feature in its layer's feature list instead.");
+                SetStatus("This WinTAK build does not let plugins pick map items; use the send button "
+                          + "beside the marker on its layer's page instead.");
                 return;
             }
-            SetStatus("Click the edited FeatureLink marker on the map (press the button again to cancel).");
+            SetStatus("Click the changed marker on the map. Press Pick on map again to stop.");
         }
 
         private void StopFeatureEditPicker()
@@ -145,7 +145,7 @@ namespace FeatureLink.ViewModels
                 }
 
                 bool go = await RunOnUiAsync(() => DialogService.Confirm(
-                    plan.Describe(layer.Name, name), "Send edits to feature layer")).ConfigureAwait(false);
+                    plan.Describe(layer.Name, name), "Send this marker's edits?", "Send edits")).ConfigureAwait(false);
                 if (!go)
                 {
                     SetStatus("Edits not sent.");
