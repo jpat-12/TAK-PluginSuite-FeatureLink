@@ -41,7 +41,6 @@ import com.atakmap.android.featurelink.arcgis.LayerFilter;
 import com.atakmap.android.featurelink.plugin.BuildConfig;
 import com.atakmap.android.featurelink.plugin.R;
 import com.atakmap.android.ipc.AtakBroadcast;
-import com.atakmap.android.maps.MapGroup;
 import com.atakmap.android.maps.MapItem;
 import com.atakmap.android.maps.MapView;
 import com.atakmap.android.maps.Marker;
@@ -258,9 +257,34 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
     private final List<ArcGISLayer> sharedWithMeLayers = new ArrayList<>();
     private String pliLayerUrl = null;
 
-    /** Tracks ATAK map items (Markers for points, Polylines for lines/polygons) added per layer
-     * URL so they can be refreshed or removed — MapItem is the common base both extend. */
-    private final Map<String, List<MapItem>> layerItems = new HashMap<>();
+    /** The ATAK map items (Markers for points, Polylines for lines/polygons) of each layer URL. */
+    private final LayerDrawing<MapItem> layerDrawing =
+            new LayerDrawing<>(new LayerDrawing.Surface<MapItem>() {
+                @Override
+                public void add(MapItem item) {
+                    getMapView().getRootGroup().addItem(item);
+                }
+
+                @Override
+                public void remove(MapItem item) {
+                    getMapView().getRootGroup().removeItem(item);
+                }
+
+                @Override
+                public String uid(MapItem item) {
+                    return item.getUID();
+                }
+
+                @Override
+                public boolean isShown(MapItem item) {
+                    return item.getVisible();
+                }
+
+                @Override
+                public void setShown(MapItem item, boolean shown) {
+                    item.setVisible(shown);
+                }
+            });
 
     /** Display configs keyed by layer URL, populated when a v:2 (or v:1 display) QR is scanned. */
     private final Map<String, DisplayConfig> layerDisplayConfigs = new HashMap<>();
@@ -323,6 +347,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         final Runnable tick = new Runnable() {
             @Override
             public void run() {
+                countHidden();
                 LayerListAdapter.refreshLines(deviceLayersList);
                 syncLayerDetails();
                 mainHandler.postDelayed(this, TIME_TEXT_TICK_MS);
@@ -1031,13 +1056,25 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         return publicLayers.contains(layer) || sharedPrivateLayers.contains(layer);
     }
 
+    /** Looks up how much of each layer ATAK is really showing: Overlay Manager can hide items. */
+    private void countHidden() {
+        for (ArcGISLayer layer : deviceLayers()) {
+            layer.hiddenCount = layer.visible && layer.onMapCount > 0
+                    ? Math.max(0, layer.onMapCount - layerDrawing.shownCount(layer.url)) : 0;
+        }
+    }
+
     /** Redraws the Layers page and the open layer's page, if the panel is open at all. */
     private void refreshLayersList() {
         if (!mainView.isAttachedToWindow()) return;
 
+        countHidden();
         List<ArcGISLayer> onDevice = deviceLayers();
         int onMap = 0;
-        for (ArcGISLayer l : onDevice) if (l.visible && l.onMapCount >= 0) onMap++;
+        for (ArcGISLayer l : onDevice) {
+            boolean allHidden = l.hiddenCount > 0 && l.hiddenCount == l.onMapCount;
+            if (l.visible && l.onMapCount >= 0 && !allHidden) onMap++;
+        }
         boolean authed = authManager.isAuthenticated();
         int inAccount = authed ? privateLayers.size() + sharedWithMeLayers.size() : 0;
 
@@ -1187,6 +1224,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 text.append(' ').append(ArcGISLayer.countText(openLayer.featureCount, "feature"))
                         .append(" in ArcGIS.");
             }
+            if (openLayer.hiddenCount > 0) {
+                text.append(' ').append(ArcGISLayer.countText(openLayer.hiddenCount, "feature"))
+                        .append(" hidden in ATAK's Overlay Manager. Switch this layer off and on"
+                                + " to show everything.");
+            }
             if (openLayer.onMapCount >= 0 && openLayer.notDrawnCount > 0) {
                 text.append(' ').append(ArcGISLayer.countText(openLayer.notDrawnCount, "feature"))
                         .append(" can't be drawn: no position, or a kind FeatureLink can't show.");
@@ -1266,10 +1308,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     private void toggleLayerVisibility(ArcGISLayer layer) {
         layer.visible = !layer.visible;
-        List<MapItem> items = layerItems.get(layer.url);
-        if (items != null) {
-            for (MapItem item : items) item.setVisible(layer.visible);
-        }
+        layerDrawing.setShown(layer.url, layer.visible);
         saveLayerOfSection(layer);
         refreshLayersList();
     }
@@ -1738,7 +1777,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             return;
         }
         // Appendix A §12.7: adding the same URL twice produced two rows keyed to one URL in
-        // layerItems/layerDisplayConfigs, so removing one orphaned the other's markers.
+        // layerDrawing/layerDisplayConfigs, so removing one orphaned the other's markers.
         if (findLayerByUrl(url) != null) {
             Toast.makeText(pluginContext, "That layer is already added", Toast.LENGTH_SHORT).show();
             return;
@@ -1896,11 +1935,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
 
     /** Removes any ATAK map items (markers/shapes) previously placed on the map for this layer. */
     private void removeLayerItems(ArcGISLayer layer) {
-        List<MapItem> old = layerItems.remove(layer.url);
-        if (old != null) {
-            MapGroup root = getMapView().getRootGroup();
-            for (MapItem item : old) root.removeItem(item);
-        }
+        layerDrawing.remove(layer.url);
     }
 
     private void downloadLayer(ArcGISLayer layer) {
@@ -2132,10 +2167,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     layer.cantShow = "";
                     saveLayerOfSection(layer);
 
-                    MapGroup root = getMapView().getRootGroup();
-                    removeLayerItems(layer);
-                    List<MapItem> added = new ArrayList<>(result.size());
-                    int drawn = 0;
+                    List<List<MapItem>> drawn = new ArrayList<>(result.size());
                     for (ArcGISRestClient.DownloadedFeature f : result.features) {
                         List<MapItem> items;
                         if ("esriGeometryPolyline".equals(finalGeometryType) && !f.paths.isEmpty()) {
@@ -2145,16 +2177,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         } else {
                             items = Collections.singletonList(buildMarker(f, displayConfig));
                         }
-                        if (!items.isEmpty()) drawn++;
-                        for (MapItem item : items) {
-                            item.setVisible(layer.visible);
-                            root.addItem(item);
-                            added.add(item);
-                        }
+                        if (!items.isEmpty()) drawn.add(items);
                     }
-                    if (!added.isEmpty()) layerItems.put(layer.url, added);
-                    layer.onMapCount = drawn;
-                    layer.notDrawnCount = result.skipped + result.size() - drawn;
+                    layerDrawing.replace(layer.url, layer.visible, drawn);
+                    layer.onMapCount = drawn.size();
+                    layer.notDrawnCount = result.skipped + result.size() - drawn.size();
 
                     if (outcome != null) {
                         // Bulk sweep — the caller reports once for the whole run.
@@ -3652,13 +3679,9 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         // stranded on the map with no owner (Appendix A §6).
         disposed = true;
 
-        MapGroup root = getMapView().getRootGroup();
-        for (List<MapItem> items : layerItems.values()) {
-            for (MapItem item : items) {
-                try { root.removeItem(item); } catch (Exception e) { Log.w(TAG, "removeItem failed", e); }
-            }
+        for (String url : layerDrawing.urls()) {
+            try { layerDrawing.remove(url); } catch (Exception e) { Log.w(TAG, "removeItem failed", e); }
         }
-        layerItems.clear();
 
         // Not called before: if the plugin was torn down while the OAuth WebView was showing, the
         // ViewTreeObserver.OnGlobalLayoutListener registered on ATAK's OWN decorView was never
