@@ -67,16 +67,6 @@ namespace FeatureLink.ViewModels
         private static readonly TimeSpan DefaultFeatureStaleness = TimeSpan.FromHours(24);
         private static readonly TimeSpan SentItemStaleness = TimeSpan.FromDays(7);
 
-        /// <summary>CoT type grammar. An unvalidated ArcGIS string used to be emitted straight onto
-        /// the network. The fallback is <c>a-u-G</c> (<b>unknown</b>) rather than the previous
-        /// <c>a-f-G</c> — asserting a <i>friendly</i> affiliation the source data never claimed is
-        /// an operational-safety problem in its own right.</summary>
-        private static readonly System.Text.RegularExpressions.Regex CotTypePattern =
-            new System.Text.RegularExpressions.Regex(@"^[a-z](-[a-zA-Z0-9]+)+$",
-                System.Text.RegularExpressions.RegexOptions.Compiled);
-        private const string UnknownCotType = "a-u-G";
-        private const int MaxCotTypeLength = 64;
-
         /// <summary>Schema version this build writes and is willing to read.</summary>
         private const int ShareSchemaVersion = ShareConfig.SchemaVersion;
 
@@ -2979,7 +2969,8 @@ namespace FeatureLink.ViewModels
             // later host-side refresh re-derives it and discards anything the plugin poked in.
             // The observed symptom was every simple-marker category rendering as the same yellow
             // 2525 "unknown affiliation" clover — the default for the a-u-G type — while ArcGIS
-            // showed five distinct colours.
+            // showed five distinct colours. The type decides whether WinTAK uses this colour at
+            // all: see MarkerType.
             //
             // When a custom ICON applies, the colour is forced to white instead. A marker colour
             // tints the icon bitmap, so a coloured fill would wash an ACP or EOC badge in that
@@ -2996,7 +2987,7 @@ namespace FeatureLink.ViewModels
 
             var cotEvent = new CotEvent(
                 uid: f.Uid,
-                type: ValidCotType(f.CotType),
+                type: DrawnCotType(f.CotType, color.HasValue, iconApplied),
                 vers: CotEvent.VERSION_2_0,
                 point: cotPoint,
                 time: new CoordinatedTime(now),
@@ -3081,13 +3072,15 @@ namespace FeatureLink.ViewModels
         /// ("hello", or a 4 KB blob) used to be emitted straight onto the network.</summary>
         internal static string ValidCotType(string cotType)
         {
-            if (string.IsNullOrEmpty(cotType)) return UnknownCotType;
-            if (cotType.Length > MaxCotTypeLength || !CotTypePattern.IsMatch(cotType))
-            {
-                Log.Warn("Replacing an invalid CoT type from layer data with " + UnknownCotType + ".");
-                return UnknownCotType;
-            }
-            return cotType;
+            return DrawnCotType(cotType, hasColor: false, hasIcon: false);
+        }
+
+        private static string DrawnCotType(string cotType, bool hasColor, bool hasIcon)
+        {
+            string drawn = MarkerType.ForFeature(cotType, hasColor, hasIcon);
+            if (!string.IsNullOrEmpty(cotType) && !MarkerType.IsValid(cotType))
+                Log.Warn("Replacing an invalid CoT type from layer data with " + drawn + ".");
+            return drawn;
         }
 
         /// <summary>Caps length and strips characters that have no business in a CoT attribute.

@@ -288,6 +288,9 @@ pane. ~700 lines. **Test this hardest.**
    ones, matching what ArcGIS Online shows for the same layer.
 3. **Expected in the log:** no `carries polyline/polygon shape styling` line (this is a point layer).
 4. **Before:** every marker was WinTAK's default. This is the owner's original field defect.
+5. **In WinTAK's Overlay Manager** these dots are under *Spot Map*. Features without a color of
+   their own are still under *Unknown Markers*. A row with a valid `cot_type` keeps that type's
+   standard symbol, which WinTAK doesn't color.
 
 ### 4.2 Auto-symbology — a single-symbol renderer
 
@@ -295,7 +298,7 @@ pane. ~700 lines. **Test this hardest.**
 colour (e.g. magenta) and a non-circle shape.
 
 1. Add and download.
-2. **Expected:** every marker takes the renderer's colour.
+2. **Expected:** every marker is a dot in the renderer's colour.
 3. **Known limitation to confirm, not a bug:** the *shape* (`square`/`diamond`/…) is extracted and
    carried in the config but WinTAK's marker API exposes only colour, so shape is not rendered.
    Note what you observe.
@@ -572,7 +575,8 @@ allowlist includes the loopback URI. The code's own comments admit that was neve
 
 1. **Invalid CoT type.** Add a layer whose `cot_type` column contains junk (`hello`, or a 4 KB
    blob). Download and capture the broadcast CoT.
-   **Expected:** the event type is `a-u-G` (**unknown**). **Before:** the junk was emitted onto the
+   **Expected:** the event type is `a-u-G` (**unknown**), or `b-m-p-s-m` (a plain spot marker) when
+   the layer gives the feature a color and no picture icon. **Before:** the junk was emitted onto the
    network, and an empty value fell back to `a-f-G` — asserting a **friendly** affiliation the
    source data never claimed, which is an operational-safety problem in its own right.
 2. **XML escaping — resolve this before delivery.** Set a feature's `tak_callsign` to:
