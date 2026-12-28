@@ -73,11 +73,13 @@ public class ArcGISRestClient {
      * A typed ArcGIS failure. ArcGIS signals application-level errors with HTTP 200 plus an
      * {@code error} object, so this is thrown from the parse guard rather than inferred from the
      * transport status. {@link #code} is Esri's own error code (498/499 = invalid/missing token,
-     * 403 = not authorised, -1 = transport or unparseable body).
+     * 403 = not authorised, -1 = an error without a code), or one of our own below.
      */
     public static class ArcGisException extends Exception {
         /** Our own codes, for services that answer but have nothing to show. */
         static final int NO_LAYERS = -2, ENTRIES_ONLY = -3;
+        /** Our own code for no usable answer; the message is ours, not something ArcGIS said. */
+        public static final int NO_ANSWER = -4;
 
         public final int code;
 
@@ -124,12 +126,14 @@ public class ArcGISRestClient {
      * body (transport failure) and any {@code {"error":{…}}} payload with a typed exception.
      */
     private static JSONObject parseChecked(String body) throws Exception {
-        if (body == null) throw new ArcGisException(-1, "No response from server");
+        if (body == null) throw new ArcGisException(ArcGisException.NO_ANSWER,
+                "The server did not answer. Check your connection.");
         JSONObject json;
         try {
             json = new JSONObject(body);
         } catch (Exception e) {
-            throw new ArcGisException(-1, "Server returned a non-JSON response");
+            throw new ArcGisException(ArcGisException.NO_ANSWER,
+                    "The server answered with something that is not ArcGIS data.");
         }
         checkArcGisError(json);
         return json;

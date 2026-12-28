@@ -2338,6 +2338,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         + "Sign out and in again on the account page.";
             }
             if (ae.cantShowReason() != null) return ae.cantShowReason();
+            if (ae.code == ArcGISRestClient.ArcGisException.NO_ANSWER) return ae.getMessage();
             return "ArcGIS reported: " + ae.getMessage()
                     + (ae.code > 0 ? " (error " + ae.code + ")" : "");
         }
