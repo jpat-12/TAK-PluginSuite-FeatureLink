@@ -492,7 +492,7 @@ public final class FeatureLinkController {
             // Name the first host error, so a screenshot of the status line is enough to debug.
             String text = "Updated " + layer.name + " (" + current.size() + " of " + layer.featureCount + " on map"
                     + (result.truncated ? ", more than FeatureLink can load" : "")
-                    + (result.skipped > 0 ? ", " + result.skipped + " of a kind FeatureLink can't show" : "")
+                    + (result.skipped > 0 ? ", " + result.skipped + " can't be drawn" : "")
                     + (failed > 0 ? ", " + failed + " failed" : "")
                     + (partial > 0 ? ", " + partial + " incomplete" : "")
                     + (firstProblem != null ? "; first error: " + firstProblem : "") + ")";

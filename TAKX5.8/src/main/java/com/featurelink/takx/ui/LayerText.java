@@ -58,7 +58,7 @@ final class LayerText {
         String text = detail(l, now)[0];
         if (!l.downloadEnabled || l.onMapCount < 0 || l.cantShowCount <= 0) return text;
         return text + ". " + plural(l.cantShowCount, "feature")
-                + (l.cantShowCount == 1 ? " is" : " are") + " of a kind FeatureLink can't show.";
+                + " can't be drawn: no position, or a kind FeatureLink can't show.";
     }
 
     static String ago(long ms) {

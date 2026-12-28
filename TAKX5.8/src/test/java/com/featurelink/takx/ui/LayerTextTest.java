@@ -50,7 +50,7 @@ class LayerTextTest {
         ArcGISLayer l = layer("public", 3, true, 0);
         assertEquals("0 of 3 on map, updated 1 min ago", LayerText.onPage(l, NOW));
         l.cantShowCount = 3;
-        assertEquals("0 of 3 on map, updated 1 min ago. 3 features are of a kind FeatureLink can't show.",
+        assertEquals("0 of 3 on map, updated 1 min ago. 3 features can't be drawn: no position, or a kind FeatureLink can't show.",
                 LayerText.onPage(l, NOW));
         l.onMapCount = -1;
         assertEquals("3 features, updated 1 min ago", LayerText.onPage(l, NOW));

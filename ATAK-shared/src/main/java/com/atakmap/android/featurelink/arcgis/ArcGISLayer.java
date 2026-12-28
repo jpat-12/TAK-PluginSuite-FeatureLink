@@ -75,6 +75,7 @@ public class ArcGISLayer {
         lastSync = 0;
         featureCount = 0;
         onMapCount = -1;
+        notDrawnCount = 0;
         problem = "";
         lastTry = 0;
         downloadEnabled = false;
@@ -103,6 +104,9 @@ public class ArcGISLayer {
     /** Features drawn by the last download since ATAK started, or -1. Not saved: the drawn
      * features don't outlive ATAK either. */
     public int onMapCount = -1;
+
+    /** Features of the last download that could not be drawn. Not saved. */
+    public int notDrawnCount = 0;
 
     /** Why this layer can't be shown at all, or empty. Found by the last count; not saved. */
     public String cantShow = "";

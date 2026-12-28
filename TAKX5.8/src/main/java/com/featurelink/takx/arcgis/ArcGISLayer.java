@@ -21,7 +21,7 @@ public class ArcGISLayer {
     public long featureCount = 0;
     /** Markers actually placed by the last download in this session; -1 = not downloaded yet. Not persisted. */
     public transient long onMapCount = -1;
-    /** Features of the last download that are of a kind we can't show. Not persisted. */
+    /** Features of the last download that could not be drawn. Not persisted. */
     public transient int cantShowCount = 0;
     public long lastSync = 0;
     /** When a download last started, also if it failed. Not persisted. */

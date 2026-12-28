@@ -23,7 +23,7 @@ Versions follow `../versions/takx5.8` (see [`../VERSIONING.md`](../VERSIONING.md
   or moved, or a kind of feature FeatureLink can't show.
 - A problem with a layer goes away once that layer has updated again.
 - Layers come back by themselves when TAKX started without a connection, also those that never refresh.
-- A layer's page keeps saying when some of its features are of a kind FeatureLink can't show.
+- A layer's page keeps saying when some of its features can't be drawn.
 
 ## 2.12.14
 

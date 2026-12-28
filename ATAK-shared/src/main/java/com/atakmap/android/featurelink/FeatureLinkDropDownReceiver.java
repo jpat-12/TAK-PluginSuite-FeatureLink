@@ -1189,6 +1189,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                 text.append(' ').append(ArcGISLayer.countText(openLayer.featureCount, "feature"))
                         .append(" in ArcGIS.");
             }
+            if (openLayer.onMapCount >= 0 && openLayer.notDrawnCount > 0) {
+                text.append(' ').append(ArcGISLayer.countText(openLayer.notDrawnCount, "feature"))
+                        .append(" can't be drawn: no position, or a kind FeatureLink can't show.");
+            }
             if (openLayer.lastDownloadTruncated) {
                 text.append(" There are more than FeatureLink can load, so the map is incomplete.");
             }
@@ -2128,6 +2132,7 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     }
                     if (!added.isEmpty()) layerItems.put(layer.url, added);
                     layer.onMapCount = drawn;
+                    layer.notDrawnCount = result.skipped + result.size() - drawn;
 
                     if (outcome != null) {
                         // Bulk sweep — the caller reports once for the whole run.
