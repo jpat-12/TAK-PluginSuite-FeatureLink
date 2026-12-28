@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -7,121 +8,72 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="@color/fl_bg_root">
+        android:background="@color/fl_ground">
 
-        <!-- App header -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="@dimen/fl_bar_height"
             android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:background="@color/fl_bg_root"
-            android:paddingStart="@dimen/fl_space_md"
-            android:paddingEnd="@dimen/fl_space_sm">
+            android:background="@color/fl_bar"
+            android:paddingStart="12dp"
+            android:paddingEnd="6dp">
 
             <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="8dp"
                 android:src="@drawable/ic_launcher"
-                android:contentDescription="FeatureLink icon"
-                android:layout_marginEnd="10dp" />
+                android:contentDescription="FeatureLink" />
 
             <TextView
+                android:id="@+id/tab_layers"
+                style="@style/FL.Tab"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="@dimen/fl_space_md"
-                android:text="FeatureLink"
-                style="@style/FL.Text.Title" />
+                android:layout_height="match_parent"
+                android:layout_marginTop="6dp"
+                android:text="Layers" />
 
-            <LinearLayout
+            <TextView
+                android:id="@+id/tab_position"
+                style="@style/FL.Tab"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginTop="6dp"
+                android:text="My position" />
+
+            <View
                 android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_weight="1"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/tab_home"
-                    style="@style/FL.Button"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:minHeight="0dp"
-                    android:paddingLeft="0dp"
-                    android:paddingRight="0dp"
-                    android:text="HOME"
-                    android:textSize="11sp"
-                    android:textColor="@color/tab_text_selector"
-                    android:background="@drawable/tab_background" />
-
-                <Button
-                    android:id="@+id/tab_layers"
-                    style="@style/FL.Button"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:minHeight="0dp"
-                    android:paddingLeft="0dp"
-                    android:paddingRight="0dp"
-                    android:text="LAYERS"
-                    android:textSize="11sp"
-                    android:textColor="@color/tab_text_selector"
-                    android:background="@drawable/tab_background" />
-
-                <Button
-                    android:id="@+id/tab_pli"
-                    style="@style/FL.Button"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:minHeight="0dp"
-                    android:paddingLeft="0dp"
-                    android:paddingRight="0dp"
-                    android:text="PLI"
-                    android:textSize="11sp"
-                    android:textColor="@color/tab_text_selector"
-                    android:background="@drawable/tab_background" />
-
-            </LinearLayout>
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <ImageButton
                 android:id="@+id/account_btn"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="@dimen/fl_space_sm"
+                style="@style/FL.IconButton"
+                android:layout_width="@dimen/fl_press"
+                android:layout_height="@dimen/fl_press"
                 android:src="@drawable/ic_account"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="ArcGIS account" />
-
-            <ImageButton
-                android:id="@+id/settings_btn"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="4dp"
-                android:src="@drawable/ic_gear"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Settings" />
+                android:contentDescription="Account and settings"
+                android:layout_gravity="center_vertical" />
 
         </LinearLayout>
 
         <!-- Shown when a newer FeatureLink is out for this ATAK version -->
         <TextView
             android:id="@+id/update_banner"
+            style="@style/FL.Text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="44dp"
+            android:minHeight="@dimen/fl_press"
             android:gravity="center_vertical"
-            android:paddingStart="@dimen/fl_space_md"
-            android:paddingEnd="@dimen/fl_space_md"
-            android:paddingTop="@dimen/fl_space_sm"
-            android:paddingBottom="@dimen/fl_space_sm"
-            android:background="@color/fl_accent_dim"
-            android:textColor="@color/fl_text_primary"
-            android:textSize="@dimen/fl_text_body"
+            android:background="@color/fl_raised"
+            android:paddingStart="@dimen/fl_edge"
+            android:paddingEnd="@dimen/fl_edge"
+            android:paddingTop="8dp"
+            android:paddingBottom="6dp"
+            android:textColor="@color/fl_text"
             android:visibility="gone" />
 
-        <!-- Page content container - pages are swapped here -->
         <FrameLayout
             android:id="@+id/page_container"
             android:layout_width="match_parent"
@@ -130,20 +82,21 @@
 
     </LinearLayout>
 
-    <!-- Overlay container — full-screen pushed pages (Account, Add Layer) with their own back button -->
+    <!-- Pages over the tabs with their own back button: one layer, add layer, team, account -->
     <FrameLayout
         android:id="@+id/overlay_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:visibility="gone"
-        android:background="@color/fl_bg_root" />
+        android:background="@color/fl_ground"
+        android:clickable="true"
+        android:visibility="gone" />
 
-    <!-- OAuth sign-in overlay — covers the whole panel during the login flow -->
+    <!-- ArcGIS sign-in, over the whole panel -->
     <FrameLayout
         android:id="@+id/oauth_webview_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:visibility="gone"
-        android:background="@android:color/white" />
+        android:background="@android:color/white"
+        android:visibility="gone" />
 
 </FrameLayout>
