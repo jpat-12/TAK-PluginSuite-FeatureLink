@@ -1,5 +1,8 @@
+using System;
 using System.Globalization;
+using System.IO;
 using FeatureLink.Models;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace FeatureLink.Services
@@ -20,6 +23,9 @@ namespace FeatureLink.Services
 
         public int Version { get; private set; }
         public string Url { get; private set; }
+        /// <summary>The file invites to a team: <see cref="Url"/> is where the team's positions go, not a
+        /// layer to draw. ATAK and TAKX write these (<c>"type":"pli_endpoint"</c>).</summary>
+        public bool IsTeamInvite { get; private set; }
         public bool IsPrivate { get; private set; }
         /// <summary>Sanitized display name, or null when the share names none.</summary>
         public string Name { get; private set; }
@@ -39,9 +45,20 @@ namespace FeatureLink.Services
 
         public bool Ok => Error == null;
 
-        /// <summary>Parses with <see cref="SafeJson"/>'s size and depth limits. Malformed JSON
-        /// throws, as before; every other problem is returned in <see cref="Error"/>.</summary>
-        public static ShareConfig Parse(string json) => FromJObject(SafeJson.ParseObject(json));
+        /// <summary>Parses with <see cref="SafeJson"/>'s size and depth limits. Every problem, a cut-off
+        /// file included, is returned in <see cref="Error"/>.</summary>
+        public static ShareConfig Parse(string json)
+        {
+            JObject parsed;
+            try { parsed = SafeJson.ParseObject(json); }
+            catch (Exception ex) when (ex is JsonException || ex is InvalidDataException)
+            {
+                Log.Warn("Could not read a FeatureLink share: " + ex.Message);
+                return new ShareConfig().Fail(
+                    "That file is damaged or is not a FeatureLink file. Ask for it to be sent again.");
+            }
+            return FromJObject(parsed);
+        }
 
         public static ShareConfig FromJObject(JObject o)
         {
@@ -51,21 +68,30 @@ namespace FeatureLink.Services
             if (result.Version > SchemaVersion)
                 return result.Fail($"This FeatureLink share uses schema v{result.Version}, which this build cannot read.");
 
+            string type = o["type"]?.Type == JTokenType.String ? (string)o["type"] : null;
+            if (type == "credentials")
+                return result.Fail("That file holds sign-in settings, not a layer or a team.");
+            result.IsTeamInvite = type == "pli_endpoint" || type == "pli_config";
+
             string url = o["url"]?.Type == JTokenType.String ? (string)o["url"] : null;
             if (string.IsNullOrEmpty(url))
-                return result.Fail("Received a FeatureLink file with no layer URL.");
+                return result.Fail(result.IsTeamInvite ? "That team invite has no link in it."
+                    : "That FeatureLink file has no layer in it.");
             result.Url = url;
 
             var check = UrlGuard.ValidateServiceUrl(url);
             if (!check.Ok)
             {
                 result.UrlRejectReason = check.Reason;
-                return result.Fail("Rejected a shared layer: " + check.Reason);
+                return result.Fail((result.IsTeamInvite ? "That team invite can't be used. "
+                    : "That shared layer can't be used. ") + check.Reason);
             }
 
             result.IsPrivate = ToBool(o["private"]) ?? false;
             var layerObj = o["layer"] as JObject;
-            string rawName = layerObj?["name"]?.Type == JTokenType.String ? (string)layerObj["name"] : null;
+            // A layer code ("type":"layer_config") has its name beside the link.
+            var nameToken = layerObj?["name"] ?? (type == null ? null : o["name"]);
+            string rawName = nameToken?.Type == JTokenType.String ? (string)nameToken : null;
             result.Name = UrlGuard.SanitizeDisplayName(rawName);
 
             var freqObj = o["freq"] as JObject;

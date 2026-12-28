@@ -176,7 +176,7 @@ namespace FeatureLink.Models
         public string SymJson
         {
             get => _symJson;
-            set { _symJson = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(Symbols)); }
+            set { _symJson = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(Symbols)); RaisePropertyChanged(nameof(SymbolsNote)); }
         }
 
         private string _lblJson;
@@ -197,7 +197,7 @@ namespace FeatureLink.Models
         /// C-07 / Appendix F §5: this had no representation at all on WinTAK, so a Portal-authored
         /// config carrying shape styling was silently and completely dropped here. Null when the
         /// share carried none.</summary>
-        public string ShpJson { get => _shpJson; set { _shpJson = value; RaisePropertyChanged(); } }
+        public string ShpJson { get => _shpJson; set { _shpJson = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(SymbolsNote)); } }
 
         /// <summary>Symbology derived on this device from the layer's own
         /// <c>drawingInfo.renderer</c> when no explicit display config is attached. Not persisted:
@@ -213,6 +213,21 @@ namespace FeatureLink.Models
             get => _ownSymbols;
             set { _ownSymbols = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(Symbols)); }
         }
+
+        private bool _colorsNeedCalculation;
+        /// <summary>The layer is colored by a calculated number (<see
+        /// cref="AutoSymbology.RangesNeedCalculation"/>), so its own colors are not on the map.</summary>
+        public bool ColorsNeedCalculation
+        {
+            get => _colorsNeedCalculation;
+            set { _colorsNeedCalculation = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(SymbolsNote)); }
+        }
+
+        /// <summary>Whose symbols the layer is drawn with, for its page.</summary>
+        public string SymbolsNote =>
+            !string.IsNullOrEmpty(SymJson) || !string.IsNullOrEmpty(ShpJson) ? "Drawn with the symbols it was shared with."
+            : ColorsNeedCalculation ? "This layer's colors come from a calculation FeatureLink can't do, so its own colors are not shown."
+            : "Drawn with the layer's own symbols.";
 
         /// <summary>What the panel draws beside the name. A display config wins over the layer's own
         /// renderer, as it does on the map. Empty until either is known.</summary>

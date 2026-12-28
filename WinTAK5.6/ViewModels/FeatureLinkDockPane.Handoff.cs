@@ -60,7 +60,7 @@ namespace FeatureLink.ViewModels
             catch (Exception ex)
             {
                 Log.Error("Could not import a pasted FeatureLink link.", ex);
-                SetStatus("Could not import that link: " + ex.Message);
+                SetStatus("That link was not added. " + Describe(ex));
             }
             finally
             {

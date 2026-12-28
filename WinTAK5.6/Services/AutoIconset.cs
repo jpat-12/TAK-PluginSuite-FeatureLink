@@ -109,6 +109,14 @@ namespace FeatureLink.Services
             return EnsureLayerId(canonical);
         }
 
+        /// <summary>What two links to one layer have in common, for finding a layer that is already in
+        /// the list. A link that can't be read counts as itself.</summary>
+        public static string LayerKey(string url)
+        {
+            try { return Canonicalize(url); }
+            catch (ArgumentException) { return (url ?? string.Empty).Trim(); }
+        }
+
         /// <summary>§2.2 — append <c>/0</c> to a bare service root; accept an explicit layer id.
         /// The <c>FeatureServer</c>/<c>MapServer</c> match is case-insensitive, but the segment is
         /// preserved exactly as written because the path is not folded.</summary>
@@ -274,6 +282,11 @@ namespace FeatureLink.Services
             public string FileName { get; set; }
             public byte[] Png { get; set; }
             public bool IsDefault { get; set; }
+            /// <summary>It belongs to a number range, so it is never a layer-wide icon.</summary>
+            public bool IsForRange { get; set; }
+            /// <summary>That range, or null when it can't be compared with a field
+            /// (<see cref="AutoSymbology.RangesNeedCalculation"/>).</summary>
+            public AutoSymbology.Range Range { get; set; }
         }
 
         public sealed class Extraction
@@ -343,8 +356,8 @@ namespace FeatureLink.Services
                 AddSymbol(result, taken, entry.Symbol, raw, entry.Value, isDefault: false);
             }
 
-            // Class breaks match by numeric range rather than value equality, so they cannot be
-            // resolved per feature; only their symbols are harvested, as they were before.
+            // Class breaks match by number range rather than by value.
+            var ranges = AutoSymbology.EnumerateRanges(renderer);
             if (renderer["classBreakInfos"] is JArray breaks)
             {
                 result.DeclaredEntries += breaks.Count;
@@ -358,7 +371,8 @@ namespace FeatureLink.Services
                         raw = TokenText(entry["value"]) ?? TokenText(entry["classMaxValue"]);
 
                     AddSymbol(result, taken, entry["symbol"] as JObject, raw,
-                        TokenText(entry["value"]), isDefault: false);
+                        TokenText(entry["value"]), isDefault: false, isForRange: true,
+                        range: ranges.FirstOrDefault(r => ReferenceEquals(r.Symbol, entry["symbol"])));
                 }
             }
 
@@ -386,7 +400,8 @@ namespace FeatureLink.Services
         }
 
         private static void AddSymbol(Extraction result, ISet<string> taken, JObject symbol,
-            string rawLabel, string value, bool isDefault)
+            string rawLabel, string value, bool isDefault, bool isForRange = false,
+            AutoSymbology.Range range = null)
         {
             if (symbol == null) return;
 
@@ -432,6 +447,8 @@ namespace FeatureLink.Services
                 FileName = Dedupe(fileName, taken),
                 Png = png,
                 IsDefault = isDefault,
+                IsForRange = isForRange,
+                Range = range,
             });
         }
 
@@ -549,6 +566,36 @@ namespace FeatureLink.Services
             }
         }
 
+        /// <summary>True when two iconset zips hold the same files with the same bytes. The zips
+        /// themselves always differ, because each entry carries the time it was written.</summary>
+        public static bool SameContents(byte[] a, byte[] b)
+        {
+            if (a == null || b == null) return false;
+            var left = ReadEntries(a);
+            var right = ReadEntries(b);
+            if (left == null || right == null || left.Count != right.Count) return false;
+            byte[] other;
+            return left.All(e => right.TryGetValue(e.Key, out other) && e.Value.SequenceEqual(other));
+        }
+
+        private static Dictionary<string, byte[]> ReadEntries(byte[] zipBytes)
+        {
+            try
+            {
+                var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                using (var zip = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read))
+                    foreach (var entry in zip.Entries)
+                        using (var stream = entry.Open())
+                        using (var copy = new MemoryStream())
+                        {
+                            stream.CopyTo(copy);
+                            entries[entry.FullName] = copy.ToArray();
+                        }
+                return entries;
+            }
+            catch (InvalidDataException) { return null; }   // cut off or not a zip
+        }
+
         // ─────────────────────────────────────────────────────────────────────────
         // Display-config synthesis
         // ─────────────────────────────────────────────────────────────────────────
@@ -587,10 +634,16 @@ namespace FeatureLink.Services
 
             var iconByValue = new Dictionary<string, string>(StringComparer.Ordinal);
             string defaultIconPath = null;
+            var iconByRange = new List<KeyValuePair<AutoSymbology.Range, string>>();
             foreach (var symbol in icons.Symbols)
             {
                 string path = IconsetPath(uid, group, symbol.FileName);
-                if (symbol.IsDefault || symbol.Value == null) defaultIconPath = path;
+                if (symbol.IsForRange)
+                {
+                    if (symbol.Range != null)
+                        iconByRange.Add(new KeyValuePair<AutoSymbology.Range, string>(symbol.Range, path));
+                }
+                else if (symbol.IsDefault || symbol.Value == null) defaultIconPath = path;
                 else iconByValue[symbol.Value] = path;
             }
 
@@ -602,6 +655,9 @@ namespace FeatureLink.Services
                 string colorField = (string)colorConfig["f"];
                 if (!string.IsNullOrEmpty(colorField)) field = colorField;
             }
+
+            if (iconByRange.Count > 0 || (string)colorConfig?["t"] == "cb")
+                return MergeRanges(field, iconByRange, defaultIconPath, colorConfig);
 
             var entries = new JArray();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -659,6 +715,28 @@ namespace FeatureLink.Services
             if (defaultIconPath != null) merged["up"] = defaultIconPath;
             merged["op"] = colorConfig?["op"] ?? 1.0;
 
+            return merged;
+        }
+
+        /// <summary>The class-breaks half of <see cref="MergeIconAndColorConfig"/>: each range keeps its
+        /// color, and one with a picture also gets <c>up</c>.</summary>
+        private static JObject MergeRanges(string field, List<KeyValuePair<AutoSymbology.Range, string>> icons,
+            string defaultIconPath, JObject colorConfig)
+        {
+            var breaks = colorConfig?["cb"] is JArray colors ? (JArray)colors.DeepClone() : new JArray();
+            foreach (var icon in icons)
+            {
+                var entry = new JObject();
+                icon.Key.WriteBounds(entry);
+                entry["up"] = icon.Value;
+                breaks.Add(entry);
+            }
+
+            var merged = new JObject { ["t"] = "cb", ["f"] = field, ["cb"] = breaks };
+            string color = (string)colorConfig?["c"];
+            if (!string.IsNullOrEmpty(color)) merged["c"] = color;
+            if (defaultIconPath != null) merged["up"] = defaultIconPath;
+            merged["op"] = colorConfig?["op"] ?? 1.0;
             return merged;
         }
 

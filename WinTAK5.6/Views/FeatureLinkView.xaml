@@ -500,6 +500,7 @@
                                 </StackPanel>
                                 <ToggleButton Grid.Column="1" Style="{StaticResource Switch}"
                                               IsChecked="{Binding PliAutoSendEnabled, Mode=TwoWay}"
+                                              IsEnabled="{Binding CanSwitchPosition}"
                                               AutomationProperties.Name="Send my position" ToolTip="Send my position"/>
                             </Grid>
                         </Border>
@@ -886,18 +887,7 @@
                                     Command="{Binding DataContext.StartPackageWorkflowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"/>
                         </WrapPanel>
-                        <TextBlock Margin="14,4,14,14">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
-                                    <Setter Property="Text" Value="Drawn with the layer's own symbols."/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasDisplayConfig}" Value="True">
-                                            <Setter Property="Text" Value="Drawn with the symbols it was shared with."/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                        <TextBlock Margin="14,4,14,14" Text="{Binding SymbolsNote}" Style="{StaticResource Note}"/>
 
                         <StackPanel Margin="14,0,8,10" Visibility="{Binding HasFeatures, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="On the map" Style="{StaticResource Name}" Margin="0,0,0,4"/>

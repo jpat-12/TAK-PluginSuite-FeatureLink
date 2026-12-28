@@ -112,9 +112,9 @@ namespace FeatureLink.Tests
         }
 
         [Theory]
-        [InlineData("", "empty")]
-        [InlineData("   ", "empty")]
-        [InlineData("not a url", "absolute")]
+        [InlineData("", "Paste a link")]
+        [InlineData("   ", "Paste a link")]
+        [InlineData("not a url", "not a complete link")]
         [InlineData("http://services.arcgis.com/x/FeatureServer/0", "https")]
         [InlineData("ftp://services.arcgis.com/x/FeatureServer/0", "https")]
         [InlineData("file:///C:/windows/win.ini", "https")]

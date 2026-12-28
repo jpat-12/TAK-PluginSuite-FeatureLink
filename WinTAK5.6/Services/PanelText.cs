@@ -83,6 +83,31 @@ namespace FeatureLink.Services
             return switchedOn ? "E" + every.Substring(1) : "Switch on to send your position " + every + ".";
         }
 
+        /// <summary>What an invite in a file asks. It names the server, because positions go there.</summary>
+        public static string TeamInviteQuestion(string url, string currentUrl, bool sending, bool ownPortal)
+        {
+            Uri uri;
+            string server = Uri.TryCreate(url, UriKind.Absolute, out uri) ? uri.Host : url;
+            string text = $"The file invites you to {TeamName(url)}, on {server}.";
+            if (!string.IsNullOrEmpty(currentUrl)) text += $" You will leave {TeamName(currentUrl)}.";
+            if (!ownPortal)
+                text += $" {server} is not your ArcGIS portal, and it gets your ArcGIS sign-in when you send. Join only if you trust it.";
+            return text + (sending ? " Your position goes to the new team from then on."
+                : " Your position is not sent until you switch it on.");
+        }
+
+        /// <summary>What came of adding several layers of one service.</summary>
+        public static string AddedLayers(int added, int already, IReadOnlyList<string> failed)
+        {
+            var parts = new List<string>();
+            if (added > 0 || already == 0) parts.Add("Added " + Count(added, "layer") + ".");
+            if (already > 0) parts.Add(Count(already, "layer") + (already == 1 ? " was" : " were") + " already in your list.");
+            if (failed.Count > 0)
+                parts.Add(Count(failed.Count, "layer") + " could not be added: "
+                    + string.Join(", ", failed.Take(3)) + (failed.Count > 3 ? " and others." : "."));
+            return string.Join(" ", parts);
+        }
+
         public static string Ago(TimeSpan age)
         {
             // A clock set back after a sync must not show a negative age.

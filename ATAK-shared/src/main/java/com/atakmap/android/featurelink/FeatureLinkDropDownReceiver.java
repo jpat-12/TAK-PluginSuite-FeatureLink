@@ -1872,6 +1872,18 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
         return null;
     }
 
+    /** As {@link #findLayerByUrl}, but only among the layers on this device, not those the account
+     * lists for browsing. */
+    private ArcGISLayer findOnDevice(String url) {
+        String canon = ArcGISLayer.canonicalUrl(url);
+        for (List<ArcGISLayer> list : java.util.Arrays.asList(publicLayers, sharedPrivateLayers)) {
+            for (ArcGISLayer l : list) {
+                if (l.canonicalUrl().equals(canon)) return l;
+            }
+        }
+        return null;
+    }
+
     /** Removes any ATAK map items (markers/shapes) previously placed on the map for this layer. */
     private void removeLayerItems(ArcGISLayer layer) {
         List<MapItem> old = layerItems.remove(layer.url);
@@ -2777,16 +2789,13 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                     // actually download, so it lands in "Private Layers" rather than "Public
                     // Layers". Sharing it doesn't grant that access, just the layer reference.
                     layer.type = config.isPrivate ? "private" : "public";
-                    // Avoid duplicate entries by URL
-                    boolean alreadyAdded = false;
-                    for (ArcGISLayer l : publicLayers) {
-                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
-                    }
-                    for (ArcGISLayer l : privateLayers) {
-                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
-                    }
-                    for (ArcGISLayer l : sharedPrivateLayers) {
-                        if (l.url.equals(config.url)) { alreadyAdded = true; break; }
+                    // A layer already on the device keeps its one entry and gets the new symbols.
+                    ArcGISLayer onDevice = findOnDevice(config.url);
+                    boolean alreadyAdded = onDevice != null;
+                    if (alreadyAdded && !onDevice.url.equals(config.url)) {
+                        layerDisplayConfigs.remove(config.url);
+                        layerDisplayConfigs.put(onDevice.url, config);
+                        saveDisplayConfigs();
                     }
                     Log.d(TAG, "applyScannedDisplayConfig: alreadyAdded=" + alreadyAdded
                             + " publicLayers.size=" + publicLayers.size() + " lookup(displayConfig present)=" + (layerDisplayConfigs.get(layer.url) != null));
@@ -2805,9 +2814,10 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
                         }
                     }
                     navigatePage(PAGE_LAYERS);
-                    downloadLayer(layer);
-                    Toast.makeText(pluginContext,
-                            "Layer added: " + layer.name, Toast.LENGTH_SHORT).show();
+                    downloadLayer(alreadyAdded ? onDevice : layer);
+                    Toast.makeText(pluginContext, alreadyAdded
+                            ? onDevice.name + " was already added. It has the new symbols now."
+                            : "Layer added: " + layer.name, Toast.LENGTH_SHORT).show();
                 });
             });
         } else {
@@ -2908,7 +2918,11 @@ public class FeatureLinkDropDownReceiver extends DropDownReceiver
             ArcGISLayer layer = restClient.fetchLayerInfo(url, metaToken);
             postToUi(() -> {
                 addPublicLayerBtn.setEnabled(true);
-                if (layer != null) {
+                if (layer != null && findOnDevice(layer.url) != null) {
+                    navigatePage(PAGE_LAYERS);
+                    Toast.makeText(pluginContext, "That layer is already added",
+                            Toast.LENGTH_SHORT).show();
+                } else if (layer != null) {
                     if (!name.isEmpty()) layer.name = name;
                     layer.type = isPrivate ? "private" : "public";
                     if (isPrivate) {

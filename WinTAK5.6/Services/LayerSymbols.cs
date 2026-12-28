@@ -69,8 +69,12 @@ namespace FeatureLink.Services
                 AddSymbol(found, entry.Symbol, picture);
             }
 
+            foreach (var range in AutoSymbology.EnumerateRanges(renderer))
+                AddSymbol(found, range.Symbol, pngs.FirstOrDefault(p => p.Range != null
+                    && ReferenceEquals(p.Range.Symbol, range.Symbol)));
+
             AddSymbol(found, renderer["defaultSymbol"] as JObject ?? renderer["symbol"] as JObject,
-                pngs.FirstOrDefault(p => p.IsDefault || p.Value == null));
+                pngs.FirstOrDefault(p => p.IsDefault || (p.Value == null && !p.IsForRange)));
             return Shown(found);
         }
 
