@@ -3,7 +3,7 @@ using Xunit;
 
 namespace FeatureLink.Tests
 {
-    /// <summary>WinTAK 5.6 drew every point of a colored layer as a white "unknown" symbol: it only
+    /// <summary>WinTAK 5.6 drew every point of a colored layer as its yellow "unknown" symbol: it only
     /// uses an event's color for types that are not military symbols (seen 2026-12-28).</summary>
     public class MarkerTypeTests
     {
