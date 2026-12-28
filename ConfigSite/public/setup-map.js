@@ -193,6 +193,9 @@ function picture(src) {
   return pictures.get(src);
 }
 
+/** Canvas ignores a color it can't read and would draw the marker black. */
+const readableColor = (color, fallback) => (CSS.supports("color", color) ? color : fallback);
+
 function shapeImage(symbol, scale) {
   const px = drawnSize(symbol);
   const key = [symbol.shape, symbol.color, symbol.outlineColor, px, scale].join("|");
@@ -202,11 +205,8 @@ function shapeImage(symbol, scale) {
     const ctx = c.getContext("2d");
     ctx.scale(c.width / 28, c.width / 28);
     const path = new Path2D(preview.shapePath(symbol.shape));
-    // Canvas keeps the color it had when it can't read a new one, so gray comes first.
-    ctx.fillStyle = "#888888";
-    ctx.fillStyle = symbol.color;
-    ctx.strokeStyle = "#ffffff";
-    ctx.strokeStyle = symbol.outlineColor;
+    ctx.fillStyle = readableColor(symbol.color, "#888888");
+    ctx.strokeStyle = readableColor(symbol.outlineColor, "#ffffff");
     ctx.lineWidth = 2.4;
     ctx.lineJoin = "round";
     ctx.fill(path);
