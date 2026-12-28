@@ -760,7 +760,7 @@ namespace FeatureLink.ViewModels
                         .GroupBy(l => l.Url, StringComparer.Ordinal)
                         .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-                    var onDevice = new HashSet<string>(
+                    var listed = new HashSet<string>(
                         SharedPrivateLayers.Concat(PublicLayers).Select(l => AutoIconset.LayerKey(l.Url)),
                         StringComparer.Ordinal);
 
@@ -769,7 +769,8 @@ namespace FeatureLink.ViewModels
                     PrivateLayers.Clear();
                     foreach (var layer in search.Layers)
                     {
-                        if (_excludedPrivateLayerUrls.Contains(layer.Url) || onDevice.Contains(AutoIconset.LayerKey(layer.Url))) continue;
+                        // Several items in an account can have one address; it is listed once.
+                        if (_excludedPrivateLayerUrls.Contains(layer.Url) || !listed.Add(AutoIconset.LayerKey(layer.Url))) continue;
                         layer.Type = "private";
                         ArcGisLayer old;
                         if (preserved.TryGetValue(layer.Url, out old))
@@ -897,6 +898,13 @@ namespace FeatureLink.ViewModels
         {
             string key = AutoIconset.LayerKey(url);
             return SharedPrivateLayers.Concat(PublicLayers).FirstOrDefault(l => AutoIconset.LayerKey(l.Url) == key);
+        }
+
+        /// <summary>Whether the list of the operator's account shows this address. UI thread.</summary>
+        private bool IsInAccountList(string url)
+        {
+            string key = AutoIconset.LayerKey(url);
+            return PrivateLayers.Any(l => AutoIconset.LayerKey(l.Url) == key);
         }
 
         /// <summary>
@@ -1976,7 +1984,7 @@ namespace FeatureLink.ViewModels
                 // layer OUT of the browse list on the next sign-in, which is the opposite of what
                 // is wanted here.
                 _excludedPrivateLayerUrls.Remove(layer.Url);
-                PrivateLayers.Add(layer);
+                if (!IsInAccountList(layer.Url)) PrivateLayers.Add(layer);
 
                 SetStatus($"\"{layer.Name}\" is off this device. You can download it again from the list.");
             }
@@ -2081,10 +2089,19 @@ namespace FeatureLink.ViewModels
 
             // Must marshal: after the ConfigureAwait(false) above this is a pool thread whenever the
             // row was a service root, and the move mutates ObservableCollections bound to the view.
-            RunOnUi(() =>
+            layer = await RunOnUiAsync(() =>
             {
-                if (PrivateLayers.Contains(layer)) MoveMyArcGisLayerOnDownload(layer);
-            });
+                if (!PrivateLayers.Contains(layer)) return layer;
+                // Added by link while the account listed it too: refresh that one, don't add a second.
+                var held = FindOnDevice(layer.Url);
+                if (held == null) MoveMyArcGisLayerOnDownload(layer);
+                else
+                {
+                    PrivateLayers.Remove(layer);
+                    SaveSettings();
+                }
+                return held ?? layer;
+            }).ConfigureAwait(false);
             await DownloadLayerAsync(layer).ConfigureAwait(false);
         }
 
@@ -3605,12 +3622,14 @@ namespace FeatureLink.ViewModels
         {
             var settings = SettingsStore.Load();
             PrivateLayers.Clear();
-            foreach (var l in settings.PrivateLayers) PrivateLayers.Add(l);
             PublicLayers.Clear();
             SharedPrivateLayers.Clear();
             // Earlier versions let one layer be added twice; the first one is kept.
             foreach (var l in settings.PublicLayers) if (FindOnDevice(l.Url) == null) PublicLayers.Add(l);
             foreach (var l in settings.SharedPrivateLayers) if (FindOnDevice(l.Url) == null) SharedPrivateLayers.Add(l);
+            // They also listed an address once for each ArcGIS item that uses it.
+            foreach (var l in settings.PrivateLayers)
+                if (FindOnDevice(l.Url) == null && !IsInAccountList(l.Url)) PrivateLayers.Add(l);
 
             _excludedPrivateLayerUrls.Clear();
             foreach (var u in settings.ExcludedPrivateLayerUrls) _excludedPrivateLayerUrls.Add(u);
